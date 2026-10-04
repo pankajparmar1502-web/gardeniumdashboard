@@ -1,0 +1,545 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
+  public: {
+    Tables: {
+      analysis_runs: {
+        Row: {
+          error: string | null
+          files_duplicate: number
+          files_failed: number
+          files_found: number
+          files_processed: number
+          finished_at: string | null
+          green_count: number
+          id: string
+          orders_new: number
+          red_count: number
+          started_at: string
+          status: string
+          trigger: string
+          yellow_count: number
+        }
+        Insert: {
+          error?: string | null
+          files_duplicate?: number
+          files_failed?: number
+          files_found?: number
+          files_processed?: number
+          finished_at?: string | null
+          green_count?: number
+          id?: string
+          orders_new?: number
+          red_count?: number
+          started_at?: string
+          status?: string
+          trigger: string
+          yellow_count?: number
+        }
+        Update: {
+          error?: string | null
+          files_duplicate?: number
+          files_failed?: number
+          files_found?: number
+          files_processed?: number
+          finished_at?: string | null
+          green_count?: number
+          id?: string
+          orders_new?: number
+          red_count?: number
+          started_at?: string
+          status?: string
+          trigger?: string
+          yellow_count?: number
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          gmail_label: string
+          gmail_last_check_at: string | null
+          gmail_last_error: string | null
+          gmail_last_error_at: string | null
+          gmail_last_pdf_at: string | null
+          gmail_last_success_at: string | null
+          id: number
+          last_analysis_at: string | null
+          report_recipients: string
+          risk_rules: Json
+          updated_at: string
+        }
+        Insert: {
+          gmail_label?: string
+          gmail_last_check_at?: string | null
+          gmail_last_error?: string | null
+          gmail_last_error_at?: string | null
+          gmail_last_pdf_at?: string | null
+          gmail_last_success_at?: string | null
+          id?: number
+          last_analysis_at?: string | null
+          report_recipients?: string
+          risk_rules?: Json
+          updated_at?: string
+        }
+        Update: {
+          gmail_label?: string
+          gmail_last_check_at?: string | null
+          gmail_last_error?: string | null
+          gmail_last_error_at?: string | null
+          gmail_last_pdf_at?: string | null
+          gmail_last_success_at?: string | null
+          id?: number
+          last_analysis_at?: string | null
+          report_recipients?: string
+          risk_rules?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          created_at: string
+          details: Json
+          entity: string | null
+          entity_id: string | null
+          id: string
+          user_email: string | null
+          user_id: string | null
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          details?: Json
+          entity?: string | null
+          entity_id?: string | null
+          id?: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          details?: Json
+          entity?: string | null
+          entity_id?: string | null
+          id?: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      clusters: {
+        Row: {
+          cluster_key: string
+          id: string
+          max_score: number
+          order_count: number
+          risk_level: string
+          summary: string | null
+          updated_at: string
+        }
+        Insert: {
+          cluster_key: string
+          id?: string
+          max_score?: number
+          order_count?: number
+          risk_level?: string
+          summary?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cluster_key?: string
+          id?: string
+          max_score?: number
+          order_count?: number
+          risk_level?: string
+          summary?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      job_locks: {
+        Row: {
+          locked_until: string
+          name: string
+        }
+        Insert: {
+          locked_until: string
+          name: string
+        }
+        Update: {
+          locked_until?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      orders: {
+        Row: {
+          address_key: string | null
+          address_norm: string | null
+          address_raw: string | null
+          amount: number | null
+          awb: string | null
+          city: string | null
+          cluster_id: string | null
+          courier: string | null
+          created_at: string
+          customer_name: string | null
+          id: string
+          invoice_date: string | null
+          invoice_number: string | null
+          marketplace: string
+          name_norm: string | null
+          order_date: string | null
+          order_number: string
+          payment: string
+          pincode: string | null
+          product: string | null
+          quantity: number
+          review_note: string | null
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          risk_level: string
+          risk_reasons: Json
+          risk_score: number
+          route_code: string | null
+          seen_count: number
+          sku: string | null
+          source_file_id: string | null
+          state: string | null
+          updated_at: string
+        }
+        Insert: {
+          address_key?: string | null
+          address_norm?: string | null
+          address_raw?: string | null
+          amount?: number | null
+          awb?: string | null
+          city?: string | null
+          cluster_id?: string | null
+          courier?: string | null
+          created_at?: string
+          customer_name?: string | null
+          id?: string
+          invoice_date?: string | null
+          invoice_number?: string | null
+          marketplace?: string
+          name_norm?: string | null
+          order_date?: string | null
+          order_number: string
+          payment?: string
+          pincode?: string | null
+          product?: string | null
+          quantity?: number
+          review_note?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          risk_level?: string
+          risk_reasons?: Json
+          risk_score?: number
+          route_code?: string | null
+          seen_count?: number
+          sku?: string | null
+          source_file_id?: string | null
+          state?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address_key?: string | null
+          address_norm?: string | null
+          address_raw?: string | null
+          amount?: number | null
+          awb?: string | null
+          city?: string | null
+          cluster_id?: string | null
+          courier?: string | null
+          created_at?: string
+          customer_name?: string | null
+          id?: string
+          invoice_date?: string | null
+          invoice_number?: string | null
+          marketplace?: string
+          name_norm?: string | null
+          order_date?: string | null
+          order_number?: string
+          payment?: string
+          pincode?: string | null
+          product?: string | null
+          quantity?: number
+          review_note?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          risk_level?: string
+          risk_reasons?: Json
+          risk_score?: number
+          route_code?: string | null
+          seen_count?: number
+          sku?: string | null
+          source_file_id?: string | null
+          state?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      source_files: {
+        Row: {
+          attachment_id: string | null
+          created_at: string
+          email_date: string | null
+          email_from: string | null
+          email_subject: string | null
+          error: string | null
+          file_hash: string
+          filename: string | null
+          gmail_message_id: string | null
+          id: string
+          orders_found: number
+          page_count: number | null
+          processed_at: string | null
+          run_id: string | null
+          source: string
+          status: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          attachment_id?: string | null
+          created_at?: string
+          email_date?: string | null
+          email_from?: string | null
+          email_subject?: string | null
+          error?: string | null
+          file_hash: string
+          filename?: string | null
+          gmail_message_id?: string | null
+          id?: string
+          orders_found?: number
+          page_count?: number | null
+          processed_at?: string | null
+          run_id?: string | null
+          source: string
+          status?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          attachment_id?: string | null
+          created_at?: string
+          email_date?: string | null
+          email_from?: string | null
+          email_subject?: string | null
+          error?: string | null
+          file_hash?: string
+          filename?: string | null
+          gmail_message_id?: string | null
+          id?: string
+          orders_found?: number
+          page_count?: number | null
+          processed_at?: string | null
+          run_id?: string | null
+          source?: string
+          status?: string
+          uploaded_by?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      claim_first_admin: { Args: never; Returns: boolean }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_staff: { Args: { _user_id: string }; Returns: boolean }
+    }
+    Enums: {
+      app_role: "admin" | "reviewer"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: ["admin", "reviewer"],
+    },
+  },
+} as const
