@@ -10,33 +10,44 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiPublicHooksDailyAnalysisRouteImport } from './routes/api/public/hooks/daily-analysis'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksDailyAnalysisRoute =
+  ApiPublicHooksDailyAnalysisRouteImport.update({
+    id: '/api/public/hooks/daily-analysis',
+    path: '/api/public/hooks/daily-analysis',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/api/public/hooks/daily-analysis'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/api/public/hooks/daily-analysis'
+  id: '__root__' | '/' | '/api/public/hooks/daily-analysis'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiPublicHooksDailyAnalysisRoute: typeof ApiPublicHooksDailyAnalysisRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +59,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/daily-analysis': {
+      id: '/api/public/hooks/daily-analysis'
+      path: '/api/public/hooks/daily-analysis'
+      fullPath: '/api/public/hooks/daily-analysis'
+      preLoaderRoute: typeof ApiPublicHooksDailyAnalysisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiPublicHooksDailyAnalysisRoute: ApiPublicHooksDailyAnalysisRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
