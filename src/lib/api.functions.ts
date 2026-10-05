@@ -1,0 +1,86 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+type Ctx = { supabase: any; userId: string; claims: any };
+
+async function requireStaff(ctx: Ctx) {
+  const { data } = await ctx.supabase.rpc("is_staff", { _user_id: ctx.userId });
+  if (!data) throw new Error("Your account has no access yet. Ask an administrator.");
+}
+async function requireAdmin(ctx: Ctx) {
+  const { data } = await ctx.supabase.rpc("has_role", { _user_id: ctx.userId, _role: "admin" });
+  if (!data) throw new Error("Only administrators can do this.");
+}
+async function audit(ctx: Ctx, action: string, entity: string, entity_id: string | null, details: object) {
+  await ctx.supabase.from("audit_logs").insert({ user_id: ctx.userId, user_email: ctx.claims?.email ?? null, action, entity, entity_id, details });
+}
+
+export const uploadPdf = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ filename: z.string().max(300), base64: z.string().max(30_000_000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    const { runAnalysis } = await import("./pipeline.server");
+    const bytes = new Uint8Array(Buffer.from(data.base64, "base64"));
+    const r = await runAnalysis("upload", { skipGmail: true, uploads: [{ bytes, meta: { source: "upload", filename: data.filename, uploaded_by: context.userId } }] });
+    await audit(context as Ctx, "manual_upload", "file", null, { filename: data.filename, result: r });
+    return r;
+  });
+
+export const runNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireAdmin(context as Ctx);
+    const { runAnalysis } = await import("./pipeline.server");
+    const r = await runAnalysis("manual");
+    await audit(context as Ctx, "manual_run", "analysis", null, { result: r });
+    return r;
+  });
+
+export const reviewOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid(), status: z.enum(["PENDING", "APPROVED", "ON_HOLD", "CANCEL_RECOMMENDED"]), note: z.string().max(1000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    const { error } = await context.supabase.from("orders").update({ review_status: data.status, review_note: data.note ?? null, reviewed_by: context.userId, reviewed_at: new Date().toISOString() }).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await audit(context as Ctx, "review_order", "order", data.id, { status: data.status, note: data.note });
+    return { ok: true };
+  });
+
+export const saveSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ gmail_label: z.string().min(1).max(100), report_recipients: z.string().max(1000), risk_rules: z.record(z.string(), z.number()) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context as Ctx);
+    const { error } = await context.supabase.from("app_settings").update({ ...data, updated_at: new Date().toISOString() }).eq("id", 1);
+    if (error) throw new Error(error.message);
+    await audit(context as Ctx, "update_settings", "settings", "1", data);
+    const { rescore } = await import("./pipeline.server");
+    await rescore();
+    return { ok: true };
+  });
+
+export const listUsers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profiles } = await supabaseAdmin.from("profiles").select("id, email, created_at").order("created_at");
+    const { data: roles } = await supabaseAdmin.from("user_roles").select("user_id, role");
+    return (profiles ?? []).map((p) => ({ ...p, roles: (roles ?? []).filter((r) => r.user_id === p.id).map((r) => r.role as string) }));
+  });
+
+export const setUserRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ userId: z.string().uuid(), role: z.enum(["admin", "reviewer", "none"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context as Ctx);
+    if (data.userId === context.userId && data.role !== "admin") throw new Error("You cannot remove your own admin access.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
+    if (data.role !== "none") await supabaseAdmin.from("user_roles").insert({ user_id: data.userId, role: data.role });
+    await audit(context as Ctx, "set_role", "user", data.userId, { role: data.role });
+    return { ok: true };
+  });

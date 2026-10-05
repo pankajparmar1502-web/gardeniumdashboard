@@ -1,0 +1,224 @@
+import { createHash } from "node:crypto";
+import { extractText, getDocumentProxy } from "unpdf";
+import { parsePages } from "./parser";
+import { addressKey, mergeRules, normAddress, normName, scoreOrders, type ScoreOrder } from "./risk";
+import { GmailAuthError, downloadAttachment, findLabelId, getMessagePdfs, listLabelMessageIds, sendEmail } from "./gmail.server";
+
+async function admin() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+type FileMeta = {
+  source: "gmail" | "upload";
+  filename: string;
+  gmail_message_id?: string;
+  attachment_id?: string;
+  email_from?: string | null;
+  email_subject?: string | null;
+  email_date?: string | null;
+  uploaded_by?: string;
+};
+
+export type FileResult = { status: string; orders: number; error?: string };
+
+export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: string): Promise<FileResult> {
+  const db = await admin();
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const base = {
+    source: meta.source, filename: meta.filename, file_hash: hash, run_id: runId,
+    gmail_message_id: meta.gmail_message_id ?? null, attachment_id: meta.attachment_id ?? null,
+    email_from: meta.email_from ?? null, email_subject: meta.email_subject ?? null, email_date: meta.email_date ?? null,
+    uploaded_by: meta.uploaded_by ?? null,
+  };
+  const { data: dup } = await db.from("source_files").select("id").eq("file_hash", hash).eq("status", "PROCESSED").limit(1);
+  if (dup && dup.length) {
+    await db.from("source_files").insert({ ...base, status: "DUPLICATE", error: "Same PDF already processed", processed_at: new Date().toISOString() });
+    return { status: "DUPLICATE", orders: 0 };
+  }
+  const { data: rec, error: insErr } = await db.from("source_files").insert({ ...base, status: "PROCESSING" }).select("id").single();
+  if (insErr || !rec) return { status: "FAILED", orders: 0, error: insErr?.message ?? "could not record file" };
+  try {
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: false });
+    const pages = text as string[];
+    const parsed = parsePages(pages);
+    if (!parsed.length) {
+      await db.from("source_files").update({ status: "IGNORED", page_count: pages.length, error: "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
+      return { status: "IGNORED", orders: 0 };
+    }
+    // de-dupe within the same file
+    const uniq = new Map(parsed.map((p) => [p.order_number, p]));
+    const nums = [...uniq.keys()];
+    const existing = new Map<string, { id: string; seen_count: number }>();
+    for (let i = 0; i < nums.length; i += 200) {
+      const { data } = await db.from("orders").select("id, order_number, seen_count").in("order_number", nums.slice(i, i + 200));
+      data?.forEach((d) => existing.set(d.order_number, d));
+    }
+    const fresh = [...uniq.values()].filter((p) => !existing.has(p.order_number)).map((p) => ({
+      ...p, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id,
+    }));
+    for (let i = 0; i < fresh.length; i += 200) {
+      const { error } = await db.from("orders").insert(fresh.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
+    for (const e of existing.values()) {
+      await db.from("orders").update({ seen_count: e.seen_count + 1, updated_at: new Date().toISOString() }).eq("id", e.id);
+    }
+    await db.from("source_files").update({ status: "PROCESSED", page_count: pages.length, orders_found: uniq.size, processed_at: new Date().toISOString() }).eq("id", rec.id);
+    return { status: "PROCESSED", orders: fresh.length };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await db.from("source_files").update({ status: "FAILED", error: msg.slice(0, 500), processed_at: new Date().toISOString() }).eq("id", rec.id);
+    return { status: "FAILED", orders: 0, error: msg };
+  }
+}
+
+export async function rescore(): Promise<{ red: number; yellow: number; green: number }> {
+  const db = await admin();
+  const { data: s } = await db.from("app_settings").select("risk_rules").eq("id", 1).single();
+  const rules = mergeRules(s?.risk_rules);
+  const since = new Date(Date.now() - rules.windowDays * 86400000).toISOString();
+  const rows: (ScoreOrder & { risk_score: number; risk_level: string; cluster_id: string | null })[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("orders")
+      .select("id, order_number, awb, payment, name_norm, address_norm, pincode, sku, quantity, seen_count, customer_name, risk_score, risk_level, cluster_id")
+      .gte("created_at", since).order("created_at").range(from, from + 999);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const { results, clusters } = scoreOrders(rows, rules);
+  const byId = new Map(results.map((r) => [r.id, r]));
+  // clusters
+  const keyToId = new Map<string, string>();
+  const keys = [...clusters.keys()];
+  if (keys.length) {
+    const cl = keys.map((k) => {
+      const members = clusters.get(k)!.map((id) => byId.get(id)!);
+      const max = Math.max(...members.map((m) => m.risk_score));
+      const level = members.some((m) => m.risk_level === "RED") ? "RED" : members.some((m) => m.risk_level === "YELLOW") ? "YELLOW" : "GREEN";
+      return { cluster_key: k, order_count: members.length, max_score: max, risk_level: level, summary: members[0].risk_reasons[0] ?? null, updated_at: new Date().toISOString() };
+    });
+    for (let i = 0; i < cl.length; i += 500) {
+      const { data, error } = await db.from("clusters").upsert(cl.slice(i, i + 500), { onConflict: "cluster_key" }).select("id, cluster_key");
+      if (error) throw new Error(error.message);
+      data?.forEach((d) => keyToId.set(d.cluster_key, d.id));
+    }
+  }
+  const changed = results.map((r) => ({ ...r, cluster_id: r.cluster_key ? keyToId.get(r.cluster_key) ?? null : null }))
+    .filter((r) => { const o = rows.find((x) => x.id === r.id)!; return o.risk_score !== r.risk_score || o.risk_level !== r.risk_level || o.cluster_id !== r.cluster_id || true; });
+  for (let i = 0; i < changed.length; i += 500) {
+    const batch = changed.slice(i, i + 500).map((r) => ({ id: r.id, order_number: r.order_number, risk_score: r.risk_score, risk_level: r.risk_level, risk_reasons: r.risk_reasons, cluster_id: r.cluster_id }));
+    const { error } = await db.from("orders").upsert(batch, { onConflict: "id" });
+    if (error) throw new Error(error.message);
+  }
+  if (keys.length) await db.from("clusters").delete().not("cluster_key", "in", `(${keys.map((k) => `"${k}"`).join(",")})`);
+  else await db.from("clusters").delete().neq("cluster_key", "");
+  return {
+    red: results.filter((r) => r.risk_level === "RED").length,
+    yellow: results.filter((r) => r.risk_level === "YELLOW").length,
+    green: results.filter((r) => r.risk_level === "GREEN").length,
+  };
+}
+
+async function acquireLock(): Promise<boolean> {
+  const db = await admin();
+  const until = new Date(Date.now() + 10 * 60000).toISOString();
+  const { data: cur } = await db.from("job_locks").select("locked_until").eq("name", "analysis").maybeSingle();
+  if (cur && new Date(cur.locked_until) > new Date()) return false;
+  await db.from("job_locks").upsert({ name: "analysis", locked_until: until });
+  return true;
+}
+async function releaseLock() {
+  const db = await admin();
+  await db.from("job_locks").delete().eq("name", "analysis");
+}
+
+async function recipients(): Promise<string> {
+  const db = await admin();
+  const { data } = await db.from("app_settings").select("report_recipients").eq("id", 1).single();
+  return (data?.report_recipients ?? "").trim();
+}
+
+async function trySend(subject: string, html: string): Promise<string | null> {
+  const to = await recipients();
+  if (!to) return "No report recipients set in Settings";
+  try { await sendEmail(to, subject, html); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+}
+
+export type RunTrigger = "scheduled" | "manual" | "upload";
+
+export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes: Uint8Array; meta: FileMeta }[]; skipGmail?: boolean } = {}) {
+  const db = await admin();
+  if (!(await acquireLock())) return { ok: false, message: "Another analysis is already running. Try again in a few minutes." };
+  const { data: run } = await db.from("analysis_runs").insert({ trigger }).select("id").single();
+  const runId = run!.id;
+  const counts = { files_found: 0, files_processed: 0, files_failed: 0, files_duplicate: 0, orders_new: 0 };
+  const errors: string[] = [];
+  const tally = (r: FileResult) => {
+    counts.files_found++;
+    if (r.status === "PROCESSED") { counts.files_processed++; counts.orders_new += r.orders; }
+    else if (r.status === "FAILED") { counts.files_failed++; if (r.error) errors.push(r.error); }
+    else if (r.status === "DUPLICATE") counts.files_duplicate++;
+  };
+  try {
+    for (const u of opts.uploads ?? []) tally(await processPdf(u.bytes, u.meta, runId));
+
+    if (!opts.skipGmail) {
+      const now = new Date().toISOString();
+      await db.from("app_settings").update({ gmail_last_check_at: now }).eq("id", 1);
+      try {
+        const { data: s } = await db.from("app_settings").select("gmail_label").eq("id", 1).single();
+        const label = s?.gmail_label ?? "ECOMMERCE_ORDER_DATA";
+        const labelId = await findLabelId(label);
+        if (!labelId) throw new Error(`Gmail label "${label}" was not found. Create it in Gmail and add order emails to it.`);
+        const ids = await listLabelMessageIds(labelId);
+        let budget = 200;
+        for (const mid of ids) {
+          if (budget <= 0) break;
+          const { data: done } = await db.from("source_files").select("attachment_id").eq("gmail_message_id", mid);
+          const doneSet = new Set((done ?? []).map((d) => d.attachment_id));
+          const { pdfs } = await getMessagePdfs(mid);
+          for (const p of pdfs) {
+            if (doneSet.has(p.attachmentId) || budget <= 0) continue;
+            budget--;
+            await db.from("app_settings").update({ gmail_last_pdf_at: new Date().toISOString() }).eq("id", 1);
+            const bytes = await downloadAttachment(mid, p.attachmentId);
+            tally(await processPdf(bytes, { source: "gmail", filename: p.filename, gmail_message_id: mid, attachment_id: p.attachmentId, email_from: p.from, email_subject: p.subject, email_date: p.date }, runId));
+          }
+        }
+        await db.from("app_settings").update({ gmail_last_success_at: new Date().toISOString(), gmail_last_error: null, gmail_last_error_at: null }).eq("id", 1);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const isAuth = e instanceof GmailAuthError;
+        await db.from("app_settings").update({ gmail_last_error: msg.slice(0, 500), gmail_last_error_at: new Date().toISOString() }).eq("id", 1);
+        errors.push(`Gmail: ${msg}`);
+        const alertErr = await trySend(`[ALERT] Order Risk Dashboard: Gmail ${isAuth ? "access" : "check"} failed`, `<p>The Gmail check failed at ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.</p><p><b>Error:</b> ${msg}</p><p>Please open the dashboard and reconnect Gmail if needed.</p>`);
+        if (alertErr) errors.push(`Admin alert not sent: ${alertErr}`);
+        await db.from("audit_logs").insert({ action: "gmail_error", entity: "gmail", details: { error: msg, alert_error: alertErr } });
+      }
+    }
+
+    const sc = await rescore();
+    const finished = new Date().toISOString();
+    const status = errors.length ? (counts.files_processed || opts.skipGmail ? "PARTIAL" : "FAILED") : "SUCCESS";
+    await db.from("analysis_runs").update({ ...counts, red_count: sc.red, yellow_count: sc.yellow, green_count: sc.green, status, finished_at: finished, error: errors.join(" | ").slice(0, 1000) || null }).eq("id", runId);
+    if (status !== "FAILED") await db.from("app_settings").update({ last_analysis_at: finished }).eq("id", 1);
+
+    if (trigger === "scheduled") {
+      const html = `<h2>Daily order risk analysis</h2><p>${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST — status <b>${status}</b></p>
+<ul><li>PDFs found: ${counts.files_found}</li><li>PDFs processed: ${counts.files_processed}</li><li>PDFs failed: ${counts.files_failed}</li><li>Duplicate PDFs ignored: ${counts.files_duplicate}</li><li>New orders: ${counts.orders_new}</li></ul>
+<p><b style="color:#b91c1c">HIGH RISK - MANUAL REVIEW: ${sc.red}</b><br/><b style="color:#a16207">REVIEW: ${sc.yellow}</b><br/>NORMAL: ${sc.green}</p>
+<p>Please review flagged orders before packing/dispatch. These are pattern alerts, not final decisions.</p>${errors.length ? `<p>Issues: ${errors.join("<br/>")}</p>` : ""}`;
+      await trySend(`Order risk report: ${sc.red} high risk, ${sc.yellow} review`, html);
+    }
+    return { ok: true, status, ...counts, ...sc, errors };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await db.from("analysis_runs").update({ ...counts, status: "FAILED", finished_at: new Date().toISOString(), error: msg.slice(0, 1000) }).eq("id", runId);
+    return { ok: false, message: msg };
+  } finally {
+    await releaseLock();
+  }
+}
