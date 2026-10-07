@@ -185,6 +185,39 @@ export type Database = {
         }
         Relationships: []
       }
+      extraction_issues: {
+        Row: {
+          created_at: string
+          id: string
+          page_number: number | null
+          raw_pdf_text: string | null
+          reason: string
+          resolved: boolean
+          source_file_id: string | null
+          source_pdf: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          page_number?: number | null
+          raw_pdf_text?: string | null
+          reason: string
+          resolved?: boolean
+          source_file_id?: string | null
+          source_pdf?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          page_number?: number | null
+          raw_pdf_text?: string | null
+          reason?: string
+          resolved?: boolean
+          source_file_id?: string | null
+          source_pdf?: string | null
+        }
+        Relationships: []
+      }
       job_locks: {
         Row: {
           locked_until: string
@@ -209,20 +242,32 @@ export type Database = {
           awb: string | null
           city: string | null
           cluster_id: string | null
+          color: string | null
           courier: string | null
           created_at: string
           customer_name: string | null
+          discount: number | null
+          extraction_confidence: number
+          extraction_method: string
+          extraction_status: string
+          gross_amount: number | null
+          hsn: string | null
           id: string
           invoice_date: string | null
           invoice_number: string | null
           marketplace: string
+          missing_fields: Json
           name_norm: string | null
           order_date: string | null
           order_number: string
+          page_number: number | null
           payment: string
+          pickup_info: string | null
           pincode: string | null
           product: string | null
+          purchase_order_number: string | null
           quantity: number
+          raw_pdf_text: string | null
           review_note: string | null
           review_status: string
           reviewed_at: string | null
@@ -232,9 +277,14 @@ export type Database = {
           risk_score: number
           route_code: string | null
           seen_count: number
+          shipping_codes: string | null
+          size: string | null
           sku: string | null
           source_file_id: string | null
+          source_pdf: string | null
           state: string | null
+          tax_amount: number | null
+          taxable_value: number | null
           updated_at: string
         }
         Insert: {
@@ -245,20 +295,32 @@ export type Database = {
           awb?: string | null
           city?: string | null
           cluster_id?: string | null
+          color?: string | null
           courier?: string | null
           created_at?: string
           customer_name?: string | null
+          discount?: number | null
+          extraction_confidence?: number
+          extraction_method?: string
+          extraction_status?: string
+          gross_amount?: number | null
+          hsn?: string | null
           id?: string
           invoice_date?: string | null
           invoice_number?: string | null
           marketplace?: string
+          missing_fields?: Json
           name_norm?: string | null
           order_date?: string | null
           order_number: string
+          page_number?: number | null
           payment?: string
+          pickup_info?: string | null
           pincode?: string | null
           product?: string | null
+          purchase_order_number?: string | null
           quantity?: number
+          raw_pdf_text?: string | null
           review_note?: string | null
           review_status?: string
           reviewed_at?: string | null
@@ -268,9 +330,14 @@ export type Database = {
           risk_score?: number
           route_code?: string | null
           seen_count?: number
+          shipping_codes?: string | null
+          size?: string | null
           sku?: string | null
           source_file_id?: string | null
+          source_pdf?: string | null
           state?: string | null
+          tax_amount?: number | null
+          taxable_value?: number | null
           updated_at?: string
         }
         Update: {
@@ -281,20 +348,32 @@ export type Database = {
           awb?: string | null
           city?: string | null
           cluster_id?: string | null
+          color?: string | null
           courier?: string | null
           created_at?: string
           customer_name?: string | null
+          discount?: number | null
+          extraction_confidence?: number
+          extraction_method?: string
+          extraction_status?: string
+          gross_amount?: number | null
+          hsn?: string | null
           id?: string
           invoice_date?: string | null
           invoice_number?: string | null
           marketplace?: string
+          missing_fields?: Json
           name_norm?: string | null
           order_date?: string | null
           order_number?: string
+          page_number?: number | null
           payment?: string
+          pickup_info?: string | null
           pincode?: string | null
           product?: string | null
+          purchase_order_number?: string | null
           quantity?: number
+          raw_pdf_text?: string | null
           review_note?: string | null
           review_status?: string
           reviewed_at?: string | null
@@ -304,9 +383,14 @@ export type Database = {
           risk_score?: number
           route_code?: string | null
           seen_count?: number
+          shipping_codes?: string | null
+          size?: string | null
           sku?: string | null
           source_file_id?: string | null
+          source_pdf?: string | null
           state?: string | null
+          tax_amount?: number | null
+          taxable_value?: number | null
           updated_at?: string
         }
         Relationships: []
