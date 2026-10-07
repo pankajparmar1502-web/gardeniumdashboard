@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             key={it.label}
             to={it.to}
-            search={"search" in it ? it.search : undefined}
+            search={("search" in it ? it.search : {}) as any}
             onClick={() => setOpen(false)}
             activeOptions={{ includeSearch: true }}
             className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

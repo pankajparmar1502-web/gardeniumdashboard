@@ -14,7 +14,7 @@ const STYLES: Record<string, string> = {
 
 export function RiskBadge({ level, short = false }: { level: string; short?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-semibold tracking-wide", STYLES[level] ?? STYLES.GREEN)}>
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-semibold tracking-wide", STYLES[level] ?? STYLES["GREEN"])}>
       <span className={cn("h-1.5 w-1.5 rounded-full", level === "RED" ? "bg-risk-red" : level === "YELLOW" ? "bg-risk-yellow" : "bg-risk-green")} />
       {short ? (level === "RED" ? "HIGH RISK" : RISK_TEXT[level]) : RISK_TEXT[level]}
     </span>
