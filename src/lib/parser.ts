@@ -24,11 +24,11 @@ function parseIndianDate(s: string | undefined): string | null {
   if (!s) return null;
   const m = s.match(/(\d{2})-(\d{2})-(\d{4}),?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (!m) return null;
-  let h = parseInt(m[4], 10);
-  const ap = m[6]?.toUpperCase();
+  let h = parseInt(m[4]!, 10);
+  const ap = m[6]!?.toUpperCase();
   if (ap === "PM" && h < 12) h += 12;
   if (ap === "AM" && h === 12) h = 0;
-  const iso = `${m[3]}-${m[2]}-${m[1]}T${String(h).padStart(2, "0")}:${m[5]}:00+05:30`;
+  const iso = `${m[3]!}-${m[2]!}-${m[1]!}T${String(h).padStart(2, "0")}:${m[5]!}:00+05:30`;
   const d = new Date(iso);
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
@@ -54,16 +54,16 @@ export function parseFlipkartPage(text: string): ParsedOrder | null {
   let city: string | null = null, pincode: string | null = null, state: string | null = null;
   if (start >= 0) {
     for (let i = start + 1; i < lines.length; i++) {
-      const l = lines[i];
+      const l = lines[i]!;
       if (!l) continue;
       if (/^(Not for resale|Sold By|Tax Invoice|Printed at)/i.test(l)) break;
       const nm = l.match(/^Name:\s*(.+)$/i);
-      if (nm) { name = nm[1].replace(/[,\s]+$/, "").trim(); continue; }
+      if (nm) { name = nm[1]!.replace(/[,\s]+$/, "").trim(); continue; }
       const pin = l.match(/^(.*?)\s*-\s*(\d{6}),?\s*IN-([A-Z]{2})/i);
       if (pin) {
-        city = pin[1].replace(/,$/, "").trim() || null;
-        pincode = pin[2];
-        state = STATE_CODES[pin[3].toUpperCase()] ?? pin[3].toUpperCase();
+        city = pin[1]!.replace(/,$/, "").trim() || null;
+        pincode = pin[2]!;
+        state = STATE_CODES[pin[3]!.toUpperCase()] ?? pin[3]!.toUpperCase();
         break;
       }
       addrLines.push(l);
@@ -82,27 +82,27 @@ export function parseFlipkartPage(text: string): ParsedOrder | null {
   let product = skuM?.[2]?.trim() ?? null;
   const invProd = text.match(/Value IGST CESS Total\s*\n([\s\S]+?)\n\s*(?:HSN:|\|)/i);
   if (invProd) {
-    const p = invProd[1].split("\n").join(" ").split("|")[0].trim();
+    const p = invProd[1]!.split("\n").join(" ").split("|")[0]!.trim();
     if (p.length > (product?.length ?? 0)) product = p;
   }
 
   return {
-    order_number: orderM[1].toUpperCase(),
+    order_number: orderM[1]!.toUpperCase(),
     marketplace: "Flipkart",
     invoice_number: invM?.[1] ?? null,
     order_date: parseIndianDate(odM?.[1]),
-    invoice_date: parseIndianDate(idM ? `${idM[1]} ${idM[2] ?? ""}` : undefined),
+    invoice_date: parseIndianDate(idM ? `${idM[1]!} ${idM[2]! ?? ""}` : undefined),
     awb: awbM?.[1] ?? null,
     courier: courierM?.[1]?.trim() ?? null,
-    route_code: routeM ? `(${routeM[1]}) ${routeM[2]}` : null,
-    payment: (orderM[2]?.toUpperCase() as "PREPAID" | "COD") ?? "UNKNOWN",
+    route_code: routeM ? `(${routeM[1]!}) ${routeM[2]!}` : null,
+    payment: (orderM[2]!?.toUpperCase() as "PREPAID" | "COD") ?? "UNKNOWN",
     customer_name: name,
     address_raw: addrLines.join(" ").replace(/\s+/g, " ").replace(/,{2,}/g, ",").trim() || null,
     city, state, pincode,
     sku: skuM?.[1]?.trim() ?? null,
     product,
     quantity: parseInt(qtyTotal?.[1] ?? skuM?.[3] ?? "1", 10) || 1,
-    amount: totalM ? parseFloat(totalM[1].replace(/,/g, "")) : null,
+    amount: totalM ? parseFloat(totalM[1]!.replace(/,/g, "")) : null,
   };
 }
 

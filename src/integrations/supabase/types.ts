@@ -170,6 +170,21 @@ export type Database = {
         }
         Relationships: []
       }
+      cron_config: {
+        Row: {
+          name: string
+          token: string
+        }
+        Insert: {
+          name: string
+          token?: string
+        }
+        Update: {
+          name?: string
+          token?: string
+        }
+        Relationships: []
+      }
       job_locks: {
         Row: {
           locked_until: string

@@ -129,7 +129,7 @@ export type ScoreResult = {
 export function scoreOrders(orders: ScoreOrder[], rules: RiskRules): { results: ScoreResult[]; clusters: Map<string, string[]> } {
   const n = orders.length;
   const parent = orders.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const union = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
 
   const tokens = orders.map((o) => (o.address_norm ? o.address_norm.split(" ") : []));
@@ -138,8 +138,8 @@ export function scoreOrders(orders: ScoreOrder[], rules: RiskRules): { results: 
   orders.forEach((o, i) => { if (o.pincode) { const l = byPin.get(o.pincode) ?? []; l.push(i); byPin.set(o.pincode, l); } });
   for (const idxs of byPin.values()) {
     for (let x = 0; x < idxs.length; x++) for (let y = x + 1; y < idxs.length; y++) {
-      const i = idxs[x], j = idxs[y];
-      if (jaccard(tokens[i], tokens[j]) >= rules.addressSimilarity) { sameAddr[i].push(j); sameAddr[j].push(i); union(i, j); }
+      const i = idxs[x]!, j = idxs[y]!;
+      if (jaccard(tokens[i]!, tokens[j]!) >= rules.addressSimilarity) { sameAddr[i]!.push(j); sameAddr[j]!.push(i); union(i, j); }
     }
   }
   const byNamePin = new Map<string, number[]>();
@@ -150,19 +150,19 @@ export function scoreOrders(orders: ScoreOrder[], rules: RiskRules): { results: 
     if (o.name_norm && o.name_norm.split(" ").length >= 2) byName.set(o.name_norm, [...(byName.get(o.name_norm) ?? []), i]);
     if (o.awb) byAwb.set(o.awb, [...(byAwb.get(o.awb) ?? []), i]);
   });
-  for (const l of byNamePin.values()) for (let k = 1; k < l.length; k++) union(l[0], l[k]);
+  for (const l of byNamePin.values()) for (let k = 1; k < l.length; k++) union(l[0]!, l[k]!);
 
   const results: ScoreResult[] = orders.map((o, i) => {
     let s = 0;
     const r: string[] = [];
-    const sa = sameAddr[i];
+    const sa = sameAddr[i]!;
     if (sa.length > 0) {
       const pts = rules.sameAddress + Math.max(0, sa.length - 1) * rules.sameAddressExtra;
       s += pts; r.push(`${sa.length + 1} orders to the same/similar address (+${pts})`);
-      const sameSku = sa.filter((j) => o.sku && orders[j].sku === o.sku).length;
+      const sameSku = sa.filter((j) => o.sku && orders[j]!.sku === o.sku).length;
       if (sameSku > 0) { s += rules.sameSkuAddress; r.push(`Same product ordered ${sameSku + 1} times to this address (+${rules.sameSkuAddress})`); }
       if (o.payment === "COD") {
-        const cod = sa.filter((j) => orders[j].payment === "COD").length;
+        const cod = sa.filter((j) => orders[j]!.payment === "COD").length;
         if (cod > 0) { s += rules.codMultiple; r.push(`${cod + 1} COD orders to this address (+${rules.codMultiple})`); }
       }
     }
@@ -170,7 +170,7 @@ export function scoreOrders(orders: ScoreOrder[], rules: RiskRules): { results: 
     const npOther = np.filter((j) => j !== i && !sa.includes(j));
     if (npOther.length) { s += rules.sameNamePin; r.push(`Same name at ${npOther.length} other address(es) in pincode ${o.pincode} (+${rules.sameNamePin})`); }
     const nm = o.name_norm ? byName.get(o.name_norm) ?? [] : [];
-    const nmOther = nm.filter((j) => j !== i && orders[j].pincode !== o.pincode);
+    const nmOther = nm.filter((j) => j !== i && orders[j]!.pincode !== o.pincode);
     if (nmOther.length) { s += rules.sameNameElsewhere; r.push(`Same full name in ${nmOther.length} order(s) at other pincodes (+${rules.sameNameElsewhere})`); }
     if (o.payment === "COD") { s += rules.codPoints; r.push(`Cash on delivery (+${rules.codPoints})`); }
     if (o.quantity >= rules.highQtyThreshold) { s += rules.highQty; r.push(`Quantity ${o.quantity} (+${rules.highQty})`); }
@@ -186,9 +186,9 @@ export function scoreOrders(orders: ScoreOrder[], rules: RiskRules): { results: 
   const clusters = new Map<string, string[]>();
   for (const idxs of groups.values()) {
     if (idxs.length < 2) continue;
-    const key = idxs.map((i) => orders[i].order_number).sort()[0];
-    clusters.set(key, idxs.map((i) => orders[i].id));
-    for (const i of idxs) results[i].cluster_key = key;
+    const key = idxs.map((i) => orders[i]!.order_number).sort()[0]!;
+    clusters.set(key, idxs.map((i) => orders[i]!.id));
+    for (const i of idxs) results[i]!.cluster_key = key;
   }
   return { results, clusters };
 }
