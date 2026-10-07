@@ -82,7 +82,7 @@ export function parseFlipkartPage(text: string): ParsedOrder | null {
   let product = skuM?.[2]?.trim() ?? null;
   const invProd = text.match(/Value IGST CESS Total\s*\n([\s\S]+?)\n\s*(?:HSN:|\|)/i);
   if (invProd) {
-    const p = invProd[1]!.split("\n").join(" ").split("|")[0].trim();
+    const p = invProd[1]!.split("\n").join(" ").split("|")[0]!.trim();
     if (p.length > (product?.length ?? 0)) product = p;
   }
 
