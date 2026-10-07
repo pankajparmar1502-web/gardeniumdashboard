@@ -98,7 +98,7 @@ export async function rescore(): Promise<{ red: number; yellow: number; green: n
       const members = clusters.get(k)!.map((id) => byId.get(id)!);
       const max = Math.max(...members.map((m) => m.risk_score));
       const level = members.some((m) => m.risk_level === "RED") ? "RED" : members.some((m) => m.risk_level === "YELLOW") ? "YELLOW" : "GREEN";
-      return { cluster_key: k, order_count: members.length, max_score: max, risk_level: level, summary: members[0].risk_reasons[0] ?? null, updated_at: new Date().toISOString() };
+      return { cluster_key: k, order_count: members.length, max_score: max, risk_level: level, summary: members[0]?.risk_reasons[0] ?? null, updated_at: new Date().toISOString() };
     });
     for (let i = 0; i < cl.length; i += 500) {
       const { data, error } = await db.from("clusters").upsert(cl.slice(i, i + 500), { onConflict: "cluster_key" }).select("id, cluster_key");
