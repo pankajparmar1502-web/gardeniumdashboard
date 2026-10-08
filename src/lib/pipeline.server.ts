@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { extractText, getDocumentProxy } from "unpdf";
-import { parsePages } from "./parser";
+import { parsePages, scoreExtraction } from "./parser";
+import { ocrPdf, OcrError } from "./ocr.server";
 import { addressKey, mergeRules, normAddress, normName, scoreOrders, type ScoreOrder } from "./risk";
 import { GmailAuthError, downloadAttachment, findLabelId, getMessagePdfs, listLabelMessageIds, sendEmail } from "./gmail.server";
 
