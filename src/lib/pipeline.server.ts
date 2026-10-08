@@ -66,7 +66,7 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     }
     if (!parsed.length) {
       await db.from("source_files").update({ status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
-      return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason };
+      return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason ?? "No orders found" };
     }
     // de-dupe within the same file, keep the most complete reading
     const uniq = new Map<string, (typeof parsed)[number]>();
