@@ -28,15 +28,17 @@ function Dashboard() {
     queryFn: async () => {
       const o = () => supabase.from("orders").select("id", { count: "exact", head: true });
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true });
-      const [settings, red, yellow, green, pending, processed, failed, dup, top, clusters] = await Promise.all([
+      const [settings, red, yellow, green, pending, processed, failed, dup, top, clusters, exReview, exIssues] = await Promise.all([
         supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
         count(o().eq("risk_level", "RED")), count(o().eq("risk_level", "YELLOW")), count(o().eq("risk_level", "GREEN")),
         count(o().in("risk_level", ["RED", "YELLOW"]).eq("review_status", "PENDING")),
         count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
         supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, risk_score, risk_level, review_status, cluster_id").in("risk_level", ["RED", "YELLOW"]).eq("review_status", "PENDING").order("risk_score", { ascending: false }).limit(12),
         supabase.from("clusters").select("*").neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6),
+        count(o().eq("extraction_status", "EXTRACTION_REVIEW_REQUIRED")),
+        count(supabase.from("extraction_issues").select("id", { count: "exact", head: true }).eq("resolved", false)),
       ]);
-      return { s: settings.data, red, yellow, green, pending, processed, failed, dup, top: top.data ?? [], clusters: clusters.data ?? [] };
+      return { s: settings.data, red, yellow, green, pending, processed, failed, dup, top: top.data ?? [], clusters: clusters.data ?? [], exReview, exIssues };
     },
   });
 
@@ -66,6 +68,13 @@ function Dashboard() {
           <AlertTriangle className="h-5 w-5 shrink-0 text-risk-red" />
           <div><div className="font-semibold text-risk-red">Gmail check failed · {fmtIST(s.gmail_last_error_at)}</div><div className="mt-1 text-foreground/80">{s.gmail_last_error}</div></div>
         </div>
+      )}
+
+      {!!((data?.exReview ?? 0) + (data?.exIssues ?? 0)) && (
+        <Link to="/extraction" className="mb-6 flex items-center justify-between rounded-lg border border-risk-yellow/40 bg-risk-yellow-soft p-4 text-sm hover:border-risk-yellow">
+          <span><b>Reading problems:</b> {data?.exReview} order(s) need extraction review · {data?.exIssues} unreadable page(s). These are separate from risk.</span>
+          <span className="text-primary">Open →</span>
+        </Link>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

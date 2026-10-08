@@ -18,7 +18,50 @@ export type ParsedOrder = {
   product: string | null;
   quantity: number;
   amount: number | null;
+  purchase_order_number: string | null;
+  size: string | null;
+  color: string | null;
+  hsn: string | null;
+  gross_amount: number | null;
+  discount: number | null;
+  taxable_value: number | null;
+  tax_amount: number | null;
+  pickup_info: string | null;
+  shipping_codes: string | null;
+  // audit / quality
+  raw_pdf_text: string;
+  page_number: number;
+  extraction_method: "TEXT" | "OCR";
+  extraction_confidence: number;
+  extraction_status: "OK" | "EXTRACTION_REVIEW_REQUIRED";
+  missing_fields: string[];
 };
+
+export type PageIssue = { page_number: number; reason: string; raw_pdf_text: string };
+
+// Weighted importance of each field for the confidence score.
+const WEIGHTS: [keyof ParsedOrder, number][] = [
+  ["customer_name", 2], ["address_raw", 2], ["pincode", 2], ["city", 1], ["state", 1],
+  ["awb", 1.5], ["sku", 1], ["product", 1], ["courier", 0.5], ["payment", 1],
+];
+export const REVIEW_THRESHOLD = 0.75;
+
+export function scoreExtraction(o: ParsedOrder): ParsedOrder {
+  let have = 0, total = 0;
+  const missing: string[] = [];
+  for (const [k, w] of WEIGHTS) {
+    total += w;
+    const v = o[k];
+    const ok = v !== null && v !== undefined && v !== "" && v !== "UNKNOWN";
+    if (ok) have += w; else missing.push(k);
+  }
+  let conf = have / total;
+  if (o.extraction_method === "OCR") conf = Math.min(conf, 0.85);
+  conf = Math.round(conf * 100) / 100;
+  return { ...o, missing_fields: missing, extraction_confidence: conf, extraction_status: conf < REVIEW_THRESHOLD ? "EXTRACTION_REVIEW_REQUIRED" : "OK" };
+}
+
+const num = (s: string | undefined) => (s == null ? null : (Number.isFinite(parseFloat(s.replace(/,/g, ""))) ? parseFloat(s.replace(/,/g, "")) : null));
 
 function parseIndianDate(s: string | undefined): string | null {
   if (!s) return null;
@@ -42,7 +85,7 @@ const STATE_CODES: Record<string, string> = {
   JK: "Jammu and Kashmir", LA: "Ladakh", CH: "Chandigarh", PY: "Puducherry", AN: "Andaman and Nicobar", DN: "Dadra and Nagar Haveli", DD: "Daman and Diu", LD: "Lakshadweep",
 };
 
-export function parseFlipkartPage(text: string): ParsedOrder | null {
+export function parseFlipkartSection(text: string, pageNumber: number): ParsedOrder | null {
   const orderM = text.match(/\b(OD\d{15,22})\b\s*(PREPAID|COD)?/i);
   if (!orderM) return null;
   const lines = text.split("\n").map((l) => l.trim());
@@ -86,6 +129,18 @@ export function parseFlipkartPage(text: string): ParsedOrder | null {
     if (p.length > (product?.length ?? 0)) product = p;
   }
 
+  const lineM = text.match(/(?:^|\s)(\d+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/m);
+  const hsnM = text.match(/HSN(?:\/SAC)?:\s*(\d{4,8})/i);
+  const poM = text.match(/\b(?:PO|Purchase Order)\s*(?:No\.?|Number|#)?\s*[:.]?\s*([A-Z0-9-]{5,})/i);
+  const sizeM = text.match(/\bSize\s*[:\-]\s*([A-Za-z0-9./ ]{1,12}?)(?:\s{2,}|\||\n|,|$)/i);
+  const colorM = text.match(/\bColou?r\s*[:\-]\s*([A-Za-z ]{2,20}?)(?:\s{2,}|\||\n|,|$)/i);
+  const hbd = text.match(/HBD:\s*([0-9 -]+)/i)?.[1]?.trim();
+  const cpd = text.match(/CPD:\s*([0-9 -]+)/i)?.[1]?.trim();
+  const svc = text.match(/^(STD|EXP|EXPRESS|ECONOMY)\s+([A-Z])\s*$/m);
+  const sortCode = text.match(/^(B\d+)\s*$/m)?.[1];
+  const pickup = [hbd && `Handover by ${hbd}`, cpd && `Customer promise ${cpd}`].filter(Boolean).join(" · ") || null;
+  const codes = [svc && `${svc[1]} ${svc[2]}`, sortCode && `Sort ${sortCode}`].filter(Boolean).join(" · ") || null;
+
   return {
     order_number: orderM[1]!.toUpperCase(),
     marketplace: "Flipkart",
@@ -103,14 +158,56 @@ export function parseFlipkartPage(text: string): ParsedOrder | null {
     product,
     quantity: parseInt(qtyTotal?.[1] ?? skuM?.[3] ?? "1", 10) || 1,
     amount: totalM ? parseFloat(totalM[1]!.replace(/,/g, "")) : null,
+    purchase_order_number: poM?.[1] ?? null,
+    size: sizeM?.[1]?.trim() || null,
+    color: colorM?.[1]?.trim() || null,
+    hsn: hsnM?.[1] ?? null,
+    gross_amount: num(lineM?.[2]),
+    discount: lineM ? Math.abs(num(lineM[3]) ?? 0) : null,
+    taxable_value: num(lineM?.[4]),
+    tax_amount: lineM ? (num(lineM[5]) ?? 0) + (num(lineM[6]) ?? 0) : null,
+    pickup_info: pickup,
+    shipping_codes: codes,
+    raw_pdf_text: text,
+    page_number: pageNumber,
+    extraction_method: "TEXT",
+    extraction_confidence: 1,
+    extraction_status: "OK",
+    missing_fields: [],
   };
 }
 
-export function parsePages(pages: string[]): ParsedOrder[] {
-  const out: ParsedOrder[] = [];
-  for (const p of pages) {
-    const o = parseFlipkartPage(p);
-    if (o) out.push(o);
+// Split a page into order sections: one section per distinct label header (order id + payment).
+export function splitSections(page: string): string[] {
+  const re = /\bOD\d{15,22}\b\s*(?:PREPAID|COD)\b/gi;
+  const idx: number[] = [];
+  const seen = new Set<string>();
+  for (const m of page.matchAll(re)) {
+    const id = m[0].slice(0, m[0].search(/\s/) > 0 ? m[0].search(/\s/) : undefined);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    idx.push(m.index ?? 0);
   }
-  return out;
+  if (idx.length <= 1) return [page];
+  // start each section at the beginning of the line containing the header
+  const starts = idx.map((i, k) => (k === 0 ? 0 : page.lastIndexOf("\n", i) + 1));
+  return starts.map((st, k) => page.slice(st, starts[k + 1] ?? page.length));
+}
+
+const ORDERISH = /(order|invoice|awb|ship|customer address|tracking|sku)/i;
+
+export function parsePages(pages: string[]): { orders: ParsedOrder[]; issues: PageIssue[] } {
+  const orders: ParsedOrder[] = [];
+  const issues: PageIssue[] = [];
+  pages.forEach((p, i) => {
+    const pageNo = i + 1;
+    if (!p.trim()) { issues.push({ page_number: pageNo, reason: "NO_TEXT", raw_pdf_text: "" }); return; }
+    let found = 0;
+    for (const sec of splitSections(p)) {
+      const o = parseFlipkartSection(sec, pageNo);
+      if (o) { orders.push(scoreExtraction(o)); found++; }
+    }
+    if (!found && ORDERISH.test(p)) issues.push({ page_number: pageNo, reason: "Order-like page but no order ID recognised", raw_pdf_text: p });
+  });
+  return { orders, issues };
 }
