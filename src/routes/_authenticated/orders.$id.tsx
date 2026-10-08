@@ -46,8 +46,14 @@ function OrderDetail() {
             <p className="mt-4 text-xs text-muted-foreground">These are patterns only. The final decision is made by your team.</p>
             {o.cluster_id && <Link to="/clusters/$id" params={{ id: o.cluster_id }} className="mt-3 inline-block text-sm text-primary hover:underline">View related orders →</Link>}
           </section>
+          {o.extraction_status !== "OK" && (
+            <div className="rounded-lg border border-risk-yellow/40 bg-risk-yellow-soft p-4 text-sm">
+              <b className="text-risk-yellow">EXTRACTION_REVIEW_REQUIRED</b> — read with {Math.round(Number(o.extraction_confidence) * 100)}% confidence. Missing: {((o.missing_fields as string[]) ?? []).join(", ")}. Check against the PDF before relying on the risk result.
+            </div>
+          )}
           <section className="rounded-lg border bg-card p-5">
-            <h2 className="mb-4 font-semibold">Order details (from PDF)</h2>
+            <h2 className="mb-1 font-semibold">Order details (from PDF)</h2>
+            <p className="mb-4 text-xs text-muted-foreground">{o.source_pdf ?? o.file?.filename} · page {o.page_number ?? "—"} · {o.extraction_method === "OCR" ? "AI reading" : "text"} · confidence {Math.round(Number(o.extraction_confidence) * 100)}%. Blank = not on the PDF.</p>
             <dl className="grid gap-4 sm:grid-cols-3">
               <F k="Customer" v={o.customer_name} /><F k="City / State" v={`${o.city ?? ""}, ${o.state ?? ""}`} /><F k="Pincode" v={o.pincode} />
               <div className="sm:col-span-3"><F k="Address" v={o.address_raw} /></div>
@@ -55,9 +61,16 @@ function OrderDetail() {
               <F k="SKU" v={o.sku} /><F k="Quantity" v={o.quantity} /><F k="Product" v={o.product} />
               <F k="Invoice no." v={o.invoice_number} /><F k="Order date" v={fmtIST(o.order_date)} /><F k="Invoice date" v={fmtIST(o.invoice_date)} />
               <F k="Courier" v={o.courier} /><F k="AWB / tracking" v={<span className="font-mono">{o.awb}</span>} /><F k="Route" v={o.route_code} />
-              <F k="Seen in PDFs" v={o.seen_count} /><F k="Source file" v={o.file?.filename} /><F k="Received" v={fmtIST(o.created_at)} />
+              <F k="PO number" v={o.purchase_order_number} /><F k="Size" v={o.size} /><F k="Colour" v={o.color} />
+              <F k="HSN" v={o.hsn} /><F k="Pickup" v={o.pickup_info} /><F k="Shipping codes" v={o.shipping_codes} />
+              <F k="Gross" v={o.gross_amount != null ? `₹${o.gross_amount}` : null} /><F k="Discount" v={o.discount != null ? `₹${o.discount}` : null} /><F k="Taxable value" v={o.taxable_value != null ? `₹${o.taxable_value}` : null} />
+              <F k="Tax" v={o.tax_amount != null ? `₹${o.tax_amount}` : null} /><F k="Seen in PDFs" v={o.seen_count} /><F k="Received" v={fmtIST(o.created_at)} />
             </dl>
           </section>
+          <details className="rounded-lg border bg-card p-5">
+            <summary className="cursor-pointer font-semibold">Original PDF text (audit)</summary>
+            <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 font-mono text-xs">{o.raw_pdf_text || "(not stored for older orders)"}</pre>
+          </details>
         </div>
         <section className="h-fit rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Decision</h2>

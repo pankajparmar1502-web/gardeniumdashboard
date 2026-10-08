@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { LayoutDashboard, ShieldAlert, Eye, ListOrdered, History, Upload, Settings, Users, ScrollText, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, ShieldAlert, Eye, ListOrdered, History, Upload, Settings, Users, ScrollText, LogOut, Menu, X, FileWarning } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ const NAV = [
   { to: "/orders", label: "High Risk", icon: ShieldAlert, search: { level: "RED" } },
   { to: "/orders", label: "Review", icon: Eye, search: { level: "YELLOW" } },
   { to: "/orders", label: "All Orders", icon: ListOrdered, search: { level: "ALL" } },
+  { to: "/extraction", label: "Extraction Review", icon: FileWarning },
   { to: "/history", label: "Analysis History", icon: History },
   { to: "/upload", label: "Manual Upload", icon: Upload },
 ] as const;
