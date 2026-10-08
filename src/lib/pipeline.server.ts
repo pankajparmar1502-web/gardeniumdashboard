@@ -42,13 +42,37 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     const pdf = await getDocumentProxy(bytes);
     const { text } = await extractText(pdf, { mergePages: false });
     const pages = text as string[];
-    const parsed = parsePages(pages);
-    if (!parsed.length) {
-      await db.from("source_files").update({ status: "IGNORED", page_count: pages.length, error: "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
-      return { status: "IGNORED", orders: 0 };
+    let { orders: parsed, issues } = parsePages(pages);
+    // OCR fallback when most pages have no extractable text (scanned PDF)
+    const blank = issues.filter((x) => x.reason === "NO_TEXT").length;
+    if (pages.length && blank / pages.length >= 0.5) {
+      try {
+        const ocr = (await ocrPdf(bytes, meta.filename)).map(scoreExtraction);
+        const have = new Set(parsed.map((p) => p.order_number));
+        parsed = [...parsed, ...ocr.filter((o) => !have.has(o.order_number))];
+        const ocrPages = new Set(ocr.map((o) => o.page_number));
+        issues = issues.filter((x) => !(x.reason === "NO_TEXT" && ocrPages.has(x.page_number)));
+        issues = issues.map((x) => (x.reason === "NO_TEXT" ? { ...x, reason: "Scanned page — AI reading found no order" } : x));
+      } catch (e) {
+        const m = e instanceof OcrError ? e.message : String(e);
+        issues = issues.map((x) => (x.reason === "NO_TEXT" ? { ...x, reason: `Scanned page — AI reading failed: ${m}` } : x));
+      }
+    } else {
+      issues = issues.map((x) => (x.reason === "NO_TEXT" ? { ...x, reason: "Page has no readable text" } : x));
     }
-    // de-dupe within the same file
-    const uniq = new Map(parsed.map((p) => [p.order_number, p]));
+    if (issues.length) {
+      await db.from("extraction_issues").insert(issues.map((x) => ({ ...x, source_file_id: rec.id, source_pdf: meta.filename })));
+    }
+    if (!parsed.length) {
+      await db.from("source_files").update({ status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
+      return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason };
+    }
+    // de-dupe within the same file, keep the most complete reading
+    const uniq = new Map<string, (typeof parsed)[number]>();
+    for (const p of parsed) {
+      const cur = uniq.get(p.order_number);
+      if (!cur || p.extraction_confidence > cur.extraction_confidence) uniq.set(p.order_number, p);
+    }
     const nums = [...uniq.keys()];
     const existing = new Map<string, { id: string; seen_count: number }>();
     for (let i = 0; i < nums.length; i += 200) {
@@ -56,7 +80,7 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
       data?.forEach((d) => existing.set(d.order_number, d));
     }
     const fresh = [...uniq.values()].filter((p) => !existing.has(p.order_number)).map((p) => ({
-      ...p, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id,
+      ...p, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id, source_pdf: meta.filename,
     }));
     for (let i = 0; i < fresh.length; i += 200) {
       const { error } = await db.from("orders").insert(fresh.slice(i, i + 200));
