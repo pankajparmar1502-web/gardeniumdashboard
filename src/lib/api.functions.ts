@@ -23,7 +23,7 @@ export const uploadPdf = createServerFn({ method: "POST" })
     await requireStaff(context as Ctx);
     const { runAnalysis } = await import("./pipeline.server");
     const bytes = new Uint8Array(Buffer.from(data.base64, "base64"));
-    const r = await runAnalysis("upload", { skipGmail: true, uploads: [{ bytes, meta: { source: "upload", filename: data.filename, uploaded_by: context.userId } }] });
+    const r = await runAnalysis("upload", { drive: false, uploads: [{ bytes, meta: { source: "upload", filename: data.filename, uploaded_by: context.userId } }] });
     await audit(context as Ctx, "manual_upload", "file", null, { filename: data.filename, result: r });
     return r;
   });
@@ -33,7 +33,7 @@ export const runNow = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await requireAdmin(context as Ctx);
     const { runAnalysis } = await import("./pipeline.server");
-    const r = await runAnalysis("manual");
+    const r = await runAnalysis("manual", { drive: true, driveBudget: 60 });
     await audit(context as Ctx, "manual_run", "analysis", null, { result: r });
     return r;
   });
@@ -51,7 +51,7 @@ export const reviewOrder = createServerFn({ method: "POST" })
 
 export const saveSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ gmail_label: z.string().min(1).max(100), report_recipients: z.string().max(1000), risk_rules: z.record(z.string(), z.number()) }).parse(d))
+  .inputValidator((d) => z.object({ drive_root_folder: z.string().trim().min(1).max(100), report_recipients: z.string().max(1000), risk_rules: z.record(z.string(), z.number()) }).parse(d))
   .handler(async ({ data, context }) => {
     await requireAdmin(context as Ctx);
     const { error } = await context.supabase.from("app_settings").update({ ...data, updated_at: new Date().toISOString() }).eq("id", 1);
@@ -90,7 +90,7 @@ export const syncDrive = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await requireStaff(context as Ctx);
     const { runAnalysis } = await import("./pipeline.server");
-    const r = await runAnalysis("manual", { skipGmail: true, drive: true, driveBudget: 12 });
+    const r = await runAnalysis("manual", { drive: true, driveBudget: 12 });
     await audit(context as Ctx, "drive_sync", "drive", null, { result: r });
     return r as { ok: boolean; message?: string; files_found?: number; files_processed?: number; files_duplicate?: number; files_failed?: number; orders_new?: number; errors?: string[]; driveRemaining?: number };
   });

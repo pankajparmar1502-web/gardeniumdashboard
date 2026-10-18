@@ -12,7 +12,7 @@
 ## Architecture rules
 - Dispatch reports derive dates solely from Drive folder provenance in the pure dispatch-report module; group distinct orders and units by firm, seller GSTIN, platform and SKU to preserve account boundaries.
 - PDF reading and risk scoring are pure modules (src/lib/parser.ts, src/lib/risk.ts); all DB writes happen in src/lib/pipeline.server.ts — keeps engines testable.
-- Gmail is read only inside the configured label via the builder Gmail connector; dedupe by message id + attachment id, then file hash — prevents double processing.
+- Order ingestion runs only from Drive (or explicit manual uploads); Gmail connector is retained solely for report email delivery, never inbox reads — prevents accidental reintroduction of Gmail syncing.
 - Daily run is pg_cron → /api/public/hooks/daily-analysis, authenticated with a token stored in public.cron_config (service-role only) and guarded by a job_locks lease — single-flight, no public trigger.
 - Risk output is advisory only (GREEN/YELLOW/RED); humans record decisions on orders — never auto-declare fraud.
 - Google Drive is read only under the configured root folder (app_settings.drive_root_folder) via the builder Drive connector; year/month/platform come from the folder path and firm from file name/PDF text; dedupe by Drive file id then file hash — keeps folder provenance on every order.
