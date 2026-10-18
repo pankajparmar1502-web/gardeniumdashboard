@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/_authenticated/extraction")({
   component: Extraction,
-  head: () => ({ meta: [{ title: "Extraction review — Dispatch Desk" }, { name: "description", content: "Orders and pages the PDF reader could not read confidently." }, { property: "og:title", content: "Extraction review — Dispatch Desk" }, { property: "og:description", content: "Orders and pages the PDF reader could not read confidently." }] }),
+  head: () => ({ meta: [{ title: "Extraction review — Dispatch Desk" }, { name: "description", content: "Orders and pages the PDF reader could not read confidently." }, { property: "og:title", content: "Extraction review — Dispatch Desk" }, { property: "og:description", content: "Orders and pages the PDF reader could not read confidently." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 const FIELD: Record<string, string> = { customer_name: "Name", address_raw: "Address", pincode: "Pincode", city: "City", state: "State", awb: "Tracking no.", sku: "SKU", product: "Product", courier: "Courier", payment: "Payment type" };

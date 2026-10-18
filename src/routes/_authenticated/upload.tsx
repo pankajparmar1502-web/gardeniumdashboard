@@ -9,7 +9,7 @@ import { uploadPdf } from "@/lib/api.functions";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   component: Upload,
-  head: () => ({ meta: [{ title: "Manual upload — Dispatch Desk" }, { name: "description", content: "Upload label PDFs for testing or backup processing." }, { property: "og:title", content: "Manual upload — Dispatch Desk" }, { property: "og:description", content: "Upload label PDFs for testing or backup processing." }] }),
+  head: () => ({ meta: [{ title: "Manual upload — Dispatch Desk" }, { name: "description", content: "Upload label PDFs for testing or backup processing." }, { property: "og:title", content: "Manual upload — Dispatch Desk" }, { property: "og:description", content: "Upload label PDFs for testing or backup processing." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function toB64(buf: ArrayBuffer) {

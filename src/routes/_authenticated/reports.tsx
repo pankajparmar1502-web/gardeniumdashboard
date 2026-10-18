@@ -13,6 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
+import { dispatchDate } from "@/lib/dispatch-report";
+import { DispatchReport } from "@/components/dispatch-report";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   component: Reports,
@@ -49,16 +51,17 @@ function Reports() {
   const [q, setQ] = useState("");
   const [syncing, setSyncing] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [tab, setTab] = useState("orders");
+  const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["report-orders", from, to],
+  const { data: allRows = [], isLoading } = useQuery({
+    queryKey: ["report-orders"],
     queryFn: async () => {
       const out: Row[] = [];
-      for (let i = 0; i < 20000; i += 1000) {
+      for (let i = 0; ; i += 1000) {
         const { data, error } = await supabase.from("orders").select(COLS)
-          .or(`and(order_date.gte.${from}T00:00:00+05:30,order_date.lte.${to}T23:59:59+05:30),and(order_date.is.null,created_at.gte.${from}T00:00:00+05:30,created_at.lte.${to}T23:59:59+05:30)`)
-          .order("order_date", { ascending: false, nullsFirst: false }).range(i, i + 999);
+          .order("id").range(i, i + 999);
         if (error) throw error;
         out.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -66,6 +69,15 @@ function Reports() {
       return out;
     },
   });
+  const rows = useMemo(() => allRows.filter((r) => {
+    if (isDispatch) {
+      if (!r.drive_path) return false;
+      const date = dispatchDate(r);
+      return !date || ((!from || date >= from) && (!to || date <= to));
+    }
+    const date = r.order_date ?? r.created_at;
+    return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
+  }), [allRows, isDispatch, from, to]);
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";
   const monthOf = (r: Row) => r.drive_month ?? MONTHS[new Date(r.order_date ?? r.created_at).getMonth()] ?? "—";
@@ -74,12 +86,12 @@ function Reports() {
 
   const tree = useMemo(() => {
     const t: Record<string, Record<string, Record<string, Record<string, number>>>> = {};
-    for (const r of rows) {
+    for (const r of allRows) {
       const y = yearOf(r), m = monthOf(r), p = platOf(r), f = firmOf(r);
       ((((t[y] ??= {})[m] ??= {})[p] ??= {})[f] = (t[y][m][p][f] ?? 0) + 1);
     }
     return t;
-  }, [rows]);
+  }, [allRows]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -113,7 +125,7 @@ function Reports() {
         const r = await sync();
         if (!r.ok) { toast.error(r.message ?? "Sync failed"); break; }
         total += r.orders_new ?? 0; files += r.files_processed ?? 0;
-        if (r.errors?.length) toast.warning(r.errors[0]!.slice(0, 200));
+        if (r.errors?.[0]) toast.warning(r.errors[0].slice(0, 200));
         if (!r.driveRemaining) break;
         setSyncing(`Read ${files} files, ${total} new orders · ${r.driveRemaining} files left…`);
       }
@@ -124,7 +136,7 @@ function Reports() {
     qc.invalidateQueries({ queryKey: ["drive-settings"] });
   };
 
-  const exportRows: ExportRow[] = filtered.map((r) => ({ ...r, marketplace: platOf(r), drive_year: yearOf(r), drive_month: monthOf(r), order_date: r.order_date ? fmtIST(r.order_date, false) : null, invoice_date: r.invoice_date ? fmtIST(r.invoice_date, false) : null }));
+  const exportRows: ExportRow[] = filtered.map((r) => ({ ...r, dispatch_date: dispatchDate(r), marketplace: platOf(r), drive_year: yearOf(r), drive_month: monthOf(r), order_date: r.order_date ? fmtIST(r.order_date, false) : null, invoice_date: r.invoice_date ? fmtIST(r.invoice_date, false) : null }));
   const scope = [sel.year, sel.month, sel.platform, sel.firm].filter(Boolean).join(" / ") || "All folders";
   const summaryAoa: (string | number)[][] = [
     ["Report", "Value"], ["Folder", scope], ["Date range", `${from} to ${to}`], ["Payment", payment], ["Generated", fmtIST(new Date().toISOString())],
@@ -159,9 +171,10 @@ function Reports() {
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
+        <span className="text-xs font-medium text-muted-foreground">{isDispatch ? "Dispatch date (Drive folders)" : "Order date"}</span>
         <div className="flex gap-1">
           {[["Today", iso(today), iso(today)], ["Last 7 days", iso(new Date(Date.now() - 6 * 864e5)), iso(today)], ["This month", iso(monthStart), iso(today)], ["Last month", iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)), iso(new Date(today.getFullYear(), today.getMonth(), 0))]].map(([l, a, b]) => (
-            <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { setFrom(a!); setTo(b!); setPage(0); }}>{l}</Button>
+            <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { if (a && b) { setFrom(a); setTo(b); setPage(0); } }}>{l}</Button>
           ))}
         </div>
         <label className="text-xs text-muted-foreground">From<Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(0); }} className="h-9 bg-card" /></label>
@@ -181,8 +194,10 @@ function Reports() {
               <div key={l as string} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{l}</div><div className="mt-1 text-lg font-semibold">{v}</div></div>
             ))}
           </div>
-          <Tabs defaultValue="orders">
-            <TabsList><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger></TabsList>
+          <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger></TabsList>
+            <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
+            <TabsContent value="sku"><DispatchReport rows={filtered} mode="sku" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "company-sku" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="orders">
               <div className="mb-2 text-xs text-muted-foreground">{scope} · {filtered.length} product lines</div>
               <div className="overflow-x-auto rounded-lg border bg-card">

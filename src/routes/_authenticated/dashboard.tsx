@@ -13,7 +13,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
-  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's flagged orders and Gmail processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's flagged orders and Gmail processing status." }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's flagged orders and Gmail processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's flagged orders and Gmail processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 async function count(q: any) { const { count } = await q; return count ?? 0; }

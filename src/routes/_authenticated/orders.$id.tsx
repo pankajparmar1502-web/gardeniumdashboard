@@ -12,7 +12,7 @@ import { reviewOrder } from "@/lib/api.functions";
 
 export const Route = createFileRoute("/_authenticated/orders/$id")({
   component: OrderDetail,
-  head: () => ({ meta: [{ title: "Order detail — Dispatch Desk" }, { name: "description", content: "Order risk reasons and review decision." }, { property: "og:title", content: "Order detail — Dispatch Desk" }, { property: "og:description", content: "Order risk reasons and review decision." }] }),
+  head: () => ({ meta: [{ title: "Order detail — Dispatch Desk" }, { name: "description", content: "Order risk reasons and review decision." }, { property: "og:title", content: "Order detail — Dispatch Desk" }, { property: "og:description", content: "Order risk reasons and review decision." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function OrderDetail() {

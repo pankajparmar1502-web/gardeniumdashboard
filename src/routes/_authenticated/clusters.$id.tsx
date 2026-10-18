@@ -6,7 +6,7 @@ import { RiskBadge, REVIEW_TEXT, fmtIST } from "@/components/risk";
 
 export const Route = createFileRoute("/_authenticated/clusters/$id")({
   component: Cluster,
-  head: () => ({ meta: [{ title: "Related orders — Dispatch Desk" }, { name: "description", content: "Orders grouped by shared address or name." }, { property: "og:title", content: "Related orders — Dispatch Desk" }, { property: "og:description", content: "Orders grouped by shared address or name." }] }),
+  head: () => ({ meta: [{ title: "Related orders — Dispatch Desk" }, { name: "description", content: "Orders grouped by shared address or name." }, { property: "og:title", content: "Related orders — Dispatch Desk" }, { property: "og:description", content: "Orders grouped by shared address or name." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function Cluster() {

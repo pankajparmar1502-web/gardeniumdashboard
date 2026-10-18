@@ -2,6 +2,7 @@
 export type ExportRow = Record<string, string | number | null>;
 
 export const COLUMNS: { key: string; label: string }[] = [
+  { key: "dispatch_date", label: "Dispatch Date (Drive)" },
   { key: "drive_year", label: "Year" }, { key: "drive_month", label: "Month" }, { key: "marketplace", label: "Platform" },
   { key: "firm", label: "Firm" }, { key: "order_number", label: "Order No." }, { key: "purchase_order_number", label: "PO No." },
   { key: "invoice_number", label: "Invoice No." }, { key: "order_date", label: "Order Date" }, { key: "invoice_date", label: "Invoice Date" },
@@ -47,9 +48,31 @@ export async function exportPdf(rows: ExportRow[], summary: (string | number)[][
   autoTable(doc, { startY: 55, head: [["Report", "Value"]], body: summary.slice(1).map((r) => r.map(String)), styles: { fontSize: 8 }, theme: "grid", tableWidth: 320 });
   const cols = ["order_date", "marketplace", "firm", "order_number", "customer_name", "city", "state", "pincode", "product", "sku", "quantity", "amount", "payment", "awb"];
   autoTable(doc, {
-    head: [cols.map((k) => COLUMNS.find((c) => c.key === k)!.label)],
+    head: [cols.map((k) => COLUMNS.find((c) => c.key === k)?.label ?? k)],
     body: rows.map((r) => cols.map((k) => cell(r[k]).slice(0, 60))),
     styles: { fontSize: 6.5, cellPadding: 2 }, headStyles: { fillColor: [40, 60, 50] },
   });
   doc.save(`${name}.pdf`);
+}
+
+export async function exportSummaryTable(format: "csv" | "xlsx" | "pdf", columns: string[], rows: (string | number)[][], summary: (string | number)[][], title: string, name: string) {
+  const data = [columns, ...rows];
+  if (format === "csv") {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    download(new Blob(["\uFEFF" + [...summary, [], ...data].map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }), `${name}.csv`);
+  } else if (format === "xlsx") {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), "Dispatch report");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), "Filters");
+    download(new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${name}.xlsx`);
+  } else {
+    const { jsPDF } = await import("jspdf");
+    const { default: autoTable } = await import("jspdf-autotable");
+    const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+    doc.setFontSize(14); doc.text(title, 40, 35);
+    autoTable(doc, { startY: 48, body: summary, styles: { fontSize: 8 } });
+    autoTable(doc, { head: [columns], body: rows, styles: { fontSize: 8 }, theme: "grid" });
+    doc.save(`${name}.pdf`);
+  }
 }

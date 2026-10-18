@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
-  head: () => ({ meta: [{ title: "Settings — Dispatch Desk" }, { name: "description", content: "Gmail label, report recipients and risk rules." }, { property: "og:title", content: "Settings — Dispatch Desk" }, { property: "og:description", content: "Gmail label, report recipients and risk rules." }] }),
+  head: () => ({ meta: [{ title: "Settings — Dispatch Desk" }, { name: "description", content: "Gmail label, report recipients and risk rules." }, { property: "og:title", content: "Settings — Dispatch Desk" }, { property: "og:description", content: "Gmail label, report recipients and risk rules." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function Settings() {

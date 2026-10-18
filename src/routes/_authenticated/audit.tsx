@@ -6,7 +6,7 @@ import { fmtIST } from "@/components/risk";
 
 export const Route = createFileRoute("/_authenticated/audit")({
   component: Audit,
-  head: () => ({ meta: [{ title: "Audit logs — Dispatch Desk" }, { name: "description", content: "Who did what and when." }, { property: "og:title", content: "Audit logs — Dispatch Desk" }, { property: "og:description", content: "Who did what and when." }] }),
+  head: () => ({ meta: [{ title: "Audit logs — Dispatch Desk" }, { name: "description", content: "Who did what and when." }, { property: "og:title", content: "Audit logs — Dispatch Desk" }, { property: "og:description", content: "Who did what and when." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 const ACTIONS: Record<string, string> = { review_order: "Order decision", manual_upload: "Manual upload", manual_run: "Manual analysis run", update_settings: "Settings changed", set_role: "User access changed", gmail_error: "Gmail error" };
