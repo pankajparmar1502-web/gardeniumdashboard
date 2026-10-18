@@ -37,12 +37,12 @@ function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), r
 export function orderCount(rows: DispatchOrder[]) { return new Set(rows.map(orderKey)).size; }
 export type DispatchGroup = { date: string; firm: string; gstin: string; platform: string; sku: string; product: string; orders: number; lines: number; units: number };
 
-export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku"): DispatchGroup[] {
+export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "master"): DispatchGroup[] {
   const groups = new Map<string, { row: DispatchGroup; ids: Set<string> }>();
   for (const r of rows) {
     const date = dispatchDate(r) ?? "Date missing", firm = companyOf(r), platform = platformOf(r);
     const gstin = r.seller_gstin || "—", sku = r.sku?.trim() || "SKU missing";
-    const key = JSON.stringify(mode === "date" ? [date, firm, gstin, platform] : [firm, gstin, platform, sku]);
+    const key = JSON.stringify(mode === "master" ? [sku] : mode === "date" ? [date, firm, gstin, platform] : [firm, gstin, platform, sku]);
     const g = groups.get(key) ?? { row: { date, firm, gstin, platform, sku, product: r.product || "—", orders: 0, lines: 0, units: 0 }, ids: new Set<string>() };
     g.ids.add(orderKey(r)); g.row.orders = g.ids.size; g.row.lines++;
     g.row.units += Number(r.quantity) || 0;
@@ -50,5 +50,6 @@ export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku"): Disp
   }
   return [...groups.values()].map((g) => g.row).sort((a, b) => mode === "date"
     ? a.date.localeCompare(b.date) || a.firm.localeCompare(b.firm) || a.platform.localeCompare(b.platform)
+    : mode === "master" ? b.units - a.units || a.sku.localeCompare(b.sku)
     : a.firm.localeCompare(b.firm) || a.platform.localeCompare(b.platform) || b.orders - a.orders || a.sku.localeCompare(b.sku));
 }
