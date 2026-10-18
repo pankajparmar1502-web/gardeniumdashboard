@@ -12,6 +12,11 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
   const [exporting, setExporting] = useState(false);
   const groups = useMemo(() => groupDispatch(rows, mode), [rows, mode]);
   const missing = rows.filter((r) => !dispatchDate(r));
+  const dated = rows.filter((r) => dispatchDate(r));
+  const days = [...new Set(dated.map((r) => dispatchDate(r)))].sort().map((date) => {
+    const orders = dated.filter((r) => dispatchDate(r) === date);
+    return { date, orders: orderCount(orders), units: orders.reduce((n, r) => n + (Number(r.quantity) || 0), 0) };
+  });
   const columns = mode === "date" ? ["Dispatch date", "Company / Firm", "Seller GSTIN", "Platform", "Orders", "Product lines", "Units"]
     : ["Company / Firm", "Seller GSTIN", "Platform", "SKU", "Product", "Orders", "Product lines", "Units"];
   const tableRows = groups.map((r) => mode === "date"
@@ -43,6 +48,13 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     </div>
     <p className="mb-3 text-xs text-muted-foreground">{scope} · Dispatch dates {from} to {to} · {orderCount(rows)} orders · {rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)} units</p>
     {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders / {missing.length} product lines. These are listed without an assumed dispatch date.</p>}
+    {mode === "date" && days.length > 0 && <div className="mb-4">
+      <h3 className="mb-2 text-sm font-semibold">Daily dispatch totals</h3>
+      <table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2">Dispatch date</th><th className="text-right">Orders</th><th className="text-right">Units</th></tr></thead>
+        <tbody>{days.map((day) => <tr key={day.date} className="border-b"><td className="py-2">{day.date}</td><td className="text-right font-mono">{day.orders}</td><td className="text-right font-mono">{day.units}</td></tr>)}</tbody>
+        <tfoot><tr className="font-semibold"><td className="py-2">Dated dispatch total</td><td className="text-right">{orderCount(dated)}</td><td className="text-right">{dated.reduce((n, r) => n + (Number(r.quantity) || 0), 0)}</td></tr></tfoot>
+      </table>
+    </div>}
     <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left text-muted-foreground"><tr>{columns.map((c) => <th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead>
