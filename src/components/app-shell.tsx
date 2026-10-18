@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { LayoutDashboard, ShieldAlert, Eye, ListOrdered, History, Upload, Settings, Users, ScrollText, LogOut, Menu, X, FileWarning, FolderTree } from "lucide-react";
+import { LayoutDashboard, ListOrdered, Settings, LogOut, Menu, X, FolderTree } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -8,17 +8,10 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/reports", label: "Order Details & Reporting", icon: FolderTree },
-  { to: "/orders", label: "High Risk", icon: ShieldAlert, search: { level: "RED" } },
-  { to: "/orders", label: "Review", icon: Eye, search: { level: "YELLOW" } },
-  { to: "/orders", label: "All Orders", icon: ListOrdered, search: { level: "ALL" } },
-  { to: "/extraction", label: "Extraction Review", icon: FileWarning, FolderTree },
-  { to: "/history", label: "Analysis History", icon: History },
-  { to: "/upload", label: "Manual Upload", icon: Upload },
+  { to: "/orders", label: "Orders", icon: ListOrdered, search: { level: "ALL" } },
 ] as const;
 const ADMIN = [
-  { to: "/settings", label: "Settings & Rules", icon: Settings },
-  { to: "/users", label: "Users", icon: Users },
-  { to: "/audit", label: "Audit Logs", icon: ScrollText },
+  { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
