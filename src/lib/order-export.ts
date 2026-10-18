@@ -5,9 +5,9 @@ export const COLUMNS: { key: string; label: string }[] = [
   { key: "dispatch_date", label: "Dispatch Date (Drive)" },
   { key: "drive_year", label: "Year" }, { key: "drive_month", label: "Month" }, { key: "marketplace", label: "Platform" },
   { key: "firm", label: "Firm" }, { key: "order_number", label: "Order No." }, { key: "purchase_order_number", label: "PO No." },
-  { key: "invoice_number", label: "Invoice No." }, { key: "order_date", label: "Order Date" }, { key: "invoice_date", label: "Invoice Date" },
+  { key: "order_date", label: "Order Date" }, { key: "invoice_date", label: "Invoice Date" },
   { key: "customer_name", label: "Customer" }, { key: "address_raw", label: "Address" }, { key: "city", label: "City" },
-  { key: "state", label: "State" }, { key: "pincode", label: "Pincode" }, { key: "product", label: "Product" },
+  { key: "state", label: "State" }, { key: "pincode", label: "Pincode" },
   { key: "sku", label: "SKU" }, { key: "size", label: "Size" }, { key: "color", label: "Colour" }, { key: "hsn", label: "HSN" },
   { key: "quantity", label: "Qty" }, { key: "gross_amount", label: "Gross" }, { key: "discount", label: "Discount" },
   { key: "taxable_value", label: "Taxable" }, { key: "tax_amount", label: "Tax" }, { key: "amount", label: "Total" },
@@ -46,7 +46,7 @@ export async function exportPdf(rows: ExportRow[], summary: (string | number)[][
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   doc.setFontSize(14); doc.text(title, 40, 40);
   autoTable(doc, { startY: 55, head: [["Report", "Value"]], body: summary.slice(1).map((r) => r.map(String)), styles: { fontSize: 8 }, theme: "grid", tableWidth: 320 });
-  const cols = ["order_date", "marketplace", "firm", "order_number", "customer_name", "city", "state", "pincode", "product", "sku", "quantity", "amount", "payment", "awb"];
+  const cols = ["dispatch_date", "order_date", "marketplace", "firm", "order_number", "customer_name", "city", "state", "pincode", "sku", "quantity", "amount", "payment", "awb"];
   autoTable(doc, {
     head: [cols.map((k) => COLUMNS.find((c) => c.key === k)?.label ?? k)],
     body: rows.map((r) => cols.map((k) => cell(r[k]).slice(0, 60))),

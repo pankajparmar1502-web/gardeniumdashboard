@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
-import { runNow } from "@/lib/api.functions";
+import { syncDrive } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -21,7 +21,7 @@ async function count(q: any) { const { count } = await q; return count ?? 0; }
 function Dashboard() {
   const { isAdmin } = useAuth();
   const qc = useQueryClient();
-  const run = useServerFn(runNow);
+  const run = useServerFn(syncDrive);
   const [busy, setBusy] = useState(false);
   const { data } = useQuery({
     queryKey: ["dashboard"],
@@ -45,13 +45,17 @@ function Dashboard() {
   const doRun = async () => {
     setBusy(true);
     try {
-      const r: any = await run();
-      if (r.ok) toast.success(`Analysis done: ${r.files_processed} PDFs, ${r.orders_new} new orders`);
-      else toast.error(r.message);
-      if (r.errors?.length) toast.warning(r.errors[0]);
+      let files = 0, orders = 0;
+      for (let round = 0; round < 40; round++) {
+        const r = await run();
+        if (!r.ok) { toast.error(r.message ?? "Drive sync failed"); return; }
+        files += r.files_processed ?? 0;
+        orders += r.orders_new ?? 0;
+        if (r.errors?.[0]) toast.warning(r.errors[0]);
+        if (!r.driveRemaining) { toast.success(`Drive sync done: ${files} PDFs, ${orders} new orders`); break; }
+      }
     } catch (e) { toast.error((e as Error).message); }
-    setBusy(false);
-    qc.invalidateQueries();
+    finally { setBusy(false); qc.invalidateQueries(); }
   };
 
   const s = data?.s;
@@ -59,8 +63,8 @@ function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={<>Last successful analysis: <b className="text-foreground">{fmtIST(s?.last_analysis_at)}</b> IST · Daily run at 11:15 AM IST</>}
-        actions={isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Running…" : "Run analysis now"}</Button>}
+        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Daily sync at 11:30 AM IST</>}
+        actions={isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}
       />
 
       {s?.drive_last_error && (
@@ -111,7 +115,7 @@ function Dashboard() {
           <dl className="divide-y text-sm">
             <Row k="Root folder" v={<span className="font-mono text-xs">{s?.drive_root_folder}</span>} />
             <Row k="Last Drive sync" v={fmtIST(s?.drive_last_sync_at)} />
-            <Row k="Daily analysis" v="11:15 AM IST" />
+            <Row k="Daily Drive sync" v="11:30 AM IST" />
             <Row k="PDFs processed" v={<span className="font-mono text-risk-green">{data?.processed ?? "—"}</span>} />
             <Row k="PDFs failed" v={<span className="font-mono text-risk-red">{data?.failed ?? "—"}</span>} />
             <Row k="Duplicate PDFs ignored" v={<span className="font-mono">{data?.dup ?? "—"}</span>} />

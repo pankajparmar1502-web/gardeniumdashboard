@@ -52,6 +52,7 @@ function Reports() {
   const [syncing, setSyncing] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState("orders");
+  const [skuView, setSkuView] = useState("company");
   const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
@@ -197,27 +198,32 @@ function Reports() {
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger></TabsList>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
-            <TabsContent value="sku"><DispatchReport rows={filtered} mode="sku" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "company-sku" } } }).catch(() => {}); }} /></TabsContent>
+            <TabsContent value="sku">
+              <Tabs value={skuView} onValueChange={setSkuView}>
+                <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="company">Company-wise SKU</TabsTrigger><TabsTrigger value="master">Master SKU Packing List</TabsTrigger></TabsList>
+                <TabsContent value="company"><DispatchReport rows={filtered} mode="sku" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "company-sku" } } }).catch(() => {}); }} /></TabsContent>
+                <TabsContent value="master"><DispatchReport rows={filtered} mode="master" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "master-sku" } } }).catch(() => {}); }} /></TabsContent>
+              </Tabs>
+            </TabsContent>
             <TabsContent value="orders">
-              <div className="mb-2 text-xs text-muted-foreground">{scope} · {filtered.length} product lines</div>
+              <div className="mb-2 text-xs text-muted-foreground">{scope} · {filtered.length} rows</div>
               <div className="overflow-x-auto rounded-lg border bg-card">
                 <table className="w-full min-w-[1600px] text-xs">
                   <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>{["Order date", "Platform", "Firm", "Order no.", "Invoice", "Customer", "Address", "City / State", "Pincode", "Product", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
+                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
                       <tr key={r.id} className="border-b align-top last:border-0 hover:bg-muted/40">
+                        <td className="whitespace-nowrap px-2 py-1.5">{dispatchDate(r) ?? "—"}</td>
                         <td className="whitespace-nowrap px-2 py-1.5">{fmtIST(r.order_date ?? r.created_at, false)}</td>
                         <td className="px-2">{platOf(r)}</td>
                         <td className="px-2">{firmOf(r)}</td>
                         <td className="px-2 font-mono"><Link to="/orders/$id" params={{ id: r.id }} className="text-primary hover:underline">{r.order_number}</Link></td>
-                        <td className="px-2 font-mono">{r.invoice_number ?? "—"}</td>
                         <td className="px-2">{r.customer_name ?? "—"}</td>
                         <td className="max-w-[220px] px-2 text-muted-foreground"><div className="line-clamp-2" title={r.address_raw ?? ""}>{r.address_raw ?? "—"}</div></td>
                         <td className="px-2">{[r.city, r.state].filter(Boolean).join(", ") || "—"}</td>
                         <td className="px-2 font-mono">{r.pincode ?? "—"}</td>
-                        <td className="max-w-[240px] px-2"><div className="line-clamp-2" title={r.product ?? ""}>{r.product ?? "—"}</div></td>
                         <td className="px-2 font-mono">{r.sku ?? "—"}</td>
                         <td className="px-2">{[r.size, r.color].filter(Boolean).join(" / ") || "—"}</td>
                         <td className="px-2 text-right">{r.quantity}</td>
@@ -232,8 +238,8 @@ function Reports() {
                         </td>
                       </tr>
                     ))}
-                    {!isLoading && !pageRows.length && <tr><td colSpan={19} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
-                    {isLoading && <tr><td colSpan={19} className="py-12 text-center text-muted-foreground">Loading orders…</td></tr>}
+                    {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
+                    {isLoading && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">Loading orders…</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -248,7 +254,7 @@ function Reports() {
                 <Breakdown title="By platform" rows={summary.byPlatform} />
                 <Breakdown title="By firm" rows={summary.byFirm} />
                 <Breakdown title="By day" rows={summary.byDay} bars />
-                <Breakdown title="Top products / SKU" rows={summary.byProduct.slice(0, 20)} />
+                <Breakdown title="Top SKU" rows={summary.byProduct.slice(0, 20)} />
                 <Breakdown title="By state" rows={summary.byState.slice(0, 20)} />
               </div>
             </TabsContent>

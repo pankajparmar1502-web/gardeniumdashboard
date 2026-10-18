@@ -6,7 +6,7 @@ import { dispatchDate, groupDispatch, orderCount, type DispatchOrder } from "@/l
 import { exportSummaryTable } from "@/lib/order-export";
 
 export function DispatchReport({ rows, mode, from, to, scope, payment, search, onExport }: {
-  rows: DispatchOrder[]; mode: "date" | "sku"; from: string; to: string; scope: string; payment: string; search: string;
+  rows: DispatchOrder[]; mode: "date" | "sku" | "master"; from: string; to: string; scope: string; payment: string; search: string;
   onExport: (format: string, count: number) => void;
 }) {
   const [exporting, setExporting] = useState(false);
@@ -17,24 +17,24 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     const orders = dated.filter((r) => dispatchDate(r) === date);
     return { date, orders: orderCount(orders), units: orders.reduce((n, r) => n + (Number(r.quantity) || 0), 0) };
   });
-  const columns = mode === "date" ? ["Dispatch date", "Company / Firm", "Seller GSTIN", "Platform", "Orders", "Product lines", "Units"]
-    : ["Company / Firm", "Seller GSTIN", "Platform", "SKU", "Product", "Orders", "Product lines", "Units"];
-  const tableRows = groups.map((r) => mode === "date"
-    ? [r.date, r.firm, r.gstin, r.platform, r.orders, r.lines, r.units]
-    : [r.firm, r.gstin, r.platform, r.sku, r.product, r.orders, r.lines, r.units]);
-  const title = mode === "date" ? "Date-wise dispatch" : "Company-wise SKU report";
+  const columns = mode === "master" ? ["SKU", "Total Orders", "Units"] : mode === "date" ? ["Dispatch date", "Company / Firm", "Platform", "Total Orders", "Units"]
+    : ["SKU", "Company / Firm", "Platform", "Total Orders", "Units"];
+  const tableRows = groups.map((r) => mode === "master" ? [r.sku, r.orders, r.units] : mode === "date"
+    ? [r.date, r.firm, r.platform, r.orders, r.units]
+    : [r.sku, r.firm, r.platform, r.orders, r.units]);
+  const title = mode === "master" ? "Master SKU Packing List" : mode === "date" ? "Date-wise dispatch" : "Company-wise SKU report";
   const download = async (format: "csv" | "xlsx" | "pdf") => {
     if (!groups.length) { toast.error("No dispatch data to export"); return; }
     setExporting(true);
     try {
       await exportSummaryTable(format, columns, tableRows, [
         ["Report", title], ["Folders", scope], ["Dispatch date range", `${from} to ${to}`], ["Payment", payment], ["Search", search],
-        ["Generated", new Date().toISOString()], ["Orders", orderCount(rows)], ["Product lines", rows.length],
+        ["Generated", new Date().toISOString()], ["Orders", orderCount(rows)],
         ["Units", rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)],
         ["Dated dispatch orders", orderCount(dated)],
         ...days.map((day) => [`Dispatch ${day.date}`, `${day.orders} orders / ${day.units} units`]),
-        ["Missing Drive date", `${missing.length} lines included as Date missing; no dispatch date assumed`],
-      ], title, `${mode === "date" ? "dispatch" : "company_sku"}_${from}_${to}`);
+        ["Missing Drive date", `${orderCount(missing)} orders; no dispatch date assumed`],
+      ], title, `${mode === "master" ? "master_sku" : mode === "date" ? "dispatch" : "company_sku"}_${from}_${to}`);
       onExport(format, groups.length);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Export failed"); }
     finally { setExporting(false); }
@@ -49,7 +49,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
       </div>
     </div>
     <p className="mb-3 text-xs text-muted-foreground">{scope} · Dispatch dates {from} to {to} · {orderCount(rows)} orders · {rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)} units</p>
-    {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders / {missing.length} product lines. These are listed without an assumed dispatch date.</p>}
+    {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders. These are included without an assumed dispatch date.</p>}
     {mode === "date" && days.length > 0 && <div className="mb-4">
       <h3 className="mb-2 text-sm font-semibold">Daily dispatch totals</h3>
       <table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2">Dispatch date</th><th className="text-right">Orders</th><th className="text-right">Units</th></tr></thead>
@@ -60,7 +60,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left text-muted-foreground"><tr>{columns.map((c) => <th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead>
-        <tbody>{tableRows.map((r) => <tr key={JSON.stringify(r.slice(0, 4))} className="border-b align-top last:border-0 hover:bg-muted/40">{r.map((v, j) => <td key={j} className={j >= r.length - 3 ? "px-3 py-2 text-right font-mono" : "max-w-[240px] px-3 py-2 break-words"}>{v}</td>)}</tr>)}
+        <tbody>{tableRows.map((r, i) => <tr key={JSON.stringify(groups[i])} className="border-b align-top last:border-0 hover:bg-muted/40">{r.map((v, j) => <td key={j} className={j >= r.length - 2 ? "px-3 py-2 text-right font-mono" : "max-w-[240px] px-3 py-2 break-words"}>{v}</td>)}</tr>)}
           {!groups.length && <tr><td colSpan={columns.length} className="py-12 text-center text-muted-foreground">No dispatch orders for the selected folders and dates.</td></tr>}
         </tbody>
       </table>

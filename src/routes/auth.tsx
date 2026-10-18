@@ -54,7 +54,7 @@ function AuthPage() {
         <div className="font-mono text-xs uppercase tracking-[0.25em] text-sidebar-primary">Order Risk</div>
         <div>
           <h1 className="text-4xl font-semibold leading-tight text-sidebar-accent-foreground">Check every order<br />before it leaves the warehouse.</h1>
-          <p className="mt-4 max-w-md text-sidebar-foreground/80">Order PDFs from Google Drive are read every morning at 11:15 IST. Repeat addresses, names and COD patterns are flagged for your team to decide.</p>
+          <p className="mt-4 max-w-md text-sidebar-foreground/80">Order PDFs from Google Drive are read every morning at 11:30 AM IST. Repeat addresses, names and COD patterns are flagged for your team to decide.</p>
         </div>
         <div className="flex gap-6 text-sm">
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-risk-green" />Normal</span>
