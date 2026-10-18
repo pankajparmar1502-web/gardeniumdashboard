@@ -34,7 +34,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const today = new Date();
 const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-type Row = Record<string, any>;
+type Row = any;
 type Sel = { year?: string; month?: string; platform?: string; firm?: string };
 const inr = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
