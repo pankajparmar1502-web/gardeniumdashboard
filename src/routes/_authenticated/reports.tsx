@@ -76,7 +76,7 @@ function Reports() {
       return !date || ((!from || date >= from) && (!to || date <= to));
     }
     const date = r.order_date ?? r.created_at;
-    return (!from || date >= `${from}T00:00:00+05:30`) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
+    return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
   }), [allRows, isDispatch, from, to]);
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";

@@ -31,6 +31,8 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
         ["Report", title], ["Folders", scope], ["Dispatch date range", `${from} to ${to}`], ["Payment", payment], ["Search", search],
         ["Generated", new Date().toISOString()], ["Orders", orderCount(rows)], ["Product lines", rows.length],
         ["Units", rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)],
+        ["Dated dispatch orders", orderCount(dated)],
+        ...days.map((day) => [`Dispatch ${day.date}`, `${day.orders} orders / ${day.units} units`]),
         ["Missing Drive date", `${missing.length} lines included as Date missing; no dispatch date assumed`],
       ], title, `${mode === "date" ? "dispatch" : "company_sku"}_${from}_${to}`);
       onExport(format, groups.length);
@@ -58,7 +60,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left text-muted-foreground"><tr>{columns.map((c) => <th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead>
-        <tbody>{tableRows.map((r, i) => <tr key={JSON.stringify(r.slice(0, mode === "date" ? 4 : 4))} className="border-b align-top last:border-0 hover:bg-muted/40">{r.map((v, j) => <td key={j} className={j >= r.length - 3 ? "px-3 py-2 text-right font-mono" : "max-w-[240px] px-3 py-2 break-words"}>{v}</td>)}</tr>)}
+        <tbody>{tableRows.map((r) => <tr key={JSON.stringify(r.slice(0, 4))} className="border-b align-top last:border-0 hover:bg-muted/40">{r.map((v, j) => <td key={j} className={j >= r.length - 3 ? "px-3 py-2 text-right font-mono" : "max-w-[240px] px-3 py-2 break-words"}>{v}</td>)}</tr>)}
           {!groups.length && <tr><td colSpan={columns.length} className="py-12 text-center text-muted-foreground">No dispatch orders for the selected folders and dates.</td></tr>}
         </tbody>
       </table>
