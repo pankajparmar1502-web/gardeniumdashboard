@@ -25,7 +25,7 @@ const schema = {
   },
 };
 
-const PROMPT = `You read Indian ecommerce shipping labels / tax invoices (Flipkart, Meesho). Each page may contain one or more orders.
+const PROMPT = `You read Indian ecommerce shipping labels / tax invoices (Flipkart, Meesho, Amazon). Each page may contain one or more orders.
 Return one entry per distinct order. Copy values exactly as printed. If a value is not printed, return null — never guess.
 payment must be "PREPAID", "COD" or null. Dates as printed (DD-MM-YYYY, HH:MM AM/PM). page_number is the 1-based PDF page.
 raw_text: the visible text of that order's section, transcribed verbatim.`;
