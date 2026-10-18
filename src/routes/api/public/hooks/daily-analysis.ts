@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/hooks/daily-analysis")({
           return new Response("Unauthorized", { status: 401 });
         }
         const { runAnalysis } = await import("@/lib/pipeline.server");
-        const result = await runAnalysis("scheduled");
+        const result = await runAnalysis("scheduled", { drive: true, driveBudget: 60 });
         return Response.json(result, { status: result.ok ? 200 : 500 });
       },
     },

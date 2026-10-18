@@ -1,0 +1,75 @@
+// Google Drive (builder connector) — reads only inside the configured root folder (default "ORDER DATA").
+const GW = "https://connector-gateway.lovable.dev/google_drive/drive/v3";
+const FOLDER = "application/vnd.google-apps.folder";
+
+function headers() {
+  const a = process.env["LOVABLE_API_KEY"], b = process.env["GOOGLE_DRIVE_API_KEY"];
+  if (!a || !b) throw new Error("Google Drive is not connected");
+  return { Authorization: `Bearer ${a}`, "X-Connection-Api-Key": b };
+}
+
+async function list(q: string) {
+  const out: { id: string; name: string; mimeType: string; modifiedTime?: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const u = new URL(`${GW}/files`);
+    u.searchParams.set("q", q);
+    u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType,modifiedTime)");
+    u.searchParams.set("pageSize", "1000");
+    u.searchParams.set("supportsAllDrives", "true");
+    u.searchParams.set("includeItemsFromAllDrives", "true");
+    if (pageToken) u.searchParams.set("pageToken", pageToken);
+    const r = await fetch(u, { headers: headers() });
+    if (!r.ok) throw new Error(`Google Drive request failed [${r.status}]: ${(await r.text()).slice(0, 300)}`);
+    const j = await r.json();
+    out.push(...j.files);
+    pageToken = j.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+export type DrivePdf = { id: string; name: string; path: string[] };
+
+/** All PDFs under the root folder, with folder path below the root (e.g. ["2026","OCTOBER","MEESHO","18/10/2026"]). */
+export async function listDrivePdfs(rootName: string): Promise<DrivePdf[]> {
+  const esc = rootName.trim().replace(/'/g, "\\'");
+  const roots = await list(`mimeType='${FOLDER}' and trashed=false and name contains '${esc}'`);
+  const root = roots.filter((r) => r.name.trim().toLowerCase() === rootName.trim().toLowerCase());
+  if (!root.length) throw new Error(`Drive folder "${rootName}" was not found`);
+  const out: DrivePdf[] = [];
+  const queue: { id: string; path: string[] }[] = root.map((r) => ({ id: r.id, path: [] }));
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const f of await list(`'${cur.id}' in parents and trashed=false`)) {
+      if (f.mimeType === FOLDER) queue.push({ id: f.id, path: [...cur.path, f.name.trim()] });
+      else if (f.mimeType === "application/pdf" || /\.pdf$/i.test(f.name)) out.push({ id: f.id, name: f.name.trim(), path: cur.path });
+    }
+  }
+  return out;
+}
+
+export async function downloadDriveFile(id: string): Promise<Uint8Array> {
+  const r = await fetch(`${GW}/files/${id}?alt=media&supportsAllDrives=true`, { headers: headers() });
+  if (!r.ok) throw new Error(`Drive download failed [${r.status}]: ${(await r.text()).slice(0, 200)}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+const title = (s: string) => s.trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+const PLATFORMS: [RegExp, string][] = [[/meesho/i, "Meesho"], [/flipkart/i, "Flipkart"], [/amazon/i, "Amazon"]];
+const FIRMS: [RegExp, string][] = [
+  [/krishi\s*vanta/i, "Krishivanta"], [/vriksh/i, "Vrikshaaa"], [/baghban/i, "Baghban Mart"], [/evergreen/i, "Evergreen Agro and Gardening Mall"],
+];
+
+export function platformOf(path: string[], fallback: string): string {
+  for (const seg of path) for (const [re, p] of PLATFORMS) if (re.test(seg)) return p;
+  return fallback;
+}
+export function firmOf(...texts: (string | null | undefined)[]): string | null {
+  for (const t of texts) if (t) for (const [re, f] of FIRMS) if (re.test(t)) return f;
+  return null;
+}
+/** Year = first 4-digit segment; month = segment after it. */
+export function yearMonthOf(path: string[]): { year: string | null; month: string | null } {
+  const i = path.findIndex((s) => /^\d{4}(-\d{2,4})?$/.test(s.trim()));
+  return { year: i >= 0 ? path[i]!.trim() : null, month: i >= 0 && path[i + 1] ? title(path[i + 1]!) : null };
+}

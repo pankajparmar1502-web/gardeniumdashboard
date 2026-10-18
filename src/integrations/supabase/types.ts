@@ -67,6 +67,9 @@ export type Database = {
       }
       app_settings: {
         Row: {
+          drive_last_error: string | null
+          drive_last_sync_at: string | null
+          drive_root_folder: string
           gmail_label: string
           gmail_last_check_at: string | null
           gmail_last_error: string | null
@@ -80,6 +83,9 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          drive_last_error?: string | null
+          drive_last_sync_at?: string | null
+          drive_root_folder?: string
           gmail_label?: string
           gmail_last_check_at?: string | null
           gmail_last_error?: string | null
@@ -93,6 +99,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          drive_last_error?: string | null
+          drive_last_sync_at?: string | null
+          drive_root_folder?: string
           gmail_label?: string
           gmail_last_check_at?: string | null
           gmail_last_error?: string | null
@@ -247,9 +256,15 @@ export type Database = {
           created_at: string
           customer_name: string | null
           discount: number | null
+          drive_file_id: string | null
+          drive_month: string | null
+          drive_path: string | null
+          drive_platform: string | null
+          drive_year: string | null
           extraction_confidence: number
           extraction_method: string
           extraction_status: string
+          firm: string | null
           gross_amount: number | null
           hsn: string | null
           id: string
@@ -277,6 +292,7 @@ export type Database = {
           risk_score: number
           route_code: string | null
           seen_count: number
+          seller_gstin: string | null
           shipping_codes: string | null
           size: string | null
           sku: string | null
@@ -300,9 +316,15 @@ export type Database = {
           created_at?: string
           customer_name?: string | null
           discount?: number | null
+          drive_file_id?: string | null
+          drive_month?: string | null
+          drive_path?: string | null
+          drive_platform?: string | null
+          drive_year?: string | null
           extraction_confidence?: number
           extraction_method?: string
           extraction_status?: string
+          firm?: string | null
           gross_amount?: number | null
           hsn?: string | null
           id?: string
@@ -330,6 +352,7 @@ export type Database = {
           risk_score?: number
           route_code?: string | null
           seen_count?: number
+          seller_gstin?: string | null
           shipping_codes?: string | null
           size?: string | null
           sku?: string | null
@@ -353,9 +376,15 @@ export type Database = {
           created_at?: string
           customer_name?: string | null
           discount?: number | null
+          drive_file_id?: string | null
+          drive_month?: string | null
+          drive_path?: string | null
+          drive_platform?: string | null
+          drive_year?: string | null
           extraction_confidence?: number
           extraction_method?: string
           extraction_status?: string
+          firm?: string | null
           gross_amount?: number | null
           hsn?: string | null
           id?: string
@@ -383,6 +412,7 @@ export type Database = {
           risk_score?: number
           route_code?: string | null
           seen_count?: number
+          seller_gstin?: string | null
           shipping_codes?: string | null
           size?: string | null
           sku?: string | null
@@ -417,6 +447,8 @@ export type Database = {
         Row: {
           attachment_id: string | null
           created_at: string
+          drive_file_id: string | null
+          drive_path: string | null
           email_date: string | null
           email_from: string | null
           email_subject: string | null
@@ -436,6 +468,8 @@ export type Database = {
         Insert: {
           attachment_id?: string | null
           created_at?: string
+          drive_file_id?: string | null
+          drive_path?: string | null
           email_date?: string | null
           email_from?: string | null
           email_subject?: string | null
@@ -455,6 +489,8 @@ export type Database = {
         Update: {
           attachment_id?: string | null
           created_at?: string
+          drive_file_id?: string | null
+          drive_path?: string | null
           email_date?: string | null
           email_from?: string | null
           email_subject?: string | null

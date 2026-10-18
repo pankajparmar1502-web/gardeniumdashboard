@@ -14,3 +14,5 @@
 - Gmail is read only inside the configured label via the builder Gmail connector; dedupe by message id + attachment id, then file hash — prevents double processing.
 - Daily run is pg_cron → /api/public/hooks/daily-analysis, authenticated with a token stored in public.cron_config (service-role only) and guarded by a job_locks lease — single-flight, no public trigger.
 - Risk output is advisory only (GREEN/YELLOW/RED); humans record decisions on orders — never auto-declare fraud.
+- Google Drive is read only under the configured root folder (app_settings.drive_root_folder) via the builder Drive connector; year/month/platform come from the folder path and firm from file name/PDF text; dedupe by Drive file id then file hash — keeps folder provenance on every order.
+- Text PDFs with no recognised layout (e.g. Amazon) fall back to AI reading; Meesho and Flipkart use deterministic parsers — avoids credit use on known layouts.

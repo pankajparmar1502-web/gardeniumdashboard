@@ -84,3 +84,22 @@ export const setUserRole = createServerFn({ method: "POST" })
     await audit(context as Ctx, "set_role", "user", data.userId, { role: data.role });
     return { ok: true };
   });
+
+export const syncDrive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireStaff(context as Ctx);
+    const { runAnalysis } = await import("./pipeline.server");
+    const r = await runAnalysis("manual", { skipGmail: true, drive: true, driveBudget: 12 });
+    await audit(context as Ctx, "drive_sync", "drive", null, { result: r });
+    return r as { ok: boolean; message?: string; files_found?: number; files_processed?: number; files_duplicate?: number; files_failed?: number; orders_new?: number; errors?: string[]; driveRemaining?: number };
+  });
+
+export const logExport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ format: z.string().max(10), rows: z.number(), filters: z.record(z.string(), z.any()) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    await audit(context as Ctx, "export_orders", "orders", null, data);
+    return { ok: true };
+  });

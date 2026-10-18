@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { extractText, getDocumentProxy } from "unpdf";
-import { parsePages, scoreExtraction } from "./parser";
+import { parsePages, scoreExtraction, sellerGstin } from "./parser";
+import { downloadDriveFile, firmOf, listDrivePdfs, platformOf, yearMonthOf } from "./drive.server";
 import { ocrPdf, OcrError } from "./ocr.server";
 import { addressKey, mergeRules, normAddress, normName, scoreOrders, type ScoreOrder } from "./risk";
 import { GmailAuthError, downloadAttachment, findLabelId, getMessagePdfs, listLabelMessageIds, sendEmail } from "./gmail.server";
@@ -11,7 +12,9 @@ async function admin() {
 }
 
 type FileMeta = {
-  source: "gmail" | "upload";
+  source: "gmail" | "upload" | "drive";
+  drive_file_id?: string;
+  drive_path?: string[];
   filename: string;
   gmail_message_id?: string;
   attachment_id?: string;
@@ -31,6 +34,7 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     gmail_message_id: meta.gmail_message_id ?? null, attachment_id: meta.attachment_id ?? null,
     email_from: meta.email_from ?? null, email_subject: meta.email_subject ?? null, email_date: meta.email_date ?? null,
     uploaded_by: meta.uploaded_by ?? null,
+    drive_file_id: meta.drive_file_id ?? null, drive_path: meta.drive_path ? meta.drive_path.join(" / ") : null,
   };
   const { data: dup } = await db.from("source_files").select("id").eq("file_hash", hash).eq("status", "PROCESSED").limit(1);
   if (dup && dup.length) {
@@ -46,7 +50,8 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     let { orders: parsed, issues } = parsePages(pages);
     // OCR fallback when most pages have no extractable text (scanned PDF)
     const blank = issues.filter((x) => x.reason === "NO_TEXT").length;
-    if (pages.length && blank / pages.length >= 0.5) {
+    const needAi = pages.length && (blank / pages.length >= 0.5 || (!parsed.length && issues.length > 0));
+    if (needAi) {
       try {
         const ocr = (await ocrPdf(bytes, meta.filename)).map(scoreExtraction);
         const have = new Set(parsed.map((p) => p.order_number));
@@ -80,8 +85,16 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
       const { data } = await db.from("orders").select("id, order_number, seen_count").in("order_number", nums.slice(i, i + 200));
       data?.forEach((d) => existing.set(d.order_number, d));
     }
+    const path = meta.drive_path ?? [];
+    const ym = yearMonthOf(path);
+    const fileFirm = firmOf(meta.filename, ...path);
     const fresh = [...uniq.values()].filter((p) => !existing.has(p.order_number)).map((p) => ({
-      ...p, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id, source_pdf: meta.filename,
+      ...p,
+      marketplace: platformOf(path, p.marketplace),
+      firm: fileFirm ?? firmOf(p.raw_pdf_text),
+      seller_gstin: sellerGstin(p.raw_pdf_text),
+      drive_year: ym.year, drive_month: ym.month, drive_platform: path.length ? platformOf(path, p.marketplace) : null,
+      drive_path: path.length ? [...path, meta.filename].join(" / ") : null, drive_file_id: meta.drive_file_id ?? null, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id, source_pdf: meta.filename,
     }));
     for (let i = 0; i < fresh.length; i += 200) {
       const { error } = await db.from("orders").insert(fresh.slice(i, i + 200));
@@ -174,7 +187,7 @@ async function trySend(subject: string, html: string): Promise<string | null> {
 
 export type RunTrigger = "scheduled" | "manual" | "upload";
 
-export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes: Uint8Array; meta: FileMeta }[]; skipGmail?: boolean } = {}) {
+export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes: Uint8Array; meta: FileMeta }[]; skipGmail?: boolean; drive?: boolean; driveBudget?: number } = {}) {
   const db = await admin();
   if (!(await acquireLock())) return { ok: false, message: "Another analysis is already running. Try again in a few minutes." };
   const { data: run } = await db.from("analysis_runs").insert({ trigger }).select("id").single();
@@ -225,6 +238,34 @@ export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes
       }
     }
 
+    let driveRemaining = 0;
+    if (opts.drive) {
+      try {
+        const { data: s } = await db.from("app_settings").select("drive_root_folder").eq("id", 1).single();
+        const files = await listDrivePdfs(s?.drive_root_folder ?? "ORDER DATA");
+        const done = new Set<string>();
+        const ids = files.map((f) => f.id);
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data } = await db.from("source_files").select("drive_file_id").in("drive_file_id", ids.slice(i, i + 200)).in("status", ["PROCESSED", "DUPLICATE", "IGNORED"]);
+          data?.forEach((d) => d.drive_file_id && done.add(d.drive_file_id));
+        }
+        const todo = files.filter((f) => !done.has(f.id));
+        const batch = todo.slice(0, opts.driveBudget ?? 15);
+        driveRemaining = todo.length - batch.length;
+        for (const f of batch) {
+          try {
+            const bytes = await downloadDriveFile(f.id);
+            tally(await processPdf(bytes, { source: "drive", filename: f.name, drive_file_id: f.id, drive_path: f.path }, runId));
+          } catch (e) { tally({ status: "FAILED", orders: 0, error: `${f.name}: ${e instanceof Error ? e.message : e}` }); }
+        }
+        await db.from("app_settings").update({ drive_last_sync_at: new Date().toISOString(), drive_last_error: null }).eq("id", 1);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        errors.push(`Drive: ${msg}`);
+        await db.from("app_settings").update({ drive_last_error: msg.slice(0, 500) }).eq("id", 1);
+      }
+    }
+
     const sc = await rescore();
     const finished = new Date().toISOString();
     const status = errors.length ? (counts.files_processed || opts.skipGmail ? "PARTIAL" : "FAILED") : "SUCCESS";
@@ -238,7 +279,7 @@ export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes
 <p>Please review flagged orders before packing/dispatch. These are pattern alerts, not final decisions.</p>${errors.length ? `<p>Issues: ${errors.join("<br/>")}</p>` : ""}`;
       await trySend(`Order risk report: ${sc.red} high risk, ${sc.yellow} review`, html);
     }
-    return { ok: true, status, ...counts, ...sc, errors };
+    return { ok: true, status, ...counts, ...sc, errors, driveRemaining };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await db.from("analysis_runs").update({ ...counts, status: "FAILED", finished_at: new Date().toISOString(), error: msg.slice(0, 1000) }).eq("id", runId);
