@@ -1,6 +1,6 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Remove Gmail ingestion and controls; retain Drive daily/manual syncing and report emails.
+- [x] Remove Gmail ingestion and controls; retain Drive daily/manual syncing and report emails.
 
 - [x] Add Drive-folder dispatch date totals and company/platform-wise SKU reports with downloads.
 
