@@ -199,10 +199,10 @@ function Reports() {
                         <td className="px-2 font-mono"><Link to="/orders/$id" params={{ id: r.id }} className="text-primary hover:underline">{r.order_number}</Link></td>
                         <td className="px-2 font-mono">{r.invoice_number ?? "—"}</td>
                         <td className="px-2">{r.customer_name ?? "—"}</td>
-                        <td className="max-w-[220px] px-2 text-muted-foreground">{r.address_raw ?? "—"}</td>
+                        <td className="max-w-[220px] px-2 text-muted-foreground"><div className="line-clamp-2" title={r.address_raw ?? ""}>{r.address_raw ?? "—"}</div></td>
                         <td className="px-2">{[r.city, r.state].filter(Boolean).join(", ") || "—"}</td>
                         <td className="px-2 font-mono">{r.pincode ?? "—"}</td>
-                        <td className="max-w-[240px] px-2">{r.product ?? "—"}</td>
+                        <td className="max-w-[240px] px-2"><div className="line-clamp-2" title={r.product ?? ""}>{r.product ?? "—"}</div></td>
                         <td className="px-2 font-mono">{r.sku ?? "—"}</td>
                         <td className="px-2">{[r.size, r.color].filter(Boolean).join(" / ") || "—"}</td>
                         <td className="px-2 text-right">{r.quantity}</td>
