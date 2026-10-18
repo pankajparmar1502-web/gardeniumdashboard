@@ -98,7 +98,7 @@ export async function ocrPdf(bytes: Uint8Array, filename: string): Promise<Parse
         customer_name: o["customer_name"], address_raw: o["address_raw"], city: o["city"], state: o["state"], pincode: o["pincode"],
         sku: o["sku"], product: o["product"], quantity: o["quantity"] ?? 1, amount: o["amount"],
         purchase_order_number: o["purchase_order_number"], size: o["size"], color: o["color"], hsn: o["hsn"],
-        gross_amount: o["gross_amount"], discount: o["discount"], taxable_value: o["taxable_value"], tax_amount: o["tax_amount"],
+        gross_amount: o["gross_amount"], discount: o["discount"] == null ? null : Math.abs(o["discount"]), taxable_value: o["taxable_value"], tax_amount: o["tax_amount"],
         pickup_info: o["pickup_info"], shipping_codes: [o["shipping_codes"], o["order_date"] && `Order date ${o["order_date"]}`].filter(Boolean).join(" · ") || null,
         raw_pdf_text: o["raw_text"] ?? "", page_number: o["page_number"] ?? 1,
         extraction_method: "OCR", extraction_confidence: 1, extraction_status: "OK", missing_fields: [],
