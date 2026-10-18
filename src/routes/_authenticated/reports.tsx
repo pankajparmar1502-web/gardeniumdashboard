@@ -134,7 +134,7 @@ function Reports() {
   ];
   const fname = `orders_${from}_${to}${sel.platform ? "_" + sel.platform : ""}${sel.firm ? "_" + sel.firm.replace(/\s+/g, "") : ""}`;
   const runExport = async (fmt: "xlsx" | "csv" | "pdf") => {
-    if (!filtered.length) return toast.error("No orders to export");
+    if (!filtered.length) { toast.error("No orders to export"); return; }
     if (fmt === "csv") exportCsv(exportRows, fname);
     if (fmt === "xlsx") await exportXlsx(exportRows, summaryAoa, fname);
     if (fmt === "pdf") await exportPdf(exportRows, summaryAoa, `Order report — ${scope} — ${from} to ${to}`, fname);
