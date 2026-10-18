@@ -196,6 +196,78 @@ export function splitSections(page: string): string[] {
 
 const ORDERISH = /(order|invoice|awb|ship|customer address|tracking|sku)/i;
 
+const rs = (s: string | undefined) => (s == null ? null : num(s.replace(/^Rs\.?/i, "")));
+function dotDate(s: string | undefined): string | null {
+  const m = s?.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  if (!m) return null;
+  const d = new Date(`${m[3]}-${m[2]}-${m[1]}T00:00:00+05:30`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+// Meesho label + tax invoice page.
+export function parseMeeshoPage(text: string, pageNumber: number): ParsedOrder | null {
+  const lines = text.split("\n").map((l) => l.trim());
+  const hdr = lines.findIndex((l) => /^SKU\s+Size\s+Qty\s+Color\s+Order No\.?/i.test(l));
+  if (hdr < 0) return null;
+  const row = lines[hdr + 1] ?? "";
+  const rm = row.match(/^(.+?)\s+(Free Size|[A-Z0-9]{1,5}|\S+)\s+(\d+)\s+(\S+)\s+(\d{10,}_\d+)$/);
+  if (!rm) return null;
+  const ca = lines.findIndex((l) => /^Customer Address$/i.test(l));
+  const ret = lines.findIndex((l) => /^If undelivered/i.test(l));
+  let name: string | null = null, city: string | null = null, state: string | null = null, pincode: string | null = null;
+  let addr: string[] = [];
+  if (ca >= 0 && ret > ca) {
+    const blk = lines.slice(ca + 1, ret).filter(Boolean);
+    name = blk[0] ?? null;
+    const last = blk[blk.length - 1] ?? "";
+    const pm = last.match(/^(.*?),\s*([A-Za-z &]+),\s*(\d{6})$/);
+    if (pm) { city = pm[1]!.trim(); state = pm[2]!.trim(); pincode = pm[3]!; }
+    addr = blk.slice(1);
+  }
+  const after = (label: RegExp) => { const i = lines.findIndex((l) => label.test(l)); return i >= 0 ? lines[i + 1] : undefined; };
+  const payLine = lines.find((l) => /^(COD|Prepaid)\b/i.test(l)) ?? "";
+  const courier = lines.find((l) => /^(Shadowfax|Valmo|Delhivery|Xpressbees|Ecom Express|Ekart|DTDC|Blue ?Dart|India Post)/i.test(l))?.split(/\s/)[0] ?? null;
+  const awb = text.match(/^([A-Z]{2}\d{8,}[A-Z]*|VL\d{10,}|\d{12,14})$/m)?.[1] ?? null;
+  const desc = lines.findIndex((l) => /^Description\s+HSN/i.test(l));
+  let product: string | null = null, hsn: string | null = null, gross = null, disc = null, taxable = null, tax = null, total = null;
+  if (desc >= 0) {
+    const pl: string[] = [];
+    for (let i = desc + 1; i < lines.length; i++) {
+      const l = lines[i]!;
+      const m = l.match(/^(\d{4,8})\s+(\d+)\s+(Rs\.[\d.,]+)\s+(Rs\.[\d.,]+)\s+(Rs\.[\d.,]+)/);
+      if (m) {
+        hsn = m[1]!; gross = rs(m[3]); disc = rs(m[4]); taxable = rs(m[5]);
+        const t = (lines[i + 1] ?? "").match(/(Rs\.[\d.,]+)\s+(Rs\.[\d.,]+)/);
+        if (t) { tax = rs(t[1]); total = rs(t[2]); }
+        break;
+      }
+      pl.push(l);
+    }
+    product = pl.join(" ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim() || null;
+  }
+  const grand = text.match(/^Total\s+Rs\.[\d.,]+\s+(Rs\.[\d.,]+)/m)?.[1];
+  const dest = after(/^Destination Code$/i);
+  return {
+    order_number: rm[5]!, marketplace: "Meesho",
+    invoice_number: after(/^Invoice No\.?$/i) ?? null,
+    order_date: dotDate(after(/^Order Date$/i)), invoice_date: dotDate(after(/^Invoice Date$/i)),
+    awb, courier, route_code: dest ?? null,
+    payment: /^COD/i.test(payLine) ? "COD" : /^Prepaid/i.test(payLine) ? "PREPAID" : "UNKNOWN",
+    customer_name: name, address_raw: addr.join(" ").replace(/\s+/g, " ").trim() || null, city, state, pincode,
+    sku: rm[1]!.trim(), product: product ?? rm[1]!.trim(), quantity: parseInt(rm[3]!, 10) || 1,
+    amount: grand ? rs(grand) : total,
+    purchase_order_number: after(/^Purchase Order No\.?$/i) ?? null,
+    size: rm[2]!, color: rm[4]! === "NA" ? null : rm[4]!, hsn,
+    gross_amount: gross, discount: disc, taxable_value: taxable, tax_amount: tax,
+    pickup_info: lines.find((l) => /Pickup/i.test(l)) ?? null, shipping_codes: payLine === "Exchange" ? "Exchange" : null,
+    raw_pdf_text: text, page_number: pageNumber, extraction_method: "TEXT", extraction_confidence: 1, extraction_status: "OK", missing_fields: [],
+  };
+}
+
+export function sellerGstin(text: string): string | null {
+  return text.match(/GSTIN\s*[-:]?\s*([0-9]{2}[A-Z0-9]{13})/i)?.[1] ?? null;
+}
+
 export function parsePages(pages: string[]): { orders: ParsedOrder[]; issues: PageIssue[] } {
   const orders: ParsedOrder[] = [];
   const issues: PageIssue[] = [];
@@ -203,7 +275,9 @@ export function parsePages(pages: string[]): { orders: ParsedOrder[]; issues: Pa
     const pageNo = i + 1;
     if (!p.trim()) { issues.push({ page_number: pageNo, reason: "NO_TEXT", raw_pdf_text: "" }); return; }
     let found = 0;
-    for (const sec of splitSections(p)) {
+    const mee = parseMeeshoPage(p, pageNo);
+    if (mee) { orders.push(scoreExtraction(mee)); found++; }
+    else for (const sec of splitSections(p)) {
       const o = parseFlipkartSection(sec, pageNo);
       if (o) { orders.push(scoreExtraction(o)); found++; }
     }
