@@ -16,6 +16,8 @@ export const Route = createFileRoute("/auth")({
       { name: "description", content: "Sign in to review flagged orders before dispatch." },
       { property: "og:title", content: "Sign in — Dispatch Desk" },
       { property: "og:description", content: "Sign in to review flagged orders before dispatch." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
 });

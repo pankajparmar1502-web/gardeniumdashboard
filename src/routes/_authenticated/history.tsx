@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/_authenticated/history")({
   component: History,
-  head: () => ({ meta: [{ title: "Analysis history — Dispatch Desk" }, { name: "description", content: "Past analysis runs and processed PDF files." }, { property: "og:title", content: "Analysis history — Dispatch Desk" }, { property: "og:description", content: "Past analysis runs and processed PDF files." }] }),
+  head: () => ({ meta: [{ title: "Analysis history — Dispatch Desk" }, { name: "description", content: "Past analysis runs and processed PDF files." }, { property: "og:title", content: "Analysis history — Dispatch Desk" }, { property: "og:description", content: "Past analysis runs and processed PDF files." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function History() {

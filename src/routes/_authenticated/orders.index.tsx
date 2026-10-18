@@ -13,7 +13,7 @@ const search = z.object({ level: z.enum(["RED", "YELLOW", "GREEN", "ALL"]).catch
 export const Route = createFileRoute("/_authenticated/orders/")({
   validateSearch: search,
   component: Orders,
-  head: () => ({ meta: [{ title: "Orders — Dispatch Desk" }, { name: "description", content: "Browse and review orders by risk level." }, { property: "og:title", content: "Orders — Dispatch Desk" }, { property: "og:description", content: "Browse and review orders by risk level." }] }),
+  head: () => ({ meta: [{ title: "Orders — Dispatch Desk" }, { name: "description", content: "Browse and review orders by risk level." }, { property: "og:title", content: "Orders — Dispatch Desk" }, { property: "og:description", content: "Browse and review orders by risk level." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 const TITLES = { RED: "High Risk Orders", YELLOW: "Review Orders", GREEN: "Normal Orders", ALL: "All Orders" };

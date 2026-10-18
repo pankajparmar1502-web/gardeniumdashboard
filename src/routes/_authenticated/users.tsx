@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/users")({
   component: UsersPage,
-  head: () => ({ meta: [{ title: "Users — Dispatch Desk" }, { name: "description", content: "Manage who can review orders." }, { property: "og:title", content: "Users — Dispatch Desk" }, { property: "og:description", content: "Manage who can review orders." }] }),
+  head: () => ({ meta: [{ title: "Users — Dispatch Desk" }, { name: "description", content: "Manage who can review orders." }, { property: "og:title", content: "Users — Dispatch Desk" }, { property: "og:description", content: "Manage who can review orders." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function UsersPage() {
