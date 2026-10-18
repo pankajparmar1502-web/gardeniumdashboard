@@ -12,3 +12,4 @@
 - [ ] Meesho parser (waiting on Meesho sample PDF)
 - [ ] Create Gmail label ECOMMERCE_ORDER_DATA + filter (waiting on user)
 - [ ] Publish app so the 11:15 AM run can reach it (waiting on user)
+- [x] Extraction engine: extra fields, raw text, page no, confidence, scanned-PDF AI fallback, Extraction Review page
