@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Add consolidated Master SKU packing totals and Excel/CSV/PDF exports.
+- [ ] Simplify SKU/order tables and daily sidebar navigation; change dashboard to Drive sync.
+- [ ] Move daily Drive automation to 11:30 AM IST and verify reports/sync flow.
+
 - [x] Remove Gmail ingestion and controls; retain Drive daily/manual syncing and report emails.
 
 - [x] Add Drive-folder dispatch date totals and company/platform-wise SKU reports with downloads.
