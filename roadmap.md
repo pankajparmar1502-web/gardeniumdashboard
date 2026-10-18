@@ -1,5 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Add Drive-folder dispatch date totals and company/platform-wise SKU reports with downloads.
+
 - [x] Receive sample label PDFs (Flipkart received; Meesho still needed)
 - [x] Enable Cloud, login, roles (admin/reviewer)
 - [x] Database: orders, source files (dedupe by gmail msg id + attachment id + hash), clusters, analysis runs, risk rules, audit logs, settings
