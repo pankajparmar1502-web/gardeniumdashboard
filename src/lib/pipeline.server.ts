@@ -4,7 +4,7 @@ import { parsePages, scoreExtraction, sellerGstin } from "./parser";
 import { downloadDriveFile, firmOf, listDrivePdfs, platformOf, yearMonthOf } from "./drive.server";
 import { ocrPdf, OcrError } from "./ocr.server";
 import { addressKey, mergeRules, normAddress, normName, scoreOrders, type ScoreOrder } from "./risk";
-import { GmailAuthError, downloadAttachment, findLabelId, getMessagePdfs, listLabelMessageIds, sendEmail } from "./gmail.server";
+import { sendEmail } from "./gmail.server";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -187,7 +187,7 @@ async function trySend(subject: string, html: string): Promise<string | null> {
 
 export type RunTrigger = "scheduled" | "manual" | "upload";
 
-export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes: Uint8Array; meta: FileMeta }[]; skipGmail?: boolean; drive?: boolean; driveBudget?: number } = {}) {
+export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes: Uint8Array; meta: FileMeta }[]; drive?: boolean; driveBudget?: number } = {}) {
   const db = await admin();
   if (!(await acquireLock())) return { ok: false, message: "Another analysis is already running. Try again in a few minutes." };
   const { data: run } = await db.from("analysis_runs").insert({ trigger }).select("id").single();
@@ -203,43 +203,8 @@ export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes
   try {
     for (const u of opts.uploads ?? []) tally(await processPdf(u.bytes, u.meta, runId));
 
-    if (!opts.skipGmail) {
-      const now = new Date().toISOString();
-      await db.from("app_settings").update({ gmail_last_check_at: now }).eq("id", 1);
-      try {
-        const { data: s } = await db.from("app_settings").select("gmail_label").eq("id", 1).single();
-        const label = s?.gmail_label ?? "ECOMMERCE_ORDER_DATA";
-        const labelId = await findLabelId(label);
-        if (!labelId) throw new Error(`Gmail label "${label}" was not found. Create it in Gmail and add order emails to it.`);
-        const ids = await listLabelMessageIds(labelId);
-        let budget = 200;
-        for (const mid of ids) {
-          if (budget <= 0) break;
-          const { data: done } = await db.from("source_files").select("attachment_id").eq("gmail_message_id", mid);
-          const doneSet = new Set((done ?? []).map((d) => d.attachment_id));
-          const { pdfs } = await getMessagePdfs(mid);
-          for (const p of pdfs) {
-            if (doneSet.has(p.attachmentId) || budget <= 0) continue;
-            budget--;
-            await db.from("app_settings").update({ gmail_last_pdf_at: new Date().toISOString() }).eq("id", 1);
-            const bytes = await downloadAttachment(mid, p.attachmentId);
-            tally(await processPdf(bytes, { source: "gmail", filename: p.filename, gmail_message_id: mid, attachment_id: p.attachmentId, email_from: p.from, email_subject: p.subject, email_date: p.date }, runId));
-          }
-        }
-        await db.from("app_settings").update({ gmail_last_success_at: new Date().toISOString(), gmail_last_error: null, gmail_last_error_at: null }).eq("id", 1);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        const isAuth = e instanceof GmailAuthError;
-        await db.from("app_settings").update({ gmail_last_error: msg.slice(0, 500), gmail_last_error_at: new Date().toISOString() }).eq("id", 1);
-        errors.push(`Gmail: ${msg}`);
-        const alertErr = await trySend(`[ALERT] Order Risk Dashboard: Gmail ${isAuth ? "access" : "check"} failed`, `<p>The Gmail check failed at ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.</p><p><b>Error:</b> ${msg}</p><p>Please open the dashboard and reconnect Gmail if needed.</p>`);
-        if (alertErr) errors.push(`Admin alert not sent: ${alertErr}`);
-        await db.from("audit_logs").insert({ action: "gmail_error", entity: "gmail", details: { error: msg, alert_error: alertErr } });
-      }
-    }
-
     let driveRemaining = 0;
-    if (opts.drive) {
+    if (opts.drive ?? trigger !== "upload") {
       try {
         const { data: s } = await db.from("app_settings").select("drive_root_folder").eq("id", 1).single();
         const files = await listDrivePdfs(s?.drive_root_folder ?? "ORDER DATA");
@@ -268,7 +233,7 @@ export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes
 
     const sc = await rescore();
     const finished = new Date().toISOString();
-    const status = errors.length ? (counts.files_processed || opts.skipGmail ? "PARTIAL" : "FAILED") : "SUCCESS";
+    const status = errors.length ? (counts.files_processed ? "PARTIAL" : "FAILED") : "SUCCESS";
     await db.from("analysis_runs").update({ ...counts, red_count: sc.red, yellow_count: sc.yellow, green_count: sc.green, status, finished_at: finished, error: errors.join(" | ").slice(0, 1000) || null }).eq("id", runId);
     if (status !== "FAILED") await db.from("app_settings").update({ last_analysis_at: finished }).eq("id", 1);
 

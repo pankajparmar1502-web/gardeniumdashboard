@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Mail, RefreshCw } from "lucide-react";
+import { AlertTriangle, Folder, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
@@ -13,7 +13,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
-  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's flagged orders and Gmail processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's flagged orders and Gmail processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's flagged orders and Google Drive processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's flagged orders and Google Drive processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 async function count(q: any) { const { count } = await q; return count ?? 0; }
@@ -27,7 +27,7 @@ function Dashboard() {
     queryKey: ["dashboard"],
     queryFn: async () => {
       const o = () => supabase.from("orders").select("id", { count: "exact", head: true });
-      const f = () => supabase.from("source_files").select("id", { count: "exact", head: true });
+      const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const [settings, red, yellow, green, pending, processed, failed, dup, top, clusters, exReview, exIssues] = await Promise.all([
         supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
         count(o().eq("risk_level", "RED")), count(o().eq("risk_level", "YELLOW")), count(o().eq("risk_level", "GREEN")),
@@ -63,10 +63,10 @@ function Dashboard() {
         actions={isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Running…" : "Run analysis now"}</Button>}
       />
 
-      {s?.gmail_last_error && (
+      {s?.drive_last_error && (
         <div className="mb-6 flex gap-3 rounded-lg border border-risk-red/40 bg-risk-red-soft p-4 text-sm">
           <AlertTriangle className="h-5 w-5 shrink-0 text-risk-red" />
-          <div><div className="font-semibold text-risk-red">Gmail check failed · {fmtIST(s.gmail_last_error_at)}</div><div className="mt-1 text-foreground/80">{s.gmail_last_error}</div></div>
+          <div><div className="font-semibold text-risk-red">Google Drive sync failed</div><div className="mt-1 text-foreground/80">{s.drive_last_error}</div></div>
         </div>
       )}
 
@@ -107,12 +107,11 @@ function Dashboard() {
         </section>
 
         <section className="rounded-lg border bg-card">
-          <div className="flex items-center gap-2 border-b px-5 py-3"><Mail className="h-4 w-4" /><h2 className="font-semibold">Gmail processing</h2></div>
+          <div className="flex items-center gap-2 border-b px-5 py-3"><Folder className="h-4 w-4" /><h2 className="font-semibold">Google Drive processing</h2></div>
           <dl className="divide-y text-sm">
-            <Row k="Label" v={<span className="font-mono text-xs">{s?.gmail_label}</span>} />
-            <Row k="Last Gmail check" v={fmtIST(s?.gmail_last_check_at)} />
-            <Row k="Last PDF found" v={fmtIST(s?.gmail_last_pdf_at)} />
-            <Row k="Last successful processing" v={fmtIST(s?.gmail_last_success_at)} />
+            <Row k="Root folder" v={<span className="font-mono text-xs">{s?.drive_root_folder}</span>} />
+            <Row k="Last Drive sync" v={fmtIST(s?.drive_last_sync_at)} />
+            <Row k="Daily analysis" v="11:15 AM IST" />
             <Row k="PDFs processed" v={<span className="font-mono text-risk-green">{data?.processed ?? "—"}</span>} />
             <Row k="PDFs failed" v={<span className="font-mono text-risk-red">{data?.failed ?? "—"}</span>} />
             <Row k="Duplicate PDFs ignored" v={<span className="font-mono">{data?.dup ?? "—"}</span>} />

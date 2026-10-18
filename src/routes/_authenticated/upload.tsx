@@ -41,7 +41,7 @@ function Upload() {
   };
   return (
     <>
-      <PageHeader title="Manual Upload" subtitle="For testing, backup or emergencies. The normal daily workflow reads PDFs from Gmail automatically." />
+      <PageHeader title="Manual Upload" subtitle="For testing, backup or emergencies. Daily orders are read from Google Drive." />
       <label className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-card p-12 text-center transition-colors hover:border-ring ${busy ? "pointer-events-none opacity-60" : ""}`}
         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); handle(e.dataTransfer.files); }}>
         <UploadCloud className="h-10 w-10 text-muted-foreground" />

@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
-  head: () => ({ meta: [{ title: "Settings — Dispatch Desk" }, { name: "description", content: "Gmail label, report recipients and risk rules." }, { property: "og:title", content: "Settings — Dispatch Desk" }, { property: "og:description", content: "Gmail label, report recipients and risk rules." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Settings — Dispatch Desk" }, { name: "description", content: "Google Drive folder, report recipients and risk rules." }, { property: "og:title", content: "Settings — Dispatch Desk" }, { property: "og:description", content: "Google Drive folder, report recipients and risk rules." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 function Settings() {
@@ -26,11 +26,11 @@ function Settings() {
   const [rcpt, setRcpt] = useState("");
   const [rules, setRules] = useState<RiskRules>(DEFAULT_RULES);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (data) { setLabel(data.gmail_label); setRcpt(data.report_recipients); setRules(mergeRules(data.risk_rules)); } }, [data]);
+  useEffect(() => { if (data) { setLabel(data.drive_root_folder); setRcpt(data.report_recipients); setRules(mergeRules(data.risk_rules)); } }, [data]);
   if (!isAdmin) return <p className="text-sm text-muted-foreground">Only administrators can change settings.</p>;
   const submit = async () => {
     setBusy(true);
-    try { await save({ data: { gmail_label: label.trim(), report_recipients: rcpt.trim(), risk_rules: rules } }); toast.success("Saved. All orders were re-scored."); qc.invalidateQueries(); }
+    try { await save({ data: { drive_root_folder: label.trim(), report_recipients: rcpt.trim(), risk_rules: rules } }); toast.success("Saved. All orders were re-scored."); qc.invalidateQueries(); }
     catch (e) { toast.error((e as Error).message); }
     setBusy(false);
   };
@@ -39,9 +39,9 @@ function Settings() {
       <PageHeader title="Settings & Risk Rules" actions={<Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>} />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 rounded-lg border bg-card p-5">
-          <h2 className="font-semibold">Gmail</h2>
-          <div className="space-y-1.5"><Label>Gmail label to read</Label><Input value={label} onChange={(e) => setLabel(e.target.value)} className="font-mono" /><p className="text-xs text-muted-foreground">Only emails with this label are checked. Create the label in Gmail and use a filter to apply it to marketplace order emails.</p></div>
-          <div className="space-y-1.5"><Label>Report &amp; alert recipients</Label><Input value={rcpt} onChange={(e) => setRcpt(e.target.value)} placeholder="owner@example.com, ops@example.com" /><p className="text-xs text-muted-foreground">Receives the daily 11:15 AM report and Gmail failure alerts. Separate with commas.</p></div>
+          <h2 className="font-semibold">Google Drive &amp; reports</h2>
+          <div className="space-y-1.5"><Label htmlFor="drive-root">Drive root folder</Label><Input id="drive-root" value={label} onChange={(e) => setLabel(e.target.value)} className="font-mono" /></div>
+          <div className="space-y-1.5"><Label htmlFor="report-recipients">Report recipients</Label><Input id="report-recipients" value={rcpt} onChange={(e) => setRcpt(e.target.value)} placeholder="owner@example.com, ops@example.com" /><p className="text-xs text-muted-foreground">Daily Google Drive analysis report at 11:15 AM IST. Separate recipients with commas.</p></div>
         </section>
         <section className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between"><h2 className="font-semibold">Risk scoring rules</h2><Button variant="ghost" size="sm" onClick={() => setRules(DEFAULT_RULES)}>Reset defaults</Button></div>

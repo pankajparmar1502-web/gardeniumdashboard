@@ -1,5 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [x] Remove Gmail ingestion and controls; retain Drive daily/manual syncing and report emails.
+
 - [x] Add Drive-folder dispatch date totals and company/platform-wise SKU reports with downloads.
 
 - [x] Receive sample label PDFs (Flipkart received; Meesho still needed)
@@ -12,6 +14,6 @@
 - [x] Dashboard Gmail stats: last check, last PDF found, last success, processed/failed/duplicate counts; clear auth error + admin alert email
 - [x] Daily run at 11:15 AM IST + daily email report
 - [ ] Meesho parser (waiting on Meesho sample PDF)
-- [ ] Create Gmail label ECOMMERCE_ORDER_DATA + filter (waiting on user)
+- [x] Gmail label setup no longer needed — Drive-only syncing requested.
 - [ ] Publish app so the 11:15 AM run can reach it (waiting on user)
 - [x] Extraction engine: extra fields, raw text, page no, confidence, scanned-PDF AI fallback, Extraction Review page
