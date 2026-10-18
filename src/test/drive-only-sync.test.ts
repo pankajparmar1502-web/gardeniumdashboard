@@ -14,9 +14,9 @@ beforeEach(() => {
     const data = table === "app_settings" ? { drive_root_folder: "ORDER DATA", risk_rules: {}, report_recipients: "" } : table === "analysis_runs" ? { id: "run-1" } : null;
     const q: Record<string, unknown> = {};
     for (const method of ["select", "insert", "update", "upsert", "delete", "eq", "gte", "order", "range", "in", "not", "neq"]) q[method] = vi.fn(() => q);
-    q.single = vi.fn(async () => ({ data, error: null }));
-    q.maybeSingle = vi.fn(async () => ({ data, error: null }));
-    q.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
+    q["single"] = vi.fn(async () => ({ data, error: null }));
+    q["maybeSingle"] = vi.fn(async () => ({ data, error: null }));
+    q["then"] = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
     return q;
   });
 });
