@@ -75,15 +75,22 @@ function Reports() {
       return out;
     },
   });
+  const exclusions = useQuery({
+    queryKey: ["order-exclusions"],
+    queryFn: async () => (await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, restored_at, profiles:marked_by(email)").is("restored_at", null).order("created_at", { ascending: false })).data ?? [],
+  });
+  const excludedIds = useMemo(() => new Set((exclusions.data ?? []).map((e: any) => e.order_id)), [exclusions.data]);
+
   const rows = useMemo(() => allRows.filter((r) => {
-    if (isDispatch) {
+    if (excludedIds.has(r.id)) return false;
+    if (isDispatch || dateMode === "dispatch") {
       if (!r.drive_path) return false;
       const date = dispatchDate(r);
       return !date || ((!from || date >= from) && (!to || date <= to));
     }
     const date = r.order_date ?? r.created_at;
     return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
-  }), [allRows, isDispatch, from, to]);
+  }), [allRows, isDispatch, dateMode, excludedIds, from, to]);
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";
   const monthOf = (r: Row) => r.drive_month ?? MONTHS[new Date(r.order_date ?? r.created_at).getMonth()] ?? "—";
