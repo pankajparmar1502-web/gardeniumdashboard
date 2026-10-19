@@ -184,7 +184,9 @@ function Reports() {
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{isDispatch ? "Dispatch date (Drive folders)" : "Order date"}</span>
+        <select className="h-9 rounded-md border bg-card px-3 text-sm font-medium" value={dateMode} onChange={(e) => { setDateMode(e.target.value as "dispatch" | "order"); setPage(0); }}>
+          <option value="dispatch">Dispatch date (Drive folders)</option><option value="order">Order date (PDF)</option>
+        </select>
         <div className="flex gap-1">
           {[["Today", iso(today), iso(today)], ["Last 7 days", iso(new Date(Date.now() - 6 * 864e5)), iso(today)], ["This month", iso(monthStart), iso(today)], ["Last month", iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)), iso(new Date(today.getFullYear(), today.getMonth(), 0))]].map(([l, a, b]) => (
             <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { if (a && b) { setFrom(a); setTo(b); setPage(0); } }}>{l}</Button>
@@ -196,6 +198,7 @@ function Reports() {
           <option value="ALL">Any payment</option><option value="COD">COD</option><option value="PREPAID">Prepaid</option><option value="UNKNOWN">Unknown</option>
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
+        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Quick exclude (order no / AWB)</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
