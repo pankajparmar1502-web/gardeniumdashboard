@@ -10,7 +10,9 @@ import { fmtIST } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { syncDrive, logExport } from "@/lib/api.functions";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { syncDrive, logExport, excludeOrders, restoreExclusion } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
@@ -53,6 +55,9 @@ function Reports() {
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState("orders");
   const [skuView, setSkuView] = useState("company");
+  const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
+  const [excludeRow, setExcludeRow] = useState<Row | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
@@ -70,15 +75,29 @@ function Reports() {
       return out;
     },
   });
+  const exclusions = useQuery({
+    queryKey: ["order-exclusions"],
+    queryFn: async () => {
+      const { data } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      const rows = data ?? [];
+      const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
+      const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
+      const emailOf = new Map((profs ?? []).map((p) => [p.id, p.email]));
+      return rows.map((e) => ({ ...e, marker_email: e.marked_by ? emailOf.get(e.marked_by) ?? "—" : "—" }));
+    },
+  });
+  const excludedIds = useMemo(() => new Set((exclusions.data ?? []).map((e: any) => e.order_id)), [exclusions.data]);
+
   const rows = useMemo(() => allRows.filter((r) => {
-    if (isDispatch) {
+    if (excludedIds.has(r.id)) return false;
+    if (isDispatch || dateMode === "dispatch") {
       if (!r.drive_path) return false;
       const date = dispatchDate(r);
       return !date || ((!from || date >= from) && (!to || date <= to));
     }
     const date = r.order_date ?? r.created_at;
     return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
-  }), [allRows, isDispatch, from, to]);
+  }), [allRows, isDispatch, dateMode, excludedIds, from, to]);
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";
   const monthOf = (r: Row) => r.drive_month ?? MONTHS[new Date(r.order_date ?? r.created_at).getMonth()] ?? "—";
@@ -172,7 +191,9 @@ function Reports() {
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{isDispatch ? "Dispatch date (Drive folders)" : "Order date"}</span>
+        <select className="h-9 rounded-md border bg-card px-3 text-sm font-medium" value={dateMode} onChange={(e) => { setDateMode(e.target.value as "dispatch" | "order"); setPage(0); }}>
+          <option value="dispatch">Dispatch date (Drive folders)</option><option value="order">Order date (PDF)</option>
+        </select>
         <div className="flex gap-1">
           {[["Today", iso(today), iso(today)], ["Last 7 days", iso(new Date(Date.now() - 6 * 864e5)), iso(today)], ["This month", iso(monthStart), iso(today)], ["Last month", iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)), iso(new Date(today.getFullYear(), today.getMonth(), 0))]].map(([l, a, b]) => (
             <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { if (a && b) { setFrom(a); setTo(b); setPage(0); } }}>{l}</Button>
@@ -184,6 +205,7 @@ function Reports() {
           <option value="ALL">Any payment</option><option value="COD">COD</option><option value="PREPAID">Prepaid</option><option value="UNKNOWN">Unknown</option>
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
+        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Quick exclude (order no / AWB)</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -196,7 +218,7 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data!.length})` : ""}</TabsTrigger></TabsList>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -210,7 +232,7 @@ function Reports() {
               <div className="overflow-x-auto rounded-lg border bg-card">
                 <table className="w-full min-w-[1600px] text-xs">
                   <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
+                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source", ""].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
@@ -236,6 +258,7 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
+                        <td className="px-2"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
@@ -249,6 +272,9 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
+            <TabsContent value="exceptions">
+              <ExceptionsPanel exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
+            </TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
@@ -261,7 +287,122 @@ function Reports() {
           </Tabs>
         </div>
       </div>
+
+      <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
+      <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
+  );
+}
+
+const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Courier pickup refused", "Out of stock", "Other"];
+
+function ExcludeDialog({ order, onClose, onDone }: { order: Row | null; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  const exclude = useServerFn(excludeOrders);
+  const submit = async () => {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await exclude({ data: { ids: [order.id], refs: [], reason: reason as any, remark: remark || undefined } });
+      toast.success(`Order ${order.order_number} excluded: ${reason}`);
+      onDone();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Exclude order {order?.order_number}</DialogTitle></DialogHeader>
+        <label className="text-sm">Reason
+          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Remark (optional)
+          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Why is this order being removed?" className="mt-1" />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude from dispatch</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const [refs, setRefs] = useState("");
+  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  const exclude = useServerFn(excludeOrders);
+  const submit = async () => {
+    const list = refs.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+    if (!list.length) { toast.error("Enter at least one order number or AWB"); return; }
+    setBusy(true);
+    try {
+      const r = await exclude({ data: { ids: [], refs: list, reason: reason as any, remark: remark || undefined } });
+      toast.success(`${r.excluded} excluded${r.already ? `, ${r.already} already excluded` : ""}`);
+      if (r.excluded === 0 && !r.already) toast.warning("No matching orders found — check the numbers");
+      onDone();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Quick exclude by order no / AWB</DialogTitle></DialogHeader>
+        <Textarea value={refs} onChange={(e) => setRefs(e.target.value)} placeholder={"Paste order numbers or AWBs — one per line or comma-separated"} rows={5} className="font-mono" />
+        <label className="text-sm">Reason
+          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Remark (optional)
+          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} className="mt-1" />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude orders</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRestored: () => void }) {
+  const restore = useServerFn(restoreExclusion);
+  const [busy, setBusy] = useState<string | null>(null);
+  const undo = async (id: string) => {
+    setBusy(id);
+    try { await restore({ data: { id } }); toast.success("Order restored to dispatch"); onRestored(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Restore failed"); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="overflow-x-auto rounded-lg border bg-card">
+      <table className="w-full text-xs">
+        <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
+          <tr>{["Order no.", "AWB", "Reason", "Remark", "Removed on", "Marked by", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2">{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {exclusions.map((e) => (
+            <tr key={e.id} className="border-b last:border-0 hover:bg-muted/40">
+              <td className="px-3 py-2 font-mono">{e.order_number ?? "—"}</td>
+              <td className="px-3 py-2 font-mono">{e.awb ?? "—"}</td>
+              <td className="px-3 py-2">{e.reason}</td>
+              <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{e.remark ?? "—"}</td>
+              <td className="whitespace-nowrap px-3 py-2">{fmtIST(e.created_at)}</td>
+              <td className="px-3 py-2">{e.marker_email}</td>
+              <td className="px-3 py-2"><Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => undo(e.id)}>Restore to dispatch</Button></td>
+            </tr>
+          ))}
+          {!exclusions.length && <tr><td colSpan={7} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Quick exclude” above.</td></tr>}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

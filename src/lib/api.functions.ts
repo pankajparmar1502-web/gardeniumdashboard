@@ -95,6 +95,54 @@ export const syncDrive = createServerFn({ method: "POST" })
     return r as { ok: boolean; message?: string; files_found?: number; files_processed?: number; files_duplicate?: number; files_failed?: number; orders_new?: number; errors?: string[]; driveRemaining?: number };
   });
 
+const REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Courier pickup refused", "Out of stock", "Other"] as const;
+
+export const excludeOrders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    ids: z.array(z.string().uuid()).max(500).default([]),
+    refs: z.array(z.string().trim().min(1).max(100)).max(500).default([]),
+    reason: z.enum(REASONS), remark: z.string().max(500).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    if (!data.ids.length && !data.refs.length) throw new Error("Give at least one order.");
+    let orders: any[] = [];
+    if (data.ids.length) {
+      const { data: rows, error } = await context.supabase.from("orders").select("id, order_number, awb").in("id", data.ids);
+      if (error) throw new Error(error.message);
+      orders = rows ?? [];
+    }
+    if (data.refs.length) {
+      const { data: rows, error } = await context.supabase.from("orders").select("id, order_number, awb").or(`order_number.in.(${data.refs.map((r) => `"${r.replace(/"/g, "")}"`).join(",")}),awb.in.(${data.refs.map((r) => `"${r.replace(/"/g, "")}"`).join(",")})`);
+      if (error) throw new Error(error.message);
+      orders.push(...(rows ?? []));
+    }
+    const uniq = [...new Map(orders.map((o) => [o.id, o])).values()];
+    if (!uniq.length) throw new Error("No matching orders found for the given numbers/AWBs.");
+    const { data: existing } = await context.supabase.from("order_exclusions").select("order_id").in("order_id", uniq.map((o) => o.id)).is("restored_at", null);
+    const already = new Set((existing ?? []).map((e: any) => e.order_id));
+    const fresh = uniq.filter((o) => !already.has(o.id));
+    if (fresh.length) {
+      const { error } = await context.supabase.from("order_exclusions").insert(
+        fresh.map((o) => ({ order_id: o.id, order_number: o.order_number, awb: o.awb, reason: data.reason, remark: data.remark ?? null, marked_by: context.userId })));
+      if (error) throw new Error(error.message);
+    }
+    await audit(context as Ctx, "exclude_orders", "orders", null, { count: fresh.length, skipped: already.size, reason: data.reason, remark: data.remark });
+    return { excluded: fresh.length, already: already.size, notFound: data.refs.length ? data.refs.length - (orders.length - data.ids.length) : 0 };
+  });
+
+export const restoreExclusion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    const { error } = await context.supabase.from("order_exclusions").update({ restored_at: new Date().toISOString() }).eq("id", data.id).is("restored_at", null);
+    if (error) throw new Error(error.message);
+    await audit(context as Ctx, "restore_exclusion", "order_exclusion", data.id, {});
+    return { ok: true };
+  });
+
 export const logExport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ format: z.string().max(10), rows: z.number(), filters: z.record(z.string(), z.any()) }).parse(d))
