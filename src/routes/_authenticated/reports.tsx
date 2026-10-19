@@ -77,7 +77,14 @@ function Reports() {
   });
   const exclusions = useQuery({
     queryKey: ["order-exclusions"],
-    queryFn: async () => (await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, restored_at, profiles:marked_by(email)").is("restored_at", null).order("created_at", { ascending: false })).data ?? [],
+    queryFn: async () => {
+      const { data } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      const rows = data ?? [];
+      const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
+      const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
+      const emailOf = new Map((profs ?? []).map((p) => [p.id, p.email]));
+      return rows.map((e) => ({ ...e, marker_email: e.marked_by ? emailOf.get(e.marked_by) ?? "—" : "—" }));
+    },
   });
   const excludedIds = useMemo(() => new Set((exclusions.data ?? []).map((e: any) => e.order_id)), [exclusions.data]);
 
