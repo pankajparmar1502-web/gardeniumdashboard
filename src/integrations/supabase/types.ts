@@ -242,6 +242,50 @@ export type Database = {
         }
         Relationships: []
       }
+      order_exclusions: {
+        Row: {
+          awb: string | null
+          created_at: string
+          id: string
+          marked_by: string | null
+          order_id: string | null
+          order_number: string | null
+          reason: string
+          remark: string | null
+          restored_at: string | null
+        }
+        Insert: {
+          awb?: string | null
+          created_at?: string
+          id?: string
+          marked_by?: string | null
+          order_id?: string | null
+          order_number?: string | null
+          reason: string
+          remark?: string | null
+          restored_at?: string | null
+        }
+        Update: {
+          awb?: string | null
+          created_at?: string
+          id?: string
+          marked_by?: string | null
+          order_id?: string | null
+          order_number?: string | null
+          reason?: string
+          remark?: string | null
+          restored_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_exclusions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           address_key: string | null
