@@ -63,7 +63,7 @@ function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Daily sync at 11:30 AM IST</>}
+        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Daily sync at 11:15 AM IST · 11:30 AM update pending</>}
         actions={isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}
       />
 
@@ -115,7 +115,7 @@ function Dashboard() {
           <dl className="divide-y text-sm">
             <Row k="Root folder" v={<span className="font-mono text-xs">{s?.drive_root_folder}</span>} />
             <Row k="Last Drive sync" v={fmtIST(s?.drive_last_sync_at)} />
-            <Row k="Daily Drive sync" v="11:30 AM IST" />
+            <Row k="Daily Drive sync" v="11:15 AM IST" />
             <Row k="PDFs processed" v={<span className="font-mono text-risk-green">{data?.processed ?? "—"}</span>} />
             <Row k="PDFs failed" v={<span className="font-mono text-risk-red">{data?.failed ?? "—"}</span>} />
             <Row k="Duplicate PDFs ignored" v={<span className="font-mono">{data?.dup ?? "—"}</span>} />
