@@ -10,7 +10,9 @@ import { fmtIST } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { syncDrive, logExport } from "@/lib/api.functions";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { syncDrive, logExport, excludeOrders, restoreExclusion } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
@@ -53,6 +55,9 @@ function Reports() {
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState("orders");
   const [skuView, setSkuView] = useState("company");
+  const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
+  const [excludeRow, setExcludeRow] = useState<Row | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
