@@ -395,7 +395,7 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
               <td className="px-3 py-2">{e.reason}</td>
               <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{e.remark ?? "—"}</td>
               <td className="whitespace-nowrap px-3 py-2">{fmtIST(e.created_at)}</td>
-              <td className="px-3 py-2">{e.profiles?.email ?? "—"}</td>
+              <td className="px-3 py-2">{e.marker_email}</td>
               <td className="px-3 py-2"><Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => undo(e.id)}>Restore to dispatch</Button></td>
             </tr>
           ))}
