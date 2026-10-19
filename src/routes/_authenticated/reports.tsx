@@ -211,7 +211,7 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data!.length})` : ""}</TabsTrigger></TabsList>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -225,7 +225,7 @@ function Reports() {
               <div className="overflow-x-auto rounded-lg border bg-card">
                 <table className="w-full min-w-[1600px] text-xs">
                   <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
+                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source", ""].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
@@ -251,6 +251,7 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
+                        <td className="px-2"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
