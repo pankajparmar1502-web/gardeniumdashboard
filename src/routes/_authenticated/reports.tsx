@@ -265,6 +265,9 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
+            <TabsContent value="exceptions">
+              <ExceptionsPanel exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
+            </TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
@@ -277,7 +280,122 @@ function Reports() {
           </Tabs>
         </div>
       </div>
+
+      <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
+      <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
+  );
+}
+
+const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Courier pickup refused", "Out of stock", "Other"];
+
+function ExcludeDialog({ order, onClose, onDone }: { order: Row | null; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  const exclude = useServerFn(excludeOrders);
+  const submit = async () => {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await exclude({ data: { ids: [order.id], refs: [], reason: reason as any, remark: remark || undefined } });
+      toast.success(`Order ${order.order_number} excluded: ${reason}`);
+      onDone();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Exclude order {order?.order_number}</DialogTitle></DialogHeader>
+        <label className="text-sm">Reason
+          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Remark (optional)
+          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Why is this order being removed?" className="mt-1" />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude from dispatch</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const [refs, setRefs] = useState("");
+  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  const exclude = useServerFn(excludeOrders);
+  const submit = async () => {
+    const list = refs.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+    if (!list.length) { toast.error("Enter at least one order number or AWB"); return; }
+    setBusy(true);
+    try {
+      const r = await exclude({ data: { ids: [], refs: list, reason: reason as any, remark: remark || undefined } });
+      toast.success(`${r.excluded} excluded${r.already ? `, ${r.already} already excluded` : ""}`);
+      if (r.excluded === 0 && !r.already) toast.warning("No matching orders found — check the numbers");
+      onDone();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Quick exclude by order no / AWB</DialogTitle></DialogHeader>
+        <Textarea value={refs} onChange={(e) => setRefs(e.target.value)} placeholder={"Paste order numbers or AWBs — one per line or comma-separated"} rows={5} className="font-mono" />
+        <label className="text-sm">Reason
+          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Remark (optional)
+          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} className="mt-1" />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude orders</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRestored: () => void }) {
+  const restore = useServerFn(restoreExclusion);
+  const [busy, setBusy] = useState<string | null>(null);
+  const undo = async (id: string) => {
+    setBusy(id);
+    try { await restore({ data: { id } }); toast.success("Order restored to dispatch"); onRestored(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Restore failed"); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="overflow-x-auto rounded-lg border bg-card">
+      <table className="w-full text-xs">
+        <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
+          <tr>{["Order no.", "AWB", "Reason", "Remark", "Removed on", "Marked by", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2">{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {exclusions.map((e) => (
+            <tr key={e.id} className="border-b last:border-0 hover:bg-muted/40">
+              <td className="px-3 py-2 font-mono">{e.order_number ?? "—"}</td>
+              <td className="px-3 py-2 font-mono">{e.awb ?? "—"}</td>
+              <td className="px-3 py-2">{e.reason}</td>
+              <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{e.remark ?? "—"}</td>
+              <td className="whitespace-nowrap px-3 py-2">{fmtIST(e.created_at)}</td>
+              <td className="px-3 py-2">{e.profiles?.email ?? "—"}</td>
+              <td className="px-3 py-2"><Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => undo(e.id)}>Restore to dispatch</Button></td>
+            </tr>
+          ))}
+          {!exclusions.length && <tr><td colSpan={7} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Quick exclude” above.</td></tr>}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
