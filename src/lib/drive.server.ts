@@ -1,6 +1,7 @@
 // Google Drive (builder connector) — reads only inside the configured root folder (default "ORDER DATA").
 const GW = "https://connector-gateway.lovable.dev/google_drive/drive/v3";
 const FOLDER = "application/vnd.google-apps.folder";
+export { firmOf } from "./firms";
 
 function headers() {
   const a = process.env["LOVABLE_API_KEY"], b = process.env["GOOGLE_DRIVE_API_KEY"];
@@ -39,7 +40,8 @@ export async function listDrivePdfs(rootName: string): Promise<DrivePdf[]> {
   const out: DrivePdf[] = [];
   const queue: { id: string; path: string[] }[] = root.map((r) => ({ id: r.id, path: [] }));
   while (queue.length) {
-    const cur = queue.shift()!;
+    const cur = queue.shift();
+    if (!cur) break;
     for (const f of await list(`'${cur.id}' in parents and trashed=false`)) {
       if (f.mimeType === FOLDER) queue.push({ id: f.id, path: [...cur.path, f.name.trim()] });
       else if (f.mimeType === "application/pdf" || /\.pdf$/i.test(f.name)) out.push({ id: f.id, name: f.name.trim(), path: cur.path });
@@ -56,20 +58,14 @@ export async function downloadDriveFile(id: string): Promise<Uint8Array> {
 
 const title = (s: string) => s.trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const PLATFORMS: [RegExp, string][] = [[/meesho/i, "Meesho"], [/flipkart/i, "Flipkart"], [/amazon/i, "Amazon"]];
-const FIRMS: [RegExp, string][] = [
-  [/krishi\s*vanta/i, "Krishivanta"], [/vriksh/i, "Vrikshaaa"], [/baghban/i, "Baghban Mart"], [/evergreen/i, "Evergreen Agro and Gardening Mall"],
-];
 
 export function platformOf(path: string[], fallback: string): string {
   for (const seg of path) for (const [re, p] of PLATFORMS) if (re.test(seg)) return p;
   return fallback;
 }
-export function firmOf(...texts: (string | null | undefined)[]): string | null {
-  for (const t of texts) if (t) for (const [re, f] of FIRMS) if (re.test(t)) return f;
-  return null;
-}
 /** Year = first 4-digit segment; month = segment after it. */
 export function yearMonthOf(path: string[]): { year: string | null; month: string | null } {
   const i = path.findIndex((s) => /^\d{4}(-\d{2,4})?$/.test(s.trim()));
-  return { year: i >= 0 ? path[i]!.trim() : null, month: i >= 0 && path[i + 1] ? title(path[i + 1]!) : null };
+  const year = i >= 0 ? path[i] : undefined, month = i >= 0 ? path[i + 1] : undefined;
+  return { year: year?.trim() ?? null, month: month ? title(month) : null };
 }

@@ -504,6 +504,7 @@ export type Database = {
           orders_found: number
           page_count: number | null
           processed_at: string | null
+          provenance_revision: number
           run_id: string | null
           source: string
           status: string
@@ -525,6 +526,7 @@ export type Database = {
           orders_found?: number
           page_count?: number | null
           processed_at?: string | null
+          provenance_revision?: number
           run_id?: string | null
           source: string
           status?: string
@@ -546,6 +548,7 @@ export type Database = {
           orders_found?: number
           page_count?: number | null
           processed_at?: string | null
+          provenance_revision?: number
           run_id?: string | null
           source?: string
           status?: string

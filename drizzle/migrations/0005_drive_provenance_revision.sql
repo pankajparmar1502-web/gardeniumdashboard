@@ -1,0 +1,1 @@
+ALTER TABLE public.source_files ADD COLUMN provenance_revision integer NOT NULL DEFAULT 0; COMMENT ON COLUMN public.source_files.provenance_revision IS 'Parser/provenance revision last reconciled; older revisions are re-read from Drive without duplicating orders.';

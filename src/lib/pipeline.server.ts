@@ -5,6 +5,9 @@ import { downloadDriveFile, firmOf, listDrivePdfs, platformOf, yearMonthOf } fro
 import { ocrPdf, OcrError } from "./ocr.server";
 import { addressKey, mergeRules, normAddress, normName, scoreOrders, type ScoreOrder } from "./risk";
 import { sendEmail } from "./gmail.server";
+import { firmForGstin } from "./firms";
+import { PROVENANCE_REVISION, shouldRefreshProvenance } from "./drive-provenance";
+import { dispatchDate, type DispatchOrder } from "./dispatch-report";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -37,11 +40,16 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     drive_file_id: meta.drive_file_id ?? null, drive_path: meta.drive_path ? meta.drive_path.join(" / ") : null,
   };
   const { data: dup } = await db.from("source_files").select("id").eq("file_hash", hash).eq("status", "PROCESSED").limit(1);
-  if (dup && dup.length) {
+  if (meta.source !== "drive" && dup && dup.length) {
     await db.from("source_files").insert({ ...base, status: "DUPLICATE", error: "Same PDF already processed", processed_at: new Date().toISOString() });
     return { status: "DUPLICATE", orders: 0 };
   }
-  const { data: rec, error: insErr } = await db.from("source_files").insert({ ...base, status: "PROCESSING" }).select("id").single();
+  const { data: prior } = meta.drive_file_id
+    ? await db.from("source_files").select("id").eq("drive_file_id", meta.drive_file_id).limit(1).maybeSingle()
+    : { data: null };
+  const { data: rec, error: insErr } = prior
+    ? await db.from("source_files").update({ ...base, status: "PROCESSING" }).eq("id", prior.id).select("id").single()
+    : await db.from("source_files").insert({ ...base, status: "PROCESSING" }).select("id").single();
   if (insErr || !rec) return { status: "FAILED", orders: 0, error: insErr?.message ?? "could not record file" };
   try {
     const pdf = await getDocumentProxy(bytes);
@@ -70,7 +78,7 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
       await db.from("extraction_issues").insert(issues.map((x) => ({ ...x, source_file_id: rec.id, source_pdf: meta.filename })));
     }
     if (!parsed.length) {
-      await db.from("source_files").update({ status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
+      await db.from("source_files").update({ provenance_revision: PROVENANCE_REVISION, status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
       return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason ?? "No orders found" };
     }
     // de-dupe within the same file, keep the most complete reading
@@ -80,30 +88,41 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
       if (!cur || p.extraction_confidence > cur.extraction_confidence) uniq.set(p.order_number, p);
     }
     const nums = [...uniq.keys()];
-    const existing = new Map<string, { id: string; seen_count: number }>();
+    const existing = new Map<string, DispatchOrder & { seen_count: number }>();
     for (let i = 0; i < nums.length; i += 200) {
-      const { data } = await db.from("orders").select("id, order_number, seen_count").in("order_number", nums.slice(i, i + 200));
+      const { data, error } = await db.from("orders").select("id, order_number, seen_count, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin").in("order_number", nums.slice(i, i + 200));
+      if (error) throw new Error(error.message);
       data?.forEach((d) => existing.set(d.order_number, d));
     }
     const path = meta.drive_path ?? [];
     const ym = yearMonthOf(path);
     const fileFirm = firmOf(meta.filename, ...path);
-    const fresh = [...uniq.values()].filter((p) => !existing.has(p.order_number)).map((p) => ({
+    const readings = [...uniq.values()].map((p) => ({
       ...p,
       marketplace: platformOf(path, p.marketplace),
-      firm: fileFirm ?? firmOf(p.raw_pdf_text),
+      firm: firmForGstin(sellerGstin(p.raw_pdf_text)) ?? firmOf(p.raw_pdf_text) ?? fileFirm,
       seller_gstin: sellerGstin(p.raw_pdf_text),
       drive_year: ym.year, drive_month: ym.month, drive_platform: path.length ? platformOf(path, p.marketplace) : null,
       drive_path: path.length ? [...path, meta.filename].join(" / ") : null, drive_file_id: meta.drive_file_id ?? null, name_norm: normName(p.customer_name), address_norm: normAddress(p.address_raw), address_key: addressKey(p.address_raw, p.pincode), source_file_id: rec.id, source_pdf: meta.filename,
     }));
+    const fresh = readings.filter((p) => !existing.has(p.order_number));
     for (let i = 0; i < fresh.length; i += 200) {
       const { error } = await db.from("orders").insert(fresh.slice(i, i + 200));
       if (error) throw new Error(error.message);
     }
-    for (const e of existing.values()) {
-      await db.from("orders").update({ seen_count: e.seen_count + 1, updated_at: new Date().toISOString() }).eq("id", e.id);
+    for (const p of readings) {
+      const e = existing.get(p.order_number);
+      if (!e) continue;
+      const provenance = meta.source === "drive" && shouldRefreshProvenance(e, { ...p, id: e.id }) ? {
+        drive_path: p.drive_path, drive_year: p.drive_year, drive_month: p.drive_month,
+        drive_platform: p.drive_platform, drive_file_id: p.drive_file_id,
+        firm: p.firm ?? e.firm ?? null, seller_gstin: p.seller_gstin ?? e.seller_gstin ?? null,
+        source_file_id: rec.id, source_pdf: meta.filename,
+      } : {};
+      const { error } = await db.from("orders").update({ ...provenance, seen_count: e.seen_count + (prior ? 0 : 1), updated_at: new Date().toISOString() }).eq("id", e.id);
+      if (error) throw new Error(error.message);
     }
-    await db.from("source_files").update({ status: "PROCESSED", page_count: pages.length, orders_found: uniq.size, processed_at: new Date().toISOString() }).eq("id", rec.id);
+    await db.from("source_files").update({ provenance_revision: PROVENANCE_REVISION, status: "PROCESSED", error: null, page_count: pages.length, orders_found: uniq.size, processed_at: new Date().toISOString() }).eq("id", rec.id);
     return { status: "PROCESSED", orders: fresh.length };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -211,10 +230,15 @@ export async function runAnalysis(trigger: RunTrigger, opts: { uploads?: { bytes
         const done = new Set<string>();
         const ids = files.map((f) => f.id);
         for (let i = 0; i < ids.length; i += 200) {
-          const { data } = await db.from("source_files").select("drive_file_id").in("drive_file_id", ids.slice(i, i + 200)).in("status", ["PROCESSED", "DUPLICATE", "IGNORED"]);
-          data?.forEach((d) => d.drive_file_id && done.add(d.drive_file_id));
+          const { data, error } = await db.from("source_files").select("drive_file_id, drive_path, filename, provenance_revision").in("drive_file_id", ids.slice(i, i + 200)).in("status", ["PROCESSED", "DUPLICATE", "IGNORED"]);
+          if (error) throw new Error(error.message);
+          data?.forEach((d) => {
+            const current = files.find((f) => f.id === d.drive_file_id);
+            if (current && d.provenance_revision === PROVENANCE_REVISION && d.drive_path === current.path.join(" / ") && d.filename === current.name) done.add(current.id);
+          });
         }
-        const todo = files.filter((f) => !done.has(f.id));
+        const folderDate = (f: (typeof files)[number]) => { const ym = yearMonthOf(f.path); return dispatchDate({ id: f.id, order_number: "", drive_path: [...f.path, f.name].join(" / "), drive_year: ym.year, drive_month: ym.month }) ?? ""; };
+        const todo = files.filter((f) => !done.has(f.id)).sort((a, b) => folderDate(b).localeCompare(folderDate(a)) || a.id.localeCompare(b.id));
         const batch = todo.slice(0, opts.driveBudget ?? 15);
         driveRemaining = todo.length - batch.length;
         for (const f of batch) {

@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Correct Flipkart firm detection and GSTIN fallback; backfill Green Hub orders.
+- [ ] Refresh existing-order provenance from latest Drive dispatch folders, including already-processed PDFs.
+- [ ] Re-sync 20/10/2026 Flipkart and verify five firm totals and SKU reports.
+
 - [x] Add consolidated Master SKU packing totals and Excel/CSV/PDF exports.
 - [x] Simplify SKU/order tables and daily sidebar navigation; change dashboard to Drive sync.
 - [ ] Move daily Drive automation to 11:30 AM IST — blocked: legacy unmanaged HTTP job cannot be updated using supported schedule tools; current 11:15 preserved.
