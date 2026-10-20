@@ -1,4 +1,5 @@
 // Pure label/invoice text parser. Works only with data present in the PDF.
+export { firmOf, firmForGstin } from "./firms";
 export type ParsedOrder = {
   order_number: string;
   marketplace: string;
