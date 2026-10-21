@@ -164,7 +164,7 @@ function Dashboard() {
   );
 }
 
-function Stat({ label, value, tone, bar, to }: { label: string; value?: number; tone: string; bar: string; to: string }) {
+function Stat({ label, value, tone, bar, to }: { label: string; value?: number | undefined; tone: string; bar: string; to: string }) {
   return (
     <Link to="/orders" search={{ level: to }} className="relative overflow-hidden rounded-lg border bg-card p-5 hover:border-ring">
       <span className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
