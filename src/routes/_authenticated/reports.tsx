@@ -16,6 +16,7 @@ import { syncDrive, logExport, excludeOrders, restoreExclusion } from "@/lib/api
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
+import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -91,9 +92,7 @@ function Reports() {
   const rows = useMemo(() => allRows.filter((r) => {
     if (excludedIds.has(r.id)) return false;
     if (isDispatch || dateMode === "dispatch") {
-      if (!r.drive_path) return false;
-      const date = dispatchDate(r);
-      return !date || ((!from || date >= from) && (!to || date <= to));
+      return inDispatchRange(r, from, to);
     }
     const date = r.order_date ?? r.created_at;
     return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
@@ -106,12 +105,12 @@ function Reports() {
 
   const tree = useMemo(() => {
     const t: Record<string, Record<string, Record<string, Record<string, number>>>> = {};
-    for (const r of allRows) {
+    for (const r of rows) {
       const y = yearOf(r), m = monthOf(r), p = platOf(r), f = firmOf(r);
       ((((t[y] ??= {})[m] ??= {})[p] ??= {})[f] = (t[y][m][p][f] ?? 0) + 1);
     }
     return t;
-  }, [allRows]);
+  }, [rows]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -133,9 +132,9 @@ function Reports() {
       orders: filtered.length, units: sum("quantity"), revenue: sum("amount"), tax: sum("tax_amount"),
       cod: filtered.filter((r) => r.payment === "COD").length, prepaid: filtered.filter((r) => r.payment === "PREPAID").length,
       byPlatform: group(platOf), byFirm: group(firmOf), byProduct: group((r) => r.sku ?? r.product), byState: group((r) => r.state),
-      byDay: group((r) => (r.order_date ?? r.created_at)?.slice(0, 10)).sort((a, b) => a[0].localeCompare(b[0])),
+      byDay: group((r) => isDispatch || dateMode === "dispatch" ? dispatchDate(r) ?? "Date missing" : (r.order_date ?? r.created_at)?.slice(0, 10)).sort((a, b) => a[0].localeCompare(b[0])),
     };
-  }, [filtered]);
+  }, [filtered, isDispatch, dateMode]);
 
   const doSync = async () => {
     setSyncing("Checking Google Drive…");
