@@ -10,10 +10,14 @@ import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { syncDrive } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
+import { dispatchDate } from "@/lib/dispatch-report";
+import { Input } from "@/components/ui/input";
+
+const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
-  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's flagged orders and Google Drive processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's flagged orders and Google Drive processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's dispatch risk and Google Drive processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's dispatch risk and Google Drive processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 async function count(q: any) { const { count } = await q; return count ?? 0; }
@@ -23,22 +27,38 @@ function Dashboard() {
   const qc = useQueryClient();
   const run = useServerFn(syncDrive);
   const [busy, setBusy] = useState(false);
+  const [day, setDay] = useState(todayIST);
   const { data } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", day],
     queryFn: async () => {
-      const o = () => supabase.from("orders").select("id", { count: "exact", head: true });
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
-      const [settings, red, yellow, green, pending, processed, failed, dup, top, clusters, exReview, exIssues] = await Promise.all([
+      const all: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm").range(from, from + 999);
+        if (error) throw error;
+        all.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      const [settings, processed, failed, dup, ex] = await Promise.all([
         supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
-        count(o().eq("risk_level", "RED")), count(o().eq("risk_level", "YELLOW")), count(o().eq("risk_level", "GREEN")),
-        count(o().in("risk_level", ["RED", "YELLOW"]).eq("review_status", "PENDING")),
         count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
-        supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, risk_score, risk_level, review_status, cluster_id").in("risk_level", ["RED", "YELLOW"]).eq("review_status", "PENDING").order("risk_score", { ascending: false }).limit(12),
-        supabase.from("clusters").select("*").neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6),
-        count(o().eq("extraction_status", "EXTRACTION_REVIEW_REQUIRED")),
-        count(supabase.from("extraction_issues").select("id", { count: "exact", head: true }).eq("resolved", false)),
+        supabase.from("order_exclusions").select("order_id").is("restored_at", null),
       ]);
-      return { s: settings.data, red, yellow, green, pending, processed, failed, dup, top: top.data ?? [], clusters: clusters.data ?? [], exReview, exIssues };
+      const excluded = new Set((ex.data ?? []).map((e: any) => e.order_id));
+      const rows = all.filter((o) => !excluded.has(o.id) && dispatchDate(o as any) === day);
+      const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
+      const flagged = rows.filter((o) => (o.risk_level === "RED" || o.risk_level === "YELLOW") && o.review_status === "PENDING");
+      const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
+      const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
+      const platforms: Record<string, number> = {};
+      for (const o of rows) { const k = o.drive_platform || o.marketplace || "Other"; platforms[k] = (platforms[k] ?? 0) + 1; }
+      return {
+        s: settings.data, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), pending: flagged.length, processed, failed, dup,
+        top: [...flagged].sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0)).slice(0, 12), clusters,
+        total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
+        revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0), platforms,
+        exReview: rows.filter((o) => o.extraction_status === "EXTRACTION_REVIEW_REQUIRED").length, exIssues: 0,
+      };
     },
   });
 
@@ -63,8 +83,8 @@ function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Daily sync at 11:15 AM IST · 11:30 AM update pending</>}
-        actions={isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}
+        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Auto sync daily at 11:30 AM & 2:00 PM IST</>}
+        actions={<div className="flex items-center gap-2"><span className="text-sm text-muted-foreground">Dispatch date</span><Input type="date" value={day} onChange={(e) => setDay(e.target.value || todayIST())} className="w-40" />{isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}</div>}
       />
 
       {s?.drive_last_error && (
@@ -76,11 +96,16 @@ function Dashboard() {
 
       {!!((data?.exReview ?? 0) + (data?.exIssues ?? 0)) && (
         <Link to="/extraction" className="mb-6 flex items-center justify-between rounded-lg border border-risk-yellow/40 bg-risk-yellow-soft p-4 text-sm hover:border-risk-yellow">
-          <span><b>Reading problems:</b> {data?.exReview} order(s) need extraction review · {data?.exIssues} unreadable page(s). These are separate from risk.</span>
+          <span><b>Reading problems:</b> {data?.exReview} order(s) in this dispatch need extraction review. These are separate from risk.</span>
           <span className="text-primary">Open →</span>
         </Link>
       )}
 
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Dispatch orders</div><div className="mt-2 font-mono text-3xl font-semibold">{data?.total ?? "—"}</div><div className="mt-1 text-xs text-muted-foreground">{Object.entries(data?.platforms ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "no orders in this date's folders"}</div></div>
+        <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">COD / Prepaid</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `${data.cod} / ${data.total - data.cod}` : "—"}</div></div>
+        <div className="rounded-lg border bg-card p-5 xl:col-span-2"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Order value</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `₹${data.revenue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</div><div className="mt-1 text-xs text-muted-foreground">cancelled / excluded orders not counted</div></div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat to="RED" label="HIGH RISK - MANUAL REVIEW" value={data?.red} tone="text-risk-red" bar="bg-risk-red" />
         <Stat to="YELLOW" label="REVIEW" value={data?.yellow} tone="text-risk-yellow" bar="bg-risk-yellow" />
@@ -115,7 +140,7 @@ function Dashboard() {
           <dl className="divide-y text-sm">
             <Row k="Root folder" v={<span className="font-mono text-xs">{s?.drive_root_folder}</span>} />
             <Row k="Last Drive sync" v={fmtIST(s?.drive_last_sync_at)} />
-            <Row k="Daily Drive sync" v="11:15 AM IST" />
+            <Row k="Daily Drive sync" v="11:30 AM & 2:00 PM IST" />
             <Row k="PDFs processed" v={<span className="font-mono text-risk-green">{data?.processed ?? "—"}</span>} />
             <Row k="PDFs failed" v={<span className="font-mono text-risk-red">{data?.failed ?? "—"}</span>} />
             <Row k="Duplicate PDFs ignored" v={<span className="font-mono">{data?.dup ?? "—"}</span>} />
@@ -139,13 +164,13 @@ function Dashboard() {
   );
 }
 
-function Stat({ label, value, tone, bar, to }: { label: string; value?: number; tone: string; bar: string; to: string }) {
+function Stat({ label, value, tone, bar, to }: { label: string; value?: number | undefined; tone: string; bar: string; to: string }) {
   return (
     <Link to="/orders" search={{ level: to }} className="relative overflow-hidden rounded-lg border bg-card p-5 hover:border-ring">
       <span className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
       <div className={`text-xs font-semibold tracking-wide ${tone}`}>{label}</div>
       <div className="mt-2 font-mono text-3xl font-semibold">{value ?? "—"}</div>
-      <div className="mt-1 text-xs text-muted-foreground">orders in comparison window</div>
+      <div className="mt-1 text-xs text-muted-foreground">orders in this dispatch</div>
     </Link>
   );
 }
