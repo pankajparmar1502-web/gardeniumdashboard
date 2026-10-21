@@ -34,7 +34,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -122,6 +122,7 @@ function Dashboard() {
                 {data?.top.map((o) => (
                   <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
                     <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
+                    <td className="px-2 py-2.5 font-mono text-xs text-foreground">{o.sku || "—"}</td>
                     <td className="px-2 py-2.5 font-mono text-xs"><Link to="/orders/$id" params={{ id: o.id }} className="hover:underline">{o.order_number}</Link></td>
                     <td className="px-2 py-2.5">{o.customer_name ?? "—"}</td>
                     <td className="px-2 py-2.5 text-muted-foreground">{o.city} {o.pincode}</td>
