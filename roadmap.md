@@ -3,6 +3,7 @@
 - [ ] Correct Flipkart firm detection and GSTIN fallback; backfill Green Hub orders.
 - [ ] Refresh existing-order provenance from latest Drive dispatch folders, including already-processed PDFs.
 - [ ] Re-sync 20/10/2026 Flipkart and verify five firm totals and SKU reports.
+- [ ] Fix remaining daily mismatch: undated historical orders must not enter selected dispatch-date totals or folder counts.
 
 - [x] Add consolidated Master SKU packing totals and Excel/CSV/PDF exports.
 - [x] Simplify SKU/order tables and daily sidebar navigation; change dashboard to Drive sync.

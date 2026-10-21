@@ -11,6 +11,7 @@
 
 ## Architecture rules
 - Dispatch reports derive dates solely from Drive folder provenance in the pure dispatch-report module; company reports preserve firm/GSTIN/platform boundaries, while master packing groups only by exact SKU and retains account-aware distinct order identities to avoid cross-account undercounting.
+- Dispatch date filters require a valid folder date; undated historical orders are preserved but excluded from dated summaries, SKU exports and folder counts, which all use the same filtered rows — prevents daily totals from including unassigned dispatches.
 - PDF reading and risk scoring are pure modules (src/lib/parser.ts, src/lib/risk.ts); all DB writes happen in src/lib/pipeline.server.ts — keeps engines testable.
 - Order ingestion runs only from Drive (or explicit manual uploads); Gmail connector is retained solely for report email delivery, never inbox reads — prevents accidental reintroduction of Gmail syncing.
 - Daily run is pg_cron → /api/public/hooks/daily-analysis, authenticated with a token stored in public.cron_config (service-role only) and guarded by a job_locks lease — single-flight, no public trigger.
