@@ -24,6 +24,7 @@ import { Route as AuthenticatedClustersIdRouteImport } from './routes/_authentic
 import { Route as AuthenticatedOrdersIndexRouteImport } from './routes/_authenticated/orders.index'
 import { Route as AuthenticatedOrdersIdRouteImport } from './routes/_authenticated/orders.$id'
 import { Route as ApiPublicHooksDailyAnalysisRouteImport } from './routes/api/public/hooks/daily-analysis'
+import { Route as ApiPublicHooksDriveSyncRouteImport } from './routes/api/public/hooks/drive-sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -101,6 +102,11 @@ const ApiPublicHooksDailyAnalysisRoute =
     path: '/api/public/hooks/daily-analysis',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksDriveSyncRoute = ApiPublicHooksDriveSyncRouteImport.update({
+  id: '/api/public/hooks/drive-sync',
+  path: '/api/public/hooks/drive-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/orders/$id': typeof AuthenticatedOrdersIdRoute
   '/orders/': typeof AuthenticatedOrdersIndexRoute
   '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
+  '/api/public/hooks/drive-sync': typeof ApiPublicHooksDriveSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/orders/$id': typeof AuthenticatedOrdersIdRoute
   '/orders': typeof AuthenticatedOrdersIndexRoute
   '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
+  '/api/public/hooks/drive-sync': typeof ApiPublicHooksDriveSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/_authenticated/orders/$id': typeof AuthenticatedOrdersIdRoute
   '/_authenticated/orders/': typeof AuthenticatedOrdersIndexRoute
   '/api/public/hooks/daily-analysis': typeof ApiPublicHooksDailyAnalysisRoute
+  '/api/public/hooks/drive-sync': typeof ApiPublicHooksDriveSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/orders/$id'
     | '/orders/'
     | '/api/public/hooks/daily-analysis'
+    | '/api/public/hooks/drive-sync'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/orders/$id'
     | '/orders'
     | '/api/public/hooks/daily-analysis'
+    | '/api/public/hooks/drive-sync'
   id:
     | '__root__'
     | '/'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/_authenticated/orders/$id'
     | '/_authenticated/orders/'
     | '/api/public/hooks/daily-analysis'
+    | '/api/public/hooks/drive-sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -209,6 +221,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiPublicHooksDailyAnalysisRoute: typeof ApiPublicHooksDailyAnalysisRoute
+  ApiPublicHooksDriveSyncRoute: typeof ApiPublicHooksDriveSyncRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksDailyAnalysisRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/drive-sync': {
+      id: '/api/public/hooks/drive-sync'
+      path: '/api/public/hooks/drive-sync'
+      fullPath: '/api/public/hooks/drive-sync'
+      preLoaderRoute: typeof ApiPublicHooksDriveSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -357,6 +377,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiPublicHooksDailyAnalysisRoute: ApiPublicHooksDailyAnalysisRoute,
+  ApiPublicHooksDriveSyncRoute: ApiPublicHooksDriveSyncRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
