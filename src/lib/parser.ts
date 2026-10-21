@@ -113,7 +113,7 @@ export function parseFlipkartSection(text: string, pageNumber: number): ParsedOr
       addrLines.push(l);
     }
   }
-  const skuM = text.match(/SKU ID \| Description\s*QTY\s*\n\s*\d+\s+(.+?)\s*\|\s*(.+?)\s+(\d+)\s*$/im);
+  const skuM = text.match(/SKU ID \| Description\s*QTY\s*\n\s*\d+\s+([^\n|]+?)\s*\|\s*([\s\S]+?)\s+(\d+)[ \t]*(?:\n|$)/i);
   const awbM = text.match(/AWB No\.\s*([A-Z0-9]+)/i);
   const courierM = text.match(/^([A-Za-z][A-Za-z .&-]*(?:Logistics|Express|Courier|Delhivery|Shadowfax|Xpressbees|Ecom)[A-Za-z .]*)$/im);
   const routeM = text.match(/^\(([A-Z])\)\s*([A-Z]{2,4}\/[A-Z]{2,4})/m);

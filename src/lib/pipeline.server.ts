@@ -118,6 +118,7 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
         drive_platform: p.drive_platform, drive_file_id: p.drive_file_id,
         firm: p.firm ?? e.firm ?? null, seller_gstin: p.seller_gstin ?? e.seller_gstin ?? null,
         source_file_id: rec.id, source_pdf: meta.filename,
+        ...(p.sku ? { sku: p.sku } : {}),
       } : {};
       const { error } = await db.from("orders").update({ ...provenance, seen_count: e.seen_count + (prior ? 0 : 1), updated_at: new Date().toISOString() }).eq("id", e.id);
       if (error) throw new Error(error.message);
