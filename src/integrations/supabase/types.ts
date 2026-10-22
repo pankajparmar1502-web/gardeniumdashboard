@@ -286,6 +286,59 @@ export type Database = {
           },
         ]
       }
+      order_returns: {
+        Row: {
+          awb: string | null
+          condition: string | null
+          id: string
+          marked_by: string
+          marked_by_email: string | null
+          order_id: string
+          order_number: string
+          reason: string
+          remark: string | null
+          restored_at: string | null
+          return_type: string
+          returned_at: string
+        }
+        Insert: {
+          awb?: string | null
+          condition?: string | null
+          id?: string
+          marked_by: string
+          marked_by_email?: string | null
+          order_id: string
+          order_number: string
+          reason: string
+          remark?: string | null
+          restored_at?: string | null
+          return_type: string
+          returned_at?: string
+        }
+        Update: {
+          awb?: string | null
+          condition?: string | null
+          id?: string
+          marked_by?: string
+          marked_by_email?: string | null
+          order_id?: string
+          order_number?: string
+          reason?: string
+          remark?: string | null
+          restored_at?: string | null
+          return_type?: string
+          returned_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           address_key: string | null

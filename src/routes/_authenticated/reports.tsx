@@ -18,6 +18,9 @@ import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
+import { ReturnDialog, ReturnsPanel } from "@/components/returns";
+import { returnsQuery } from "@/lib/returns-query";
+import { activeOrderIds } from "@/lib/returns";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   component: Reports,
@@ -59,6 +62,9 @@ function Reports() {
   const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
   const [excludeRow, setExcludeRow] = useState<Row | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnRow, setReturnRow] = useState<Row | null>(null);
+  const returns = useQuery(returnsQuery);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
@@ -79,7 +85,8 @@ function Reports() {
   const exclusions = useQuery({
     queryKey: ["order-exclusions"],
     queryFn: async () => {
-      const { data } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      if (error) throw error;
       const rows = data ?? [];
       const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
       const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
@@ -87,16 +94,20 @@ function Reports() {
       return rows.map((e) => ({ ...e, marker_email: e.marked_by ? emailOf.get(e.marked_by) ?? "—" : "—" }));
     },
   });
-  const excludedIds = useMemo(() => new Set((exclusions.data ?? []).map((e: any) => e.order_id)), [exclusions.data]);
+  const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], returns.data ?? []), [exclusions.data, returns.data]);
 
   const rows = useMemo(() => allRows.filter((r) => {
-    if (excludedIds.has(r.id)) return false;
+    if (excludedIds.has(r.id) || exclusions.isPending || returns.isPending || exclusions.isError || returns.isError) return false;
     if (isDispatch || dateMode === "dispatch") {
       return inDispatchRange(r, from, to);
     }
     const date = r.order_date ?? r.created_at;
     return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
-  }), [allRows, isDispatch, dateMode, excludedIds, from, to]);
+  }), [allRows, isDispatch, dateMode, excludedIds, from, to, exclusions.isPending, returns.isPending, exclusions.isError, returns.isError]);
+
+  const grossRows = allRows.filter((r) => inDispatchRange(r, from, to) && (!sel.year || r.drive_year === sel.year) && (!sel.month || r.drive_month === sel.month) && (!sel.platform || (r.drive_platform ?? r.marketplace) === sel.platform) && (!sel.firm || r.firm === sel.firm) && (payment === "ALL" || r.payment === payment) && (!q.trim() || [r.order_number, r.awb, r.sku, r.customer_name, r.city, r.pincode].some((v) => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase()))));
+  const grossIds = new Set(grossRows.map((r) => r.id));
+  const scopedReturns = (returns.data ?? []).filter((r) => grossIds.has(r.order_id));
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";
   const monthOf = (r: Row) => r.drive_month ?? MONTHS[new Date(r.order_date ?? r.created_at).getMonth()] ?? "—";
@@ -205,7 +216,9 @@ function Reports() {
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
         <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Quick exclude (order no / AWB)</Button>
+        <Button size="sm" variant="outline" onClick={() => { setReturnRow(null); setReturnOpen(true); }}>Quick Return (AWB / Order No)</Button>
       </div>
+      {(returns.isError || exclusions.isError) && <div role="alert" className="mb-4 text-sm text-destructive">Unable to load returns or exclusions. Dispatch totals are unavailable. <Button variant="outline" size="sm" onClick={() => { returns.refetch(); exclusions.refetch(); }}>Retry</Button></div>}
 
       <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <FolderTree tree={tree} sel={sel} onSelect={(x) => { setSel(x); setPage(0); }} />
@@ -217,7 +230,9 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data!.length})` : ""}</TabsTrigger></TabsList>
+            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders}</div>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger></TabsList>
+            <TabsContent value="returns"><ReturnsPanel returns={scopedReturns} orders={grossRows} grossCount={grossRows.length} scope={`${scope} · Dispatch ${from} to ${to}`} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -257,7 +272,7 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
-                        <td className="px-2"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></td>
+                        <td className="px-2"><div className="flex gap-1"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button><Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setReturnRow(r); setReturnOpen(true); }}>Mark Return</Button></div></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
@@ -288,6 +303,7 @@ function Reports() {
       </div>
 
       <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
+      <ReturnDialog key={returnOpen ? returnRow?.id ?? "quick-open" : "closed"} open={returnOpen} order={returnRow} onClose={() => { setReturnOpen(false); setReturnRow(null); }} />
       <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
   );
