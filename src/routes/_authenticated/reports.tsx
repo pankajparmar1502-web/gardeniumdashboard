@@ -85,7 +85,8 @@ function Reports() {
   const exclusions = useQuery({
     queryKey: ["order-exclusions"],
     queryFn: async () => {
-      const { data } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
+      if (error) throw error;
       const rows = data ?? [];
       const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
       const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
