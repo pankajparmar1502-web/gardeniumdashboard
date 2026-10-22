@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Add Seller Account as second dashboard review column.
+- [ ] Add staff RTO/customer return entry, restore, separate reports and exports; remove active returns from dispatch/packing/risk/Orders.
+- [ ] Verify return/duplicate/restore flows with real orders and automated tests.
+
 - [x] Correct Flipkart firm detection and GSTIN fallback; backfill Green Hub orders.
 - [x] Refresh existing-order provenance from latest Drive dispatch folders, including already-processed PDFs.
 - [x] Re-sync 20/10/2026 Flipkart and verify five firm totals and SKU reports: 53/26/13/12/2 = 106; CSV verified.
