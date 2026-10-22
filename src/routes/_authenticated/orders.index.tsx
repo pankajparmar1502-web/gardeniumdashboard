@@ -7,6 +7,9 @@ import { PageHeader } from "@/components/app-shell";
 import { RiskBadge, REVIEW_TEXT, fmtIST } from "@/components/risk";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { returnsQuery } from "@/lib/returns-query";
+import { activeOrderIds } from "@/lib/returns";
+import { useQueryClient } from "@tanstack/react-query";
 
 const search = z.object({ level: z.enum(["RED", "YELLOW", "GREEN", "ALL"]).catch("ALL"), page: z.number().int().min(0).catch(0), review: z.string().catch("ALL") });
 
@@ -23,10 +26,15 @@ function Orders() {
   const { level, page, review } = Route.useSearch();
   const nav = Route.useNavigate();
   const [q, setQ] = useState("");
+  const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["orders", level, page, review, q],
     queryFn: async () => {
+      const [returns, exclusions] = await Promise.all([qc.fetchQuery(returnsQuery), supabase.from("order_exclusions").select("order_id").is("restored_at", null)]);
+      if (exclusions.error) throw exclusions.error;
+      const blocked = [...activeOrderIds(exclusions.data ?? [], returns)].filter((id): id is string => !!id);
       let x = supabase.from("orders").select("id, order_number, marketplace, customer_name, city, state, pincode, payment, sku, quantity, risk_score, risk_level, review_status, created_at, cluster_id", { count: "exact" });
+      if (blocked.length) x = x.not("id", "in", `(${blocked.join(",")})`);
       if (level !== "ALL") x = x.eq("risk_level", level);
       if (review !== "ALL") x = x.eq("review_status", review);
       if (q.trim()) { const t = q.trim().replace(/[,%()]/g, ""); x = x.or(`order_number.ilike.%${t}%,customer_name.ilike.%${t}%,pincode.ilike.%${t}%,awb.ilike.%${t}%,city.ilike.%${t}%`); }

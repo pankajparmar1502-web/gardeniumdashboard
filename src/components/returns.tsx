@@ -1,0 +1,83 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
+import { FileDown, FileSpreadsheet, FileText, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import type { Tables } from "@/integrations/supabase/types";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { fmtIST } from "@/components/risk";
+import { recordReturns, restoreReturn } from "@/lib/returns.functions";
+import { RETURN_REASONS, RETURN_CONDITIONS, splitReturnRefs } from "@/lib/returns";
+import { exportSummaryTable } from "@/lib/order-export";
+
+type Order = { id: string; order_number: string; awb?: string | null; firm?: string | null; marketplace?: string; drive_platform?: string | null; sku?: string | null; amount?: number | null };
+export type ReturnRow = Tables<"order_returns">;
+export function useRefreshReturns() {
+  const qc = useQueryClient();
+  return async () => { await Promise.all(["order-returns", "report-orders", "orders", "dashboard", "order-exclusions"].map((key) => qc.invalidateQueries({ queryKey: [key] }))); };
+}
+
+export function ReturnDialog({ open, order, onClose }: { open: boolean; order: Order | null; onClose: () => void }) {
+  const save = useServerFn(recordReturns);
+  const refresh = useRefreshReturns();
+  const [refs, setRefs] = useState("");
+  const [category, setCategory] = useState<"RTO" | "CUSTOMER_RETURN">("RTO");
+  const [reason, setReason] = useState<(typeof RETURN_REASONS)[number]>("Customer refused delivery");
+  const [remark, setRemark] = useState("");
+  const [condition, setCondition] = useState<"" | (typeof RETURN_CONDITIONS)[number]>("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof save>> | null>(null);
+  const submit = async () => {
+    const list = splitReturnRefs(refs);
+    if (!order && !list.length) { toast.error("Enter at least one order number or AWB"); return; }
+    setBusy(true);
+    try {
+      const r = await save({ data: { ids: order ? [order.id] : [], refs: order ? [] : list, return_type: category, reason, remark: remark || undefined, condition: condition || undefined } });
+      setResult(r);
+      if (r.recorded) toast.success(`${r.recorded} return(s) recorded`);
+      await refresh();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Return failed"); await refresh(); }
+    finally { setBusy(false); }
+  };
+  return <Dialog open={open} onOpenChange={(v) => !v && !busy && onClose()}><DialogContent>
+    <DialogHeader><DialogTitle>{order ? `Mark Return — ${order.order_number}` : "Quick Return (AWB / Order No)"}</DialogTitle></DialogHeader>
+    <label className="text-sm">Return category<select aria-label="Return category" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={category} onChange={(e) => { const v = e.target.value as "RTO" | "CUSTOMER_RETURN"; setCategory(v); setReason(v === "RTO" ? "Customer refused delivery" : "Customer return"); }}><option value="RTO">RTO Return</option><option value="CUSTOMER_RETURN">Customer Return</option></select></label>
+    {!order && <label className="text-sm">AWBs / Order numbers<Textarea aria-label="AWBs / Order numbers" value={refs} onChange={(e) => setRefs(e.target.value)} rows={5} className="mt-1 font-mono" /></label>}
+    <label className="text-sm">Return reason<select aria-label="Return reason" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>{RETURN_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>
+    <label className="text-sm">Package condition (optional)<select aria-label="Package condition" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={condition} onChange={(e) => setCondition(e.target.value as typeof condition)}><option value="">Not recorded</option>{RETURN_CONDITIONS.map((c) => <option key={c}>{c}</option>)}</select></label>
+    <label className="text-sm">Remark (optional)<Textarea aria-label="Return remark" value={remark} maxLength={500} onChange={(e) => setRemark(e.target.value)} className="mt-1" /></label>
+    {result && <div role="status" className="rounded-md border bg-muted p-3 text-sm">{result.matched} matched · {result.recorded} recorded · {result.already} already returned · {result.excluded} already excluded · {result.unmatched.length} not found{result.unmatched.length > 0 && <div className="mt-2 break-all font-mono">Not found: {result.unmatched.join(", ")}</div>}</div>}
+    <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Close</Button><Button disabled={busy} onClick={submit}><RotateCcw className="h-4 w-4" />{busy ? "Saving…" : "Record return"}</Button></DialogFooter>
+  </DialogContent></Dialog>;
+}
+
+export function ReturnsPanel({ returns, orders, grossCount, scope }: { returns: ReturnRow[]; orders: Order[]; grossCount: number; scope: string }) {
+  const undo = useServerFn(restoreReturn);
+  const refresh = useRefreshReturns();
+  const [category, setCategory] = useState("ALL");
+  const [firm, setFirm] = useState("ALL");
+  const [platform, setPlatform] = useState("ALL");
+  const [busy, setBusy] = useState<string | null>(null);
+  const map = new Map(orders.map((o) => [o.id, o]));
+  const rows = returns.map((r) => ({ ...r, order: map.get(r.order_id) })).filter((r) => (category === "ALL" || r.return_type === category) && (firm === "ALL" || r.order?.firm === firm) && (platform === "ALL" || (r.order?.drive_platform ?? r.order?.marketplace) === platform));
+  const value = rows.reduce((n, r) => n + Number(r.order?.amount ?? 0), 0);
+  const exportList = async (format: "csv" | "xlsx" | "pdf") => {
+    if (!rows.length) { toast.error("No returns to export"); return; }
+    try { await exportSummaryTable(format, ["Order Number", "AWB", "Seller Account", "Platform", "SKU", "Return Type", "Reason", "Remark", "Condition", "Returned At (IST)", "Marked By", "Value"], rows.map((r) => [r.order_number, r.awb ?? "", r.order?.firm ?? "", r.order?.drive_platform ?? r.order?.marketplace ?? "", r.order?.sku ?? "", r.return_type, r.reason, r.remark ?? "", r.condition ?? "", fmtIST(r.returned_at), r.marked_by_email ?? "", Number(r.order?.amount ?? 0)]), [["Scope", scope], ["Category", category], ["Firm", firm], ["Platform", platform], ["Returns", rows.length], ["Value", value]], "Parcel Returns", "parcel_returns"); } catch { toast.error("Export failed"); }
+  };
+  return <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Total returns", `${rows.length} (${grossCount ? (rows.length / grossCount * 100).toFixed(1) : "0"}%)`], ["RTO returns", rows.filter((r) => r.return_type === "RTO").length], ["Customer returns", rows.filter((r) => r.return_type === "CUSTOMER_RETURN").length], ["Returns value", `₹${value.toLocaleString("en-IN")}`]].map(([label, count]) => <div key={label} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold">{count}</div></div>)}</div>
+    <div className="flex flex-wrap gap-2">{[["ALL", "All Returns"], ["RTO", "RTO Only"], ["CUSTOMER_RETURN", "Customer Return Only"]].map(([v, label]) => <Button key={v} size="sm" variant={category === v ? "default" : "outline"} onClick={() => setCategory(v)}>{label}</Button>)}
+      <select aria-label="Returns firm" className="h-9 rounded-md border bg-card px-2 text-sm" value={firm} onChange={(e) => setFirm(e.target.value)}><option value="ALL">All firms</option>{[...new Set(orders.map((o) => o.firm).filter((v): v is string => !!v))].sort().map((v) => <option key={v}>{v}</option>)}</select>
+      <select aria-label="Returns platform" className="h-9 rounded-md border bg-card px-2 text-sm" value={platform} onChange={(e) => setPlatform(e.target.value)}><option value="ALL">All platforms</option>{[...new Set(orders.map((o) => o.drive_platform ?? o.marketplace).filter((v): v is string => !!v))].sort().map((v) => <option key={v}>{v}</option>)}</select>
+      <Button size="sm" variant="outline" onClick={() => exportList("xlsx")}><FileSpreadsheet className="h-4 w-4" />Excel</Button><Button size="sm" variant="outline" onClick={() => exportList("csv")}><FileDown className="h-4 w-4" />CSV</Button><Button size="sm" variant="outline" onClick={() => exportList("pdf")}><FileText className="h-4 w-4" />PDF</Button>
+    </div>
+    <div className="overflow-x-auto rounded-lg border bg-card"><table className="w-full min-w-[1100px] text-xs"><thead className="border-b bg-muted/50 text-left text-muted-foreground"><tr>{["Order / AWB", "Seller Account / Platform", "SKU", "Return Type", "Reason / Remark", "Condition", "Return Date (IST)", "Marked By", ""].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead><tbody>
+      {rows.map((r) => <tr key={r.id} className="border-b align-top last:border-0"><td className="px-3 py-3 font-mono"><Link to="/orders/$id" params={{ id: r.order_id }} className="text-primary hover:underline">{r.order_number}</Link><div className="text-muted-foreground">{r.awb ?? "—"}</div></td><td className="px-3 py-3">{r.order?.firm ?? "—"}<div className="text-muted-foreground">{r.order?.drive_platform ?? r.order?.marketplace ?? "—"}</div></td><td className="px-3 py-3 font-mono">{r.order?.sku ?? "—"}</td><td className="px-3 py-3"><span className={r.return_type === "RTO" ? "rounded bg-return-rto-soft px-2 py-1 text-return-rto" : "rounded bg-return-customer-soft px-2 py-1 text-return-customer"}>{r.return_type === "RTO" ? "RTO" : "Customer Return"}</span></td><td className="max-w-60 px-3 py-3">{r.reason}<div className="break-words text-muted-foreground">{r.remark}</div></td><td className="px-3 py-3">{r.condition ?? "—"}</td><td className="whitespace-nowrap px-3 py-3">{fmtIST(r.returned_at)}</td><td className="px-3 py-3">{r.marked_by_email ?? "—"}</td><td className="px-3 py-3"><Button variant="outline" size="sm" disabled={busy === r.id} onClick={async () => { setBusy(r.id); try { await undo({ data: { id: r.id } }); await refresh(); toast.success("Return undone; order restored"); } catch { toast.error("Restore failed"); } finally { setBusy(null); } }}><RotateCcw className="h-3 w-3" />Undo Return</Button></td></tr>)}
+      {!rows.length && <tr><td colSpan={9} className="py-12 text-center text-muted-foreground">No returns in this dispatch date range.</td></tr>}
+    </tbody></table></div>
+  </div>;
+}

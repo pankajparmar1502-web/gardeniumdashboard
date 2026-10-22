@@ -12,6 +12,8 @@ import { syncDrive } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
+import { returnsQuery } from "@/lib/returns-query";
+import { activeOrderIds } from "@/lib/returns";
 
 const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
@@ -44,7 +46,9 @@ function Dashboard() {
         count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
         supabase.from("order_exclusions").select("order_id").is("restored_at", null),
       ]);
-      const excluded = new Set((ex.data ?? []).map((e: any) => e.order_id));
+      if (ex.error) throw ex.error;
+      const returns = await qc.fetchQuery(returnsQuery);
+      const excluded = activeOrderIds(ex.data ?? [], returns);
       const rows = all.filter((o) => !excluded.has(o.id) && dispatchDate(o as any) === day);
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => (o.risk_level === "RED" || o.risk_level === "YELLOW") && o.review_status === "PENDING");
@@ -118,10 +122,12 @@ function Dashboard() {
           <div className="flex items-center justify-between border-b px-5 py-3"><h2 className="font-semibold">Review before dispatch</h2><Link to="/orders" search={{ level: "RED" }} className="text-sm text-primary hover:underline">See all</Link></div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
+              <thead className="border-b text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2">{label}</th>)}</tr></thead>
               <tbody>
                 {data?.top.map((o) => (
                   <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
                     <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
+                    <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
                     <td className="px-2 py-2.5 font-mono text-xs text-foreground">{o.sku || "—"}</td>
                     <td className="px-2 py-2.5 font-mono text-xs"><Link to="/orders/$id" params={{ id: o.id }} className="hover:underline">{o.order_number}</Link></td>
                     <td className="px-2 py-2.5">{o.customer_name ?? "—"}</td>
@@ -130,7 +136,7 @@ function Dashboard() {
                     <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
                   </tr>
                 ))}
-                {data && !data.top.length && <tr><td className="px-5 py-10 text-center text-muted-foreground">No flagged orders waiting for review.</td></tr>}
+                {data && !data.top.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">No flagged orders waiting for review.</td></tr>}
               </tbody>
             </table>
           </div>

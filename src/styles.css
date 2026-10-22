@@ -65,6 +65,10 @@
   --color-risk-yellow-soft: var(--risk-yellow-soft);
   --color-risk-green: var(--risk-green);
   --color-risk-green-soft: var(--risk-green-soft);
+  --color-return-rto: var(--return-rto);
+  --color-return-rto-soft: var(--return-rto-soft);
+  --color-return-customer: var(--return-customer);
+  --color-return-customer-soft: var(--return-customer-soft);
   --font-sans: var(--font-sans-stack);
   --font-mono: var(--font-mono-stack);
 }
@@ -96,6 +100,10 @@
   --risk-yellow-soft: oklch(0.96 0.05 90);
   --risk-green: oklch(0.55 0.13 150);
   --risk-green-soft: oklch(0.95 0.04 150);
+  --return-rto: oklch(0.48 0.14 250);
+  --return-rto-soft: oklch(0.95 0.025 250);
+  --return-customer: oklch(0.56 0.16 50);
+  --return-customer-soft: oklch(0.96 0.035 50);
   --chart-1: oklch(0.55 0.2 27);
   --chart-2: oklch(0.62 0.14 75);
   --chart-3: oklch(0.55 0.13 150);
