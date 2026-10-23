@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
 import { useQueryClient } from "@tanstack/react-query";
+import { dispatchDate } from "@/lib/dispatch-report";
 
-const search = z.object({ level: z.enum(["RED", "YELLOW", "GREEN", "ALL"]).catch("ALL"), page: z.number().int().min(0).catch(0), review: z.string().catch("ALL") });
+const search = z.object({ level: z.enum(["RED", "YELLOW", "GREEN", "ALL"]).catch("ALL"), page: z.number().int().min(0).catch(0), review: z.string().catch("ALL"), from: z.string().optional().catch(undefined), to: z.string().optional().catch(undefined), flagged: z.boolean().optional().catch(undefined) });
 
 export const Route = createFileRoute("/_authenticated/orders/")({
   validateSearch: search,
@@ -23,22 +24,31 @@ const TITLES = { RED: "High Risk Orders", YELLOW: "Review Orders", GREEN: "Norma
 const PAGE = 50;
 
 function Orders() {
-  const { level, page, review } = Route.useSearch();
+  const { level, page, review, from, to, flagged } = Route.useSearch();
+  const dated = !!(from && to);
   const nav = Route.useNavigate();
   const [q, setQ] = useState("");
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
-    queryKey: ["orders", level, page, review, q],
+    queryKey: ["orders", level, page, review, q, from, to, flagged],
     queryFn: async () => {
       const [returns, exclusions] = await Promise.all([qc.fetchQuery(returnsQuery), supabase.from("order_exclusions").select("order_id").is("restored_at", null)]);
       if (exclusions.error) throw exclusions.error;
       const blocked = [...activeOrderIds(exclusions.data ?? [], returns)].filter((id): id is string => !!id);
-      let x = supabase.from("orders").select("id, order_number, marketplace, customer_name, city, state, pincode, payment, sku, quantity, risk_score, risk_level, review_status, created_at, cluster_id", { count: "exact" });
+      let x = supabase.from("orders").select("id, order_number, marketplace, customer_name, city, state, pincode, payment, sku, quantity, risk_score, risk_level, review_status, created_at, cluster_id, drive_path, drive_year, drive_month, drive_platform", { count: "exact" });
+      if (flagged) x = x.in("risk_level", ["RED", "YELLOW"]);
       if (blocked.length) x = x.not("id", "in", `(${blocked.join(",")})`);
       if (level !== "ALL") x = x.eq("risk_level", level);
       if (review !== "ALL") x = x.eq("review_status", review);
       if (q.trim()) { const t = q.trim().replace(/[,%()]/g, ""); x = x.or(`order_number.ilike.%${t}%,customer_name.ilike.%${t}%,pincode.ilike.%${t}%,awb.ilike.%${t}%,city.ilike.%${t}%`); }
-      const { data, count, error } = await x.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
+      x = x.order("risk_score", { ascending: false }).order("created_at", { ascending: false });
+      if (dated) {
+        const all: any[] = [];
+        for (let f = 0; ; f += 1000) { const { data, error } = await x.range(f, f + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+        const hit = all.filter((o) => { const d = dispatchDate(o); return !!d && d >= from! && d <= to!; });
+        return { rows: hit.slice(page * PAGE, page * PAGE + PAGE), count: hit.length };
+      }
+      const { data, count, error } = await x.range(page * PAGE, page * PAGE + PAGE - 1);
       if (error) throw error;
       return { rows: data ?? [], count: count ?? 0 };
     },
@@ -46,13 +56,13 @@ function Orders() {
   const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE));
   return (
     <>
-      <PageHeader title={TITLES[level]} subtitle={`${data?.count ?? "…"} orders · sorted by risk score`} />
+      <PageHeader title={TITLES[level]} subtitle={`${data?.count ?? "…"} orders${dated ? ` · dispatch ${from === to ? from : `${from} → ${to}`}` : ""} · sorted by risk score`} />
       <div className="mb-4 flex flex-wrap gap-2">
         <Input placeholder="Search order no, name, pincode, city, AWB" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-sm bg-card" />
-        <select className="rounded-md border bg-card px-3 text-sm" value={level} onChange={(e) => nav({ search: { level: e.target.value as any, page: 0, review } })}>
+        <select className="rounded-md border bg-card px-3 text-sm" value={level} onChange={(e) => nav({ search: { level: e.target.value as any, page: 0, review, from, to, flagged } })}>
           <option value="ALL">All risk levels</option><option value="RED">High risk</option><option value="YELLOW">Review</option><option value="GREEN">Normal</option>
         </select>
-        <select className="rounded-md border bg-card px-3 text-sm" value={review} onChange={(e) => nav({ search: { level, page: 0, review: e.target.value } })}>
+        <select className="rounded-md border bg-card px-3 text-sm" value={review} onChange={(e) => nav({ search: { level, page: 0, review: e.target.value, from, to, flagged } })}>
           <option value="ALL">Any decision</option>{Object.entries(REVIEW_TEXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
@@ -81,8 +91,8 @@ function Orders() {
       </div>
       <div className="mt-4 flex items-center justify-end gap-2 text-sm">
         <span className="text-muted-foreground">Page {page + 1} of {pages}</span>
-        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => nav({ search: { level, review, page: page - 1 } })}>Previous</Button>
-        <Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => nav({ search: { level, review, page: page + 1 } })}>Next</Button>
+        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => nav({ search: { level, review, from, to, flagged, page: page - 1 } })}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => nav({ search: { level, review, from, to, flagged, page: page + 1 } })}>Next</Button>
       </div>
     </>
   );

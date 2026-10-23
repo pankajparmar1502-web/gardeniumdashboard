@@ -390,6 +390,14 @@ function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose:
 function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRestored: () => void }) {
   const restore = useServerFn(restoreExclusion);
   const [busy, setBusy] = useState<string | null>(null);
+  const t0 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
+  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
+  const [from, setFrom] = useState(t0);
+  const [to, setTo] = useState(t0);
+  const istDay = (ts: string) => new Date(Date.parse(ts) + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const all = exclusions;
+  exclusions = all.filter((e) => { const d = istDay(e.created_at); return d >= from && d <= to; });
   const undo = async (id: string) => {
     setBusy(id);
     try { await restore({ data: { id } }); toast.success("Order restored to dispatch"); onRestored(); }
@@ -397,6 +405,13 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
     finally { setBusy(null); }
   };
   return (
+    <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground">Removed on</span>
+      {presets.map(([l, a, b]) => <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { setFrom(a); setTo(b); }}>{l}</Button>)}
+      <Input type="date" value={from} onChange={(e) => { const v = e.target.value || t0; setFrom(v); setTo(v); }} className="w-40" />
+      <span className="text-xs text-muted-foreground">{exclusions.length} of {all.length} exceptions</span>
+    </div>
     <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
@@ -417,6 +432,7 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
           {!exclusions.length && <tr><td colSpan={7} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Quick exclude” above.</td></tr>}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
