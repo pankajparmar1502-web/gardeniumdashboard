@@ -55,7 +55,7 @@ function Dashboard() {
       const excluded = activeOrderIds(ex.data ?? [], returns);
       const rows = all.filter((o) => { const d = dispatchDate(o as any); return !excluded.has(o.id) && !!d && d >= day && d <= dayTo; });
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
-      const flagged = rows.filter((o) => (o.risk_level === "RED" || o.risk_level === "YELLOW") && o.review_status === "PENDING");
+      const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
       const platforms: Record<string, number> = {};
@@ -114,16 +114,15 @@ function Dashboard() {
         <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">COD / Prepaid</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `${data.cod} / ${data.total - data.cod}` : "—"}</div></div>
         <div className="rounded-lg border bg-card p-5 xl:col-span-2"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Order value</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `₹${data.revenue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</div><div className="mt-1 text-xs text-muted-foreground">cancelled / excluded orders not counted</div></div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat to="RED" label="HIGH RISK - MANUAL REVIEW" value={data?.red} tone="text-risk-red" bar="bg-risk-red" />
-        <Stat to="YELLOW" label="REVIEW" value={data?.yellow} tone="text-risk-yellow" bar="bg-risk-yellow" />
-        <Stat to="ALL" label="NORMAL" value={data?.green} tone="text-risk-green" bar="bg-risk-green" />
-        <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Awaiting decision</div><div className="mt-2 font-mono text-3xl font-semibold">{data?.pending ?? "—"}</div><div className="mt-1 text-xs text-muted-foreground">flagged, not yet reviewed</div></div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat from={day} toDate={dayTo} to="RED" label="HIGH RISK - MANUAL REVIEW" value={data?.red} tone="text-risk-red" bar="bg-risk-red" />
+        <Stat from={day} toDate={dayTo} to="YELLOW" label="REVIEW" value={data?.yellow} tone="text-risk-yellow" bar="bg-risk-yellow" />
+        <Stat from={day} toDate={dayTo} to="GREEN" label="NORMAL" value={data?.green} tone="text-risk-green" bar="bg-risk-green" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="flex items-center justify-between border-b px-5 py-3"><h2 className="font-semibold">Review before dispatch</h2><Link to="/orders" search={{ level: "RED" }} className="text-sm text-primary hover:underline">See all</Link></div>
+          <div className="flex items-center justify-between border-b px-5 py-3"><h2 className="font-semibold">Review before dispatch</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2">{label}</th>)}</tr></thead>
@@ -175,9 +174,9 @@ function Dashboard() {
   );
 }
 
-function Stat({ label, value, tone, bar, to }: { label: string; value?: number | undefined; tone: string; bar: string; to: string }) {
+function Stat({ label, value, tone, bar, to, from, toDate }: { label: string; value?: number | undefined; tone: string; bar: string; to: "RED" | "YELLOW" | "GREEN"; from: string; toDate: string }) {
   return (
-    <Link to="/orders" search={{ level: to }} className="relative overflow-hidden rounded-lg border bg-card p-5 hover:border-ring">
+    <Link to="/orders" search={{ level: to, from, to: toDate }} className="relative overflow-hidden rounded-lg border bg-card p-5 hover:border-ring">
       <span className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
       <div className={`text-xs font-semibold tracking-wide ${tone}`}>{label}</div>
       <div className="mt-2 font-mono text-3xl font-semibold">{value ?? "—"}</div>
