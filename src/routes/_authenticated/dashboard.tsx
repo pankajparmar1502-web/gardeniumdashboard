@@ -30,8 +30,12 @@ function Dashboard() {
   const run = useServerFn(syncDrive);
   const [busy, setBusy] = useState(false);
   const [day, setDay] = useState(todayIST);
+  const [dayTo, setDayTo] = useState(todayIST);
+  const t0 = todayIST();
+  const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
+  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
   const { data } = useQuery({
-    queryKey: ["dashboard", day],
+    queryKey: ["dashboard", day, dayTo],
     queryFn: async () => {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
@@ -49,7 +53,7 @@ function Dashboard() {
       if (ex.error) throw ex.error;
       const returns = await qc.fetchQuery(returnsQuery);
       const excluded = activeOrderIds(ex.data ?? [], returns);
-      const rows = all.filter((o) => !excluded.has(o.id) && dispatchDate(o as any) === day);
+      const rows = all.filter((o) => { const d = dispatchDate(o as any); return !excluded.has(o.id) && !!d && d >= day && d <= dayTo; });
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => (o.risk_level === "RED" || o.risk_level === "YELLOW") && o.review_status === "PENDING");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
@@ -88,7 +92,7 @@ function Dashboard() {
       <PageHeader
         title="Dashboard"
         subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Auto sync daily at 11:30 AM & 2:00 PM IST</>}
-        actions={<div className="flex items-center gap-2"><span className="text-sm text-muted-foreground">Dispatch date</span><Input type="date" value={day} onChange={(e) => setDay(e.target.value || todayIST())} className="w-40" />{isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}</div>}
+        actions={<div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">Dispatch date</span>{presets.map(([l, a, b]) => <Button key={l} size="sm" variant={day === a && dayTo === b ? "default" : "outline"} onClick={() => { setDay(a); setDayTo(b); }}>{l}</Button>)}<Input type="date" value={day} onChange={(e) => { const v = e.target.value || todayIST(); setDay(v); setDayTo(v); }} className="w-40" />{isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}</div>}
       />
 
       {s?.drive_last_error && (
