@@ -1,8 +1,8 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Add Seller Account as second dashboard review column.
-- [ ] Add staff RTO/customer return entry, restore, separate reports and exports; remove active returns from dispatch/packing/risk/Orders.
-- [ ] Verify return/duplicate/restore flows with real orders and automated tests.
+- [x] Add Seller Account as second dashboard review column.
+- [x] Add staff RTO/customer return entry, restore, separate reports and exports; remove active returns from dispatch/packing/risk/Orders.
+- [x] Verify real RTO/customer return, duplicate/unmatched reference, active report removal, restore and Excel/CSV/PDF flows; 16 automated checks pass; all temporary returns restored.
 
 - [x] Correct Flipkart firm detection and GSTIN fallback; backfill Green Hub orders.
 - [x] Refresh existing-order provenance from latest Drive dispatch folders, including already-processed PDFs.
@@ -11,7 +11,7 @@
 
 - [x] Add consolidated Master SKU packing totals and Excel/CSV/PDF exports.
 - [x] Simplify SKU/order tables and daily sidebar navigation; change dashboard to Drive sync.
-- [ ] Move daily Drive automation to 11:30 AM IST — blocked: legacy unmanaged HTTP job cannot be updated using supported schedule tools; current 11:15 preserved.
+- [x] Replace legacy automation with managed 11:30 AM and 2:00 PM IST Drive schedules; legacy job paused.
 - [x] Verify reports and dashboard Drive sync with real data; Excel/CSV/PDF checked, sync returned 0 new files/orders.
 
 - [x] Remove Gmail ingestion and controls; retain Drive daily/manual syncing and report emails.
