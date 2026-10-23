@@ -59,10 +59,10 @@ function Orders() {
       <PageHeader title={TITLES[level]} subtitle={`${data?.count ?? "…"} orders${dated ? ` · dispatch ${from === to ? from : `${from} → ${to}`}` : ""} · sorted by risk score`} />
       <div className="mb-4 flex flex-wrap gap-2">
         <Input placeholder="Search order no, name, pincode, city, AWB" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-sm bg-card" />
-        <select className="rounded-md border bg-card px-3 text-sm" value={level} onChange={(e) => nav({ search: { level: e.target.value as any, page: 0, review, from, to } })}>
+        <select className="rounded-md border bg-card px-3 text-sm" value={level} onChange={(e) => nav({ search: { level: e.target.value as any, page: 0, review, from, to, flagged } })}>
           <option value="ALL">All risk levels</option><option value="RED">High risk</option><option value="YELLOW">Review</option><option value="GREEN">Normal</option>
         </select>
-        <select className="rounded-md border bg-card px-3 text-sm" value={review} onChange={(e) => nav({ search: { level, page: 0, review: e.target.value, from, to } })}>
+        <select className="rounded-md border bg-card px-3 text-sm" value={review} onChange={(e) => nav({ search: { level, page: 0, review: e.target.value, from, to, flagged } })}>
           <option value="ALL">Any decision</option>{Object.entries(REVIEW_TEXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
@@ -91,8 +91,8 @@ function Orders() {
       </div>
       <div className="mt-4 flex items-center justify-end gap-2 text-sm">
         <span className="text-muted-foreground">Page {page + 1} of {pages}</span>
-        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => nav({ search: { level, review, page: page - 1 } })}>Previous</Button>
-        <Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => nav({ search: { level, review, page: page + 1 } })}>Next</Button>
+        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => nav({ search: { level, review, from, to, flagged, page: page - 1 } })}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => nav({ search: { level, review, from, to, flagged, page: page + 1 } })}>Next</Button>
       </div>
     </>
   );
