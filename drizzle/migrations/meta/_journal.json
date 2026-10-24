@@ -50,6 +50,13 @@
       "when": 1792646154513,
       "tag": "0006_order_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792839103533,
+      "tag": "0007_finance_expenses",
+      "breakpoints": true
     }
   ]
 }
