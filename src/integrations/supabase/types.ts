@@ -194,6 +194,51 @@ export type Database = {
         }
         Relationships: []
       }
+      expenses: {
+        Row: {
+          amount: number
+          bill_number: string
+          category: string
+          created_at: string
+          created_by: string
+          expense_date: string
+          firm: string
+          id: string
+          paid_to: string
+          payment_mode: string
+          remark: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          bill_number?: string
+          category: string
+          created_at?: string
+          created_by?: string
+          expense_date?: string
+          firm: string
+          id?: string
+          paid_to?: string
+          payment_mode: string
+          remark?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bill_number?: string
+          category?: string
+          created_at?: string
+          created_by?: string
+          expense_date?: string
+          firm?: string
+          id?: string
+          paid_to?: string
+          payment_mode?: string
+          remark?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       extraction_issues: {
         Row: {
           created_at: string
