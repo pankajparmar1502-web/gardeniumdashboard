@@ -12,7 +12,7 @@ export async function exportExpenses(format: "csv" | "xlsx" | "pdf", rows: Expen
     const XLSX = await import("xlsx"); const wb = XLSX.utils.book_new();
     const sheets: [string, (string | number)[][]][] = [["Expenses", [columns, ...data]], ["Report", [["Date range", `${from} to ${to}`], ["Filters", filters], ["Total INR", summary.total], ["Transactions", summary.count], ["Daily average INR", summary.dailyAverage]]]];
     for (const [name, groups] of [["By Date", summary.dates], ["By Firm", summary.firms], ["By Category", summary.categories]] as const) sheets.push([name, [[name, "Transactions", "Amount INR"], ...groups.map((g) => [g.label, g.count, g.amount])]]);
-    for (const [name, data] of sheets) { const sheet = XLSX.utils.aoa_to_sheet(data); sheet["!cols"] = data[0]?.map(() => ({ wch: 24 })); XLSX.utils.book_append_sheet(wb, sheet, name); }
+    for (const [name, data] of sheets) { const sheet = XLSX.utils.aoa_to_sheet(data); sheet["!cols"] = (data[0] ?? []).map(() => ({ wch: 24 })); XLSX.utils.book_append_sheet(wb, sheet, name); }
     download(new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${name}.xlsx`); return;
   }
   const { jsPDF } = await import("jspdf"); const { default: autoTable } = await import("jspdf-autotable");
