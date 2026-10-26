@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/hooks/use-auth";
 import { saveFlipkartAccount, syncFlipkartCatalog } from "@/lib/flipkart.functions";
 
-const FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
+const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
 
 export const Route = createFileRoute("/_authenticated/flipkart-catalog")({
   component: FlipkartCatalog,
