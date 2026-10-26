@@ -1,7 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Add persistent staff Finance expenses with paid-by firm and date filters.
-- [ ] Add expense edit/delete, summaries and Excel/CSV/PDF reports; verify saved entry end-to-end.
+- [x] Add persistent staff Finance expenses with paid-by firm and date filters.
+- [x] Add expense edit/delete, summaries and Excel/CSV/PDF reports; verified saved entry after reload, edit, Yesterday filtering, export downloads and delete confirmation; temporary entry removed; 9 tests pass.
 
 - [x] Add Seller Account as second dashboard review column.
 - [x] Add staff RTO/customer return entry, restore, separate reports and exports; remove active returns from dispatch/packing/risk/Orders.
