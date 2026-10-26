@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const RETURN_REASONS = ["Customer refused delivery", "Address not found / RTO", "Damaged in transit", "Defective / Wrong item", "Customer return", "Other"] as const;
+export const RETURN_REASONS = ["Missing", "Used product", "Defective / Wrong item"] as const;
 export const RETURN_CONDITIONS = ["Intact / Resellable", "Damaged", "Missing parts"] as const;
 export const returnInput = z.object({
   ids: z.array(z.string().uuid()).max(500).default([]),

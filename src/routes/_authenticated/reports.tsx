@@ -232,7 +232,7 @@ function Reports() {
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger></TabsList>
-            <TabsContent value="returns"><ReturnsPanel returns={scopedReturns} orders={grossRows} grossCount={grossRows.length} scope={`${scope} · Dispatch ${from} to ${to}`} /></TabsContent>
+            <TabsContent value="returns"><ReturnsPanel returns={returns.data ?? []} orders={allRows} grossCount={grossRows.length} scope={scope} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
