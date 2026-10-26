@@ -3,8 +3,13 @@ import { activeOrderIds, returnInput, splitReturnRefs, unmatchedReturnRefs } fro
 
 describe("parcel return rules", () => {
   it("accepts only RTO and CUSTOMER_RETURN categories", () => {
-    for (const return_type of ["RTO", "CUSTOMER_RETURN"]) expect(returnInput.parse({ refs: ["AWB1"], return_type, reason: "Other" }).return_type).toBe(return_type);
+    for (const return_type of ["RTO", "CUSTOMER_RETURN"]) expect(returnInput.parse({ refs: ["AWB1"], return_type, reason: "Missing" }).return_type).toBe(return_type);
     expect(returnInput.safeParse({ return_type: "CANCELLED", reason: "Other" }).success).toBe(false);
+  });
+  it("offers Missing and Used product reasons and drops old ones", () => {
+    expect(returnInput.parse({ refs: ["A"], return_type: "RTO", reason: "Used product" }).reason).toBe("Used product");
+    expect(returnInput.parse({ refs: ["A"], return_type: "RTO", reason: "Missing" }).reason).toBe("Missing");
+    expect(returnInput.safeParse({ refs: ["A"], return_type: "RTO", reason: "Other" }).success).toBe(false);
   });
   it("deduplicates barcode and comma separated references", () => {
     expect(splitReturnRefs("AWB1\nORDER2,AWB1;ORDER2")).toEqual(["AWB1", "ORDER2"]);

@@ -95,7 +95,7 @@ export const syncDrive = createServerFn({ method: "POST" })
     return r as { ok: boolean; message?: string; files_found?: number; files_processed?: number; files_duplicate?: number; files_failed?: number; orders_new?: number; errors?: string[]; driveRemaining?: number };
   });
 
-const REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Courier pickup refused", "Out of stock", "Other"] as const;
+const REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Out of stock"] as const;
 
 export const excludeOrders = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
