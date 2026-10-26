@@ -1,6 +1,6 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Flipkart Catalog: secure per-firm credentials, manual Sync Now, searchable table (no schedules, no price writes, settlement N/A).
+- [x] Flipkart Catalog: secure per-firm credentials, manual Sync Now, searchable table (no schedules, no price writes, settlement N/A).
 - [ ] Verify Flipkart sync live with one authorized seller account (blocked: needs real App ID/Secret).
 
 - [x] Add persistent staff Finance expenses with paid-by firm and date filters.
