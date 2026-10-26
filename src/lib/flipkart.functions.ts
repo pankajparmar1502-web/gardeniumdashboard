@@ -30,7 +30,8 @@ export const syncFlipkartCatalog = createServerFn({ method: "POST" })
     const { getToken, fetchAllListings, FlipkartError } = await import("./flipkart.server");
     const { data: acc } = await supabaseAdmin.from("flipkart_accounts").select("id, app_id, app_secret").eq("id", data.account_id).maybeSingle();
     if (!acc) throw new Error("Account not found.");
-    const mark = (patch: Record<string, unknown>) => supabaseAdmin.from("flipkart_accounts").update(patch).eq("id", acc.id);
+    const mark = (patch: { last_synced_at?: string; last_sync_status: string; last_sync_error: string | null; last_sync_count?: number }) =>
+      supabaseAdmin.from("flipkart_accounts").update(patch).eq("id", acc.id);
     try {
       const token = await getToken(acc.app_id, acc.app_secret);
       const listings = await fetchAllListings(token);
