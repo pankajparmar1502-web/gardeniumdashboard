@@ -16,6 +16,7 @@ import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExtractionRouteImport } from './routes/_authenticated/extraction'
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
+import { Route as AuthenticatedFlipkartCatalogRouteImport } from './routes/_authenticated/flipkart-catalog'
 import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -61,6 +62,12 @@ const AuthenticatedFinanceRoute = AuthenticatedFinanceRouteImport.update({
   path: '/finance',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFlipkartCatalogRoute =
+  AuthenticatedFlipkartCatalogRouteImport.update({
+    id: '/flipkart-catalog',
+    path: '/flipkart-catalog',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
   id: '/history',
   path: '/history',
@@ -121,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/extraction': typeof AuthenticatedExtractionRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/history': typeof AuthenticatedHistoryRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -139,6 +147,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/extraction': typeof AuthenticatedExtractionRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/history': typeof AuthenticatedHistoryRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -159,6 +168,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/extraction': typeof AuthenticatedExtractionRoute
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
+  '/_authenticated/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/_authenticated/history': typeof AuthenticatedHistoryRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/extraction'
     | '/finance'
+    | '/flipkart-catalog'
     | '/history'
     | '/reports'
     | '/settings'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/extraction'
     | '/finance'
+    | '/flipkart-catalog'
     | '/history'
     | '/reports'
     | '/settings'
@@ -216,6 +228,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/extraction'
     | '/_authenticated/finance'
+    | '/_authenticated/flipkart-catalog'
     | '/_authenticated/history'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
@@ -285,6 +298,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/finance'
       preLoaderRoute: typeof AuthenticatedFinanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/flipkart-catalog': {
+      id: '/_authenticated/flipkart-catalog'
+      path: '/flipkart-catalog'
+      fullPath: '/flipkart-catalog'
+      preLoaderRoute: typeof AuthenticatedFlipkartCatalogRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/history': {
@@ -365,6 +385,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExtractionRoute: typeof AuthenticatedExtractionRoute
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
+  AuthenticatedFlipkartCatalogRoute: typeof AuthenticatedFlipkartCatalogRoute
   AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -380,6 +401,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExtractionRoute: AuthenticatedExtractionRoute,
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
+  AuthenticatedFlipkartCatalogRoute: AuthenticatedFlipkartCatalogRoute,
   AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,

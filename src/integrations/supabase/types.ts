@@ -272,6 +272,95 @@ export type Database = {
         }
         Relationships: []
       }
+      flipkart_accounts: {
+        Row: {
+          app_id: string
+          app_secret: string
+          created_at: string
+          firm_name: string
+          id: string
+          last_sync_count: number | null
+          last_sync_error: string | null
+          last_sync_status: string
+          last_synced_at: string | null
+          seller_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          app_id: string
+          app_secret: string
+          created_at?: string
+          firm_name: string
+          id?: string
+          last_sync_count?: number | null
+          last_sync_error?: string | null
+          last_sync_status?: string
+          last_synced_at?: string | null
+          seller_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          app_id?: string
+          app_secret?: string
+          created_at?: string
+          firm_name?: string
+          id?: string
+          last_sync_count?: number | null
+          last_sync_error?: string | null
+          last_sync_status?: string
+          last_synced_at?: string | null
+          seller_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      flipkart_catalog_items: {
+        Row: {
+          account_id: string
+          fsn: string | null
+          id: string
+          listing_id: string
+          listing_status: string | null
+          mrp: number | null
+          product_name: string | null
+          selling_price: number | null
+          sku: string
+          synced_at: string
+        }
+        Insert: {
+          account_id: string
+          fsn?: string | null
+          id?: string
+          listing_id: string
+          listing_status?: string | null
+          mrp?: number | null
+          product_name?: string | null
+          selling_price?: number | null
+          sku: string
+          synced_at?: string
+        }
+        Update: {
+          account_id?: string
+          fsn?: string | null
+          id?: string
+          listing_id?: string
+          listing_status?: string | null
+          mrp?: number | null
+          product_name?: string | null
+          selling_price?: number | null
+          sku?: string
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flipkart_catalog_items_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "flipkart_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_locks: {
         Row: {
           locked_until: string
