@@ -215,7 +215,7 @@ function Reports() {
           <option value="ALL">Any payment</option><option value="COD">COD</option><option value="PREPAID">Prepaid</option><option value="UNKNOWN">Unknown</option>
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
-        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Quick exclude (order no / AWB)</Button>
+        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Cancel / NSZ (order no / AWB)</Button>
         <Button size="sm" variant="outline" onClick={() => { setReturnRow(null); setReturnOpen(true); }}>Quick Return (AWB / Order No)</Button>
       </div>
       {(returns.isError || exclusions.isError) && <div role="alert" className="mb-4 text-sm text-destructive">Unable to load returns or exclusions. Dispatch totals are unavailable. <Button variant="outline" size="sm" onClick={() => { returns.refetch(); exclusions.refetch(); }}>Retry</Button></div>}
@@ -287,7 +287,7 @@ function Reports() {
               </div>
             </TabsContent>
             <TabsContent value="exceptions">
-              <ExceptionsPanel exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
+              <ExceptionsPanel orders={allRows ?? []} exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
             </TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
@@ -309,7 +309,7 @@ function Reports() {
   );
 }
 
-const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Courier pickup refused", "Out of stock", "Other"];
+const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Out of stock"];
 
 function ExcludeDialog({ order, onClose, onDone }: { order: Row | null; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
@@ -368,7 +368,7 @@ function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose:
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Quick exclude by order no / AWB</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Cancel / NSZ by order no / AWB</DialogTitle></DialogHeader>
         <Textarea value={refs} onChange={(e) => setRefs(e.target.value)} placeholder={"Paste order numbers or AWBs — one per line or comma-separated"} rows={5} className="font-mono" />
         <label className="text-sm">Reason
           <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
@@ -387,7 +387,7 @@ function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose:
   );
 }
 
-function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRestored: () => void }) {
+function ExceptionsPanel({ exclusions, orders, onRestored }: { exclusions: any[]; orders: any[]; onRestored: () => void }) {
   const restore = useServerFn(restoreExclusion);
   const [busy, setBusy] = useState<string | null>(null);
   const t0 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -397,6 +397,7 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
   const [to, setTo] = useState(t0);
   const istDay = (ts: string) => new Date(Date.parse(ts) + 5.5 * 3600e3).toISOString().slice(0, 10);
   const all = exclusions;
+  const om = new Map(orders.map((o) => [o.id, o]));
   exclusions = all.filter((e) => { const d = istDay(e.created_at); return d >= from && d <= to; });
   const undo = async (id: string) => {
     setBusy(id);
@@ -415,13 +416,15 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
     <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-          <tr>{["Order no.", "AWB", "Reason", "Remark", "Removed on", "Marked by", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2">{h}</th>)}</tr>
+          <tr>{["Order no.", "AWB", "Seller Account", "Platform", "Reason", "Remark", "Removed on", "Marked by", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2">{h}</th>)}</tr>
         </thead>
         <tbody>
           {exclusions.map((e) => (
             <tr key={e.id} className="border-b last:border-0 hover:bg-muted/40">
               <td className="px-3 py-2 font-mono">{e.order_number ?? "—"}</td>
               <td className="px-3 py-2 font-mono">{e.awb ?? "—"}</td>
+              <td className="px-3 py-2">{om.get(e.order_id)?.firm ?? "—"}</td>
+              <td className="px-3 py-2">{om.get(e.order_id)?.drive_platform ?? om.get(e.order_id)?.marketplace ?? "—"}</td>
               <td className="px-3 py-2">{e.reason}</td>
               <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{e.remark ?? "—"}</td>
               <td className="whitespace-nowrap px-3 py-2">{fmtIST(e.created_at)}</td>
@@ -429,7 +432,7 @@ function ExceptionsPanel({ exclusions, onRestored }: { exclusions: any[]; onRest
               <td className="px-3 py-2"><Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => undo(e.id)}>Restore to dispatch</Button></td>
             </tr>
           ))}
-          {!exclusions.length && <tr><td colSpan={7} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Quick exclude” above.</td></tr>}
+          {!exclusions.length && <tr><td colSpan={9} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Cancel / NSZ” above.</td></tr>}
         </tbody>
       </table>
     </div>
