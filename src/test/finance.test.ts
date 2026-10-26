@@ -1,0 +1,13 @@
+import { describe, it, expect } from "vitest";
+import { expenseInput, expenseSummary, financePresets, todayIST, EXPENSE_FIRMS, EXPENSE_CATEGORIES, csvCell, type ExpenseInput } from "@/lib/finance";
+const entry: ExpenseInput = { expense_date: "2026-10-24", firm: "Krishivanta", category: "Fuel", amount: 100.25, payment_mode: "Cash", paid_to: "Driver", bill_number: "", remark: "Fuel" };
+describe("Finance rules", () => {
+  it("accepts the five paid-by firms", () => { expect(EXPENSE_FIRMS).toEqual(["Krishivanta", "Vrikshaa", "Evergreen Agro And Gardening Mall", "Baghban Mart", "Green Hub Garden Store"]); for (const firm of EXPENSE_FIRMS) expect(expenseInput.safeParse({ ...entry, firm }).success).toBe(true); expect(expenseInput.safeParse({ ...entry, firm: "Unknown" }).success).toBe(false); });
+  it("supports specified expense categories", () => { expect(EXPENSE_CATEGORIES).toEqual(["One Time Capital Cost", "Fuel", "Packaging Material", "Staff Salary & Expenses", "Purchase", "Courier / Freight Charges", "Maintenance & Repairs", "Other Operations / Misc"]); expect(expenseInput.safeParse({ ...entry, category: "Unknown" }).success).toBe(false); });
+  it("requires positive amounts with at most two decimals", () => { for (const amount of [0, -1, 1.234, Infinity]) expect(expenseInput.safeParse({ ...entry, amount }).success).toBe(false); expect(expenseInput.safeParse(entry).success).toBe(true); });
+  it("rejects impossible expense dates", () => { expect(expenseInput.safeParse({ ...entry, expense_date: "2026-02-30" }).success).toBe(false); });
+  it("uses today in IST", () => { expect(todayIST(new Date("2026-10-23T20:00:00Z"))).toBe("2026-10-24"); });
+  it("provides exact inclusive date presets", () => { expect(financePresets("2026-10-24")).toEqual([{ label: "Today", from: "2026-10-24", to: "2026-10-24" }, { label: "Yesterday", from: "2026-10-23", to: "2026-10-23" }, { label: "Last 7 days", from: "2026-10-18", to: "2026-10-24" }, { label: "This month", from: "2026-10-01", to: "2026-10-24" }]); });
+  it("aggregates by firm/category/date and averages across all selected days", () => { const s = expenseSummary([entry, { ...entry, amount: 200.75, firm: "Baghban Mart", category: "Purchase" }], "2026-10-23", "2026-10-24"); expect(s.total).toBe(301); expect(s.count).toBe(2); expect(s.dailyAverage).toBe(150.5); expect(s.firms.find((g) => g.label === "Baghban Mart")?.amount).toBe(200.75); expect(s.categories.find((g) => g.label === "Fuel")?.amount).toBe(100.25); expect(s.dates).toEqual([{ label: "2026-10-24", count: 2, amount: 301 }]); });
+  it("neutralizes spreadsheet formulas", () => { expect(csvCell("=1+1")).toBe('"\'=1+1"'); expect(csvCell('Bill "A"')).toBe('"Bill ""A"""'); });
+});
