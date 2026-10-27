@@ -89,7 +89,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await file.arrayBuffer());
       const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" });
-      const h = data.length ? Object.keys(data[0]) : [];
+      const h = data.length ? Object.keys(data[0]!) : [];
       if (!h.length) { toast.error("No rows found in the first sheet."); return; }
       setHeaders(h); setRaw(data); setMap(guessMapping(h));
     } catch { toast.error("Could not read this file."); }
@@ -106,9 +106,9 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
       const batch = res.rows.slice(i, i + 500).map((r) => {
         const row: Record<string, unknown> = { firm_name: firm, sku: r.sku, synced_at: now, data_source: "CSV/Excel import", catalog_status: r.catalog_status };
         // Only overwrite fields the file actually contains.
-        if (map.catalog_id) row.catalog_id = r.catalog_id;
-        if (map.product_name) row.product_name = r.product_name;
-        if (map.selling_price) row.selling_price = r.selling_price;
+        if (map.catalog_id) row["catalog_id"] = r.catalog_id;
+        if (map.product_name) row["product_name"] = r.product_name;
+        if (map.selling_price) row["selling_price"] = r.selling_price;
         return row;
       });
       const { error } = await supabase.from("meesho_catalog_items").upsert(batch as never, { onConflict: "firm_name,sku" });
