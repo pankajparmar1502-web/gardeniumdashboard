@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { guessMapping, mapRows, type FieldKey, type Mapping } from "@/lib/meesho-import";
 
-const FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
+const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
 const FIELDS: [FieldKey, string][] = [["sku", "Seller SKU *"], ["catalog_id", "Catalog ID"], ["product_name", "Product name"], ["selling_price", "Selling price"], ["catalog_status", "Status"]];
 const NONE = "__none";
 
@@ -88,7 +88,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
     try {
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await file.arrayBuffer());
-      const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+      const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" });
       const h = data.length ? Object.keys(data[0]) : [];
       if (!h.length) { toast.error("No rows found in the first sheet."); return; }
       setHeaders(h); setRaw(data); setMap(guessMapping(h));
