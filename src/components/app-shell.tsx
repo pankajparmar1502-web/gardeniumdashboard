@@ -11,6 +11,7 @@ const NAV = [
   { to: "/orders", label: "Orders", icon: ListOrdered, search: { level: "ALL" } },
   { to: "/finance", label: "Finance", icon: Wallet },
   { to: "/flipkart-catalog", label: "Flipkart Catalog", icon: Store },
+  { to: "/meesho-catalog", label: "Meesho Catalog", icon: Store },
 ] as const;
 const ADMIN = [
   { to: "/settings", label: "Settings", icon: Settings },

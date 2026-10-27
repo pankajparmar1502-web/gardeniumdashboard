@@ -376,6 +376,45 @@ export type Database = {
         }
         Relationships: []
       }
+      meesho_catalog_items: {
+        Row: {
+          catalog_id: string | null
+          catalog_status: string
+          data_source: string
+          firm_name: string
+          id: string
+          imported_by: string | null
+          product_name: string | null
+          selling_price: number | null
+          sku: string
+          synced_at: string
+        }
+        Insert: {
+          catalog_id?: string | null
+          catalog_status?: string
+          data_source?: string
+          firm_name: string
+          id?: string
+          imported_by?: string | null
+          product_name?: string | null
+          selling_price?: number | null
+          sku: string
+          synced_at?: string
+        }
+        Update: {
+          catalog_id?: string | null
+          catalog_status?: string
+          data_source?: string
+          firm_name?: string
+          id?: string
+          imported_by?: string | null
+          product_name?: string | null
+          selling_price?: number | null
+          sku?: string
+          synced_at?: string
+        }
+        Relationships: []
+      }
       order_exclusions: {
         Row: {
           awb: string | null
