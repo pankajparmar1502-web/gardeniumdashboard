@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Upload } from "lucide-react";
+import { Upload, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
@@ -11,10 +11,12 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { guessMapping, mapRows, type FieldKey, type Mapping } from "@/lib/meesho-import";
+import { guessMapping, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
+import { useAuth } from "@/hooks/use-auth";
+import type { Tables } from "@/integrations/supabase/types";
 
 const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
-const FIELDS: [FieldKey, string][] = [["sku", "Seller SKU *"], ["catalog_id", "Catalog ID"], ["product_name", "Product name"], ["selling_price", "Selling price"], ["catalog_status", "Status"]];
+const FIELDS: [FieldKey, string][] = IMPORT_FIELDS.map(k => [k, k === "sku" ? "Seller SKU *" : k === "customer_return_percent" ? "Customer Return (%)" : k.replace(/_/g, " ")]);
 const NONE = "__none";
 
 export const Route = createFileRoute("/_authenticated/meesho-catalog")({
@@ -23,10 +25,13 @@ export const Route = createFileRoute("/_authenticated/meesho-catalog")({
 });
 
 function MeeshoCatalog() {
+  const { isStaff } = useAuth();
   const qc = useQueryClient();
   const [firm, setFirm] = useState(FIRMS[0]);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("ALL");
+  const [editing, setEditing] = useState<Tables<"meesho_catalog_items"> | null>(null);
   const items = useQuery({ queryKey: ["meesho-items", firm], queryFn: async () => {
     const all = [];
     for (let from = 0; ; from += 1000) {
@@ -36,13 +41,13 @@ function MeeshoCatalog() {
     return all;
   } });
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
-    return (items.data ?? []).filter((r) => !s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s))); }, [items.data, q]);
+    return (items.data ?? []).filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [items.data, q, status]);
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
   return (
     <>
-      <PageHeader title="Meesho Catalog" actions={<Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>} />
+      <PageHeader title="Meesho Catalog" actions={isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>} />
       <div className="space-y-4">
         <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Read-only. Meesho API access is not connected; data comes from Supplier Panel file imports. Nothing is changed on Meesho.</p>
         <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
@@ -50,32 +55,37 @@ function MeeshoCatalog() {
             <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
               <SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
+          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem>{MEESHO_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
         </div>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground"><tr>
-              {["Seller account", "SKU", "Catalog ID", "Product", "Selling price", "Status", "Last synced", "Source"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+              {["Seller account", "SKU", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
-                  <td className="px-3 py-2">{r.firm_name}</td><td className="px-3 py-2 font-mono">{r.sku}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{r.catalog_id ?? "N/A"}</td><td className="px-3 py-2">{r.product_name ?? "N/A"}</td>
-                  <td className="px-3 py-2">{r.selling_price != null ? `₹${r.selling_price}` : "N/A"}</td>
-                  <td className="px-3 py-2"><Badge variant={r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge></td>
-                  <td className="px-3 py-2 text-xs">{fmt(r.synced_at)}</td><td className="px-3 py-2 text-xs">{r.data_source}</td>
+                  <td className="px-3 py-2">{r.firm_name}</td><td className="px-3 py-2"><div className="font-mono">{r.sku}</div>{r.product_name && <div className="mt-1 text-xs text-muted-foreground">{r.product_name}</div>}</td>
+                  <td className="px-3 py-2"><Badge variant={r.catalog_status === "Active" || r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge></td>
+                  <td className="px-3 py-2">{r.settlement_price != null ? `₹${r.settlement_price}` : "N/A"}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{r.catalog_id ?? "N/A"}</td>
+                  <td className="px-3 py-2">{r.customer_return_percent != null ? `${r.customer_return_percent}%` : "N/A"}</td>
+                  <td className="px-3 py-2">{r.purchase_price != null ? `₹${r.purchase_price}` : "N/A"}</td>
+                  <td className="px-3 py-2">{isStaff && <Button variant="ghost" size="icon" title="Edit item" aria-label={`Edit ${r.sku}`} onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>}</td>
                 </tr>))}
-              {!rows.length && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">{items.isLoading ? "Loading…" : "No catalog rows yet. Use “Import CSV / Excel”."}</td></tr>}
+              {!rows.length && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">{items.isLoading ? "Loading…" : items.isError ? "Catalog could not be loaded." : "No matching catalog rows."}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-      <ImportDialog open={open} onOpenChange={setOpen} defaultFirm={firm} onDone={(f) => { setFirm(f); qc.invalidateQueries({ queryKey: ["meesho-items"] }); }} />
+      <ImportDialog key={firm} open={open} onOpenChange={setOpen} defaultFirm={firm} onDone={(f) => { setFirm(f); qc.invalidateQueries({ queryKey: ["meesho-items"] }); }} />
+      {editing && <EditDialog item={editing} onClose={() => setEditing(null)} onSaved={() => qc.invalidateQueries({ queryKey: ["meesho-items"] })} />}
     </>
   );
 }
 
 function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; defaultFirm: string; onDone: (firm: string) => void }) {
+  const { isStaff } = useAuth();
   const [firm, setFirm] = useState(defaultFirm);
   const [headers, setHeaders] = useState<string[]>([]);
   const [raw, setRaw] = useState<Record<string, unknown>[]>([]);
@@ -88,40 +98,52 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
     try {
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await file.arrayBuffer());
-      const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" });
-      const h = data.length ? Object.keys(data[0]!) : [];
+      const firstName = wb.SheetNames[0];
+      const sheet = firstName ? wb.Sheets[firstName] : undefined;
+      if (!sheet) { toast.error("No sheet found."); return; }
+      const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      const first = data[0];
+      const h = first ? Object.keys(first) : [];
       if (!h.length) { toast.error("No rows found in the first sheet."); return; }
       setHeaders(h); setRaw(data); setMap(guessMapping(h));
     } catch { toast.error("Could not read this file."); }
   };
 
   const submit = async () => {
+    if (!isStaff) { toast.error("Staff access required."); return; }
     if (!map?.sku) { toast.error("Choose the SKU column."); return; }
     const res = mapRows(raw, map);
     setErrors(res.errors);
     if (!res.rows.length) { toast.error("No valid rows to import."); return; }
     setBusy(true);
+    try {
     const now = new Date().toISOString();
     for (let i = 0; i < res.rows.length; i += 500) {
+      const slice = res.rows.slice(i, i + 500);
+      const { data: existing, error: readError } = await supabase.from("meesho_catalog_items").select("sku,is_manual_status").eq("firm_name", firm).in("sku", slice.map(r => r.sku));
+      if (readError) throw readError;
+      const bySku = new Map(existing.map(r => [r.sku, r]));
       const batch = res.rows.slice(i, i + 500).map((r) => {
-        const row: Record<string, unknown> = { firm_name: firm, sku: r.sku, synced_at: now, data_source: "CSV/Excel import", catalog_status: r.catalog_status };
-        // Only overwrite fields the file actually contains.
-        if (map.catalog_id) row["catalog_id"] = r.catalog_id;
-        if (map.product_name) row["product_name"] = r.product_name;
-        if (map.selling_price) row["selling_price"] = r.selling_price;
-        return row;
+        return { ...importUpdate(r, map, bySku.get(r.sku)), firm_name: firm, synced_at: now, data_source: "CSV/Excel import" };
       });
-      const { error } = await supabase.from("meesho_catalog_items").upsert(batch as never, { onConflict: "firm_name,sku" });
-      if (error) { setBusy(false); toast.error(`Import stopped at row batch ${i / 500 + 1}: ${error.message}`); return; }
+      // Group equal column sets so omitted status/fields remain untouched by PostgREST.
+      const groups = new Map<string, typeof batch>();
+      for (const row of batch) { const key = Object.keys(row).sort().join(","); const group = groups.get(key) ?? []; group.push(row); groups.set(key, group); }
+      for (const group of groups.values()) {
+        const { error } = await supabase.from("meesho_catalog_items").upsert(group as never, { onConflict: "firm_name,sku", defaultToNull: false });
+        if (error) throw error;
+      }
     }
     setBusy(false);
     toast.success(`Imported ${res.rows.length} SKUs${res.duplicates ? ` (${res.duplicates} duplicate rows merged)` : ""}${res.errors.length ? `, ${res.errors.length} rows skipped` : ""}.`);
     onDone(firm);
     if (!res.errors.length) { onOpenChange(false); setHeaders([]); setRaw([]); setMap(null); }
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Import failed."); onDone(firm); }
+    finally { setBusy(false); }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-w-lg">
+    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
       <DialogHeader><DialogTitle>Import Meesho catalog</DialogTitle></DialogHeader>
       <div className="space-y-3">
         <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm} onValueChange={setFirm}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
@@ -136,7 +158,30 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
         {errors.length > 0 && <div className="max-h-32 overflow-y-auto rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
           <div className="font-medium">{errors.length} rows skipped:</div>{errors.slice(0, 50).map((e) => <div key={e}>{e}</div>)}</div>}
       </div>
-      <DialogFooter><Button onClick={submit} disabled={busy || !map}>{busy ? "Importing…" : "Import"}</Button></DialogFooter>
+      <DialogFooter><Button onClick={submit} disabled={busy || !map?.sku || !isStaff}>{busy ? "Importing…" : "Import"}</Button></DialogFooter>
     </DialogContent></Dialog>
   );
+}
+
+function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_items">; onClose: () => void; onSaved: () => void }) {
+  const { isStaff } = useAuth();
+  const [values, setValues] = useState({ settlement_price: item.settlement_price?.toString() ?? "", purchase_price: item.purchase_price?.toString() ?? "", customer_return_percent: item.customer_return_percent?.toString() ?? "", catalog_status: item.catalog_status });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!isStaff) { toast.error("Staff access required."); return; }
+    try {
+      const patch = validateManual(values);
+      setBusy(true);
+      const { data, error } = await supabase.from("meesho_catalog_items").update(patch).eq("id", item.id).select("id").single();
+      if (error) throw error;
+      if (!data) throw new Error("Item could not be saved.");
+      toast.success("Catalog item saved."); onSaved(); onClose();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Save failed."); }
+    finally { setBusy(false); }
+  };
+  return <Dialog open onOpenChange={o => { if (!o && !busy) onClose(); }}><DialogContent><DialogHeader><DialogTitle>Edit {item.sku}</DialogTitle></DialogHeader>
+    {([ ["settlement_price", "Settlement Price (₹)"], ["purchase_price", "Purchase Price (₹)"], ["customer_return_percent", "Customer Return (%)"] ] as const).map(([k, label]) => <div className="space-y-1.5" key={k}><Label htmlFor={`edit-${k}`}>{label}</Label><Input id={`edit-${k}`} type="number" min="0" max={k === "customer_return_percent" ? 100 : undefined} step="0.01" value={values[k]} onChange={e => setValues({ ...values, [k]: e.target.value })} /></div>)}
+    <div className="space-y-1.5"><Label>Status</Label><Select value={values.catalog_status} onValueChange={v => setValues({ ...values, catalog_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{MEESHO_STATUSES.map(s => <SelectItem key={s} value={s} disabled={!(EDIT_STATUSES as readonly string[]).includes(s)}>{s}</SelectItem>)}</SelectContent></Select></div>
+    <DialogFooter><Button onClick={save} disabled={busy || !isStaff}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
+  </DialogContent></Dialog>;
 }
