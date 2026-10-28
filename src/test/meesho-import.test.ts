@@ -116,3 +116,7 @@ describe("categories and summary", () => {
     expect(s).toMatchObject({ Total: 3, Active: 1, Blocked: 1, Mixed: 1 });
   });
 });
+it("Style ID beats a saved numeric Product id as SKU", () => {
+  const m = guessMapping(["Product id", "Style ID", "Catalog id"], { sku: "Product id" });
+  expect(m.sku).toBe("Style ID");
+});

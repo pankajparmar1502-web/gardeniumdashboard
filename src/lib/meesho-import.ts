@@ -40,6 +40,13 @@ export function guessMapping(headers: string[], saved?: Partial<Mapping> | null)
     m.sku = combined; used.add(combined);
   }
   if (!m.sku) { m.sku = detectSku(headers); if (m.sku) used.add(m.sku); }
+  // A numeric "Product id" is never the seller SKU when a Style ID column (holding SKU codes) exists.
+  const style = headers.find(h => /^style[ _-]*id$/i.test(h.trim()));
+  if (style && (!m.sku || /^product[ _-]*id$/i.test(m.sku.trim()))) {
+    if (m.sku) used.delete(m.sku);
+    for (const k of IMPORT_FIELDS) if (m[k] === style) m[k] = "";
+    m.sku = style; used.add(style);
+  }
   for (const k of IMPORT_FIELDS) {
     if (m[k] || k === "sku" || saved?.[k] !== undefined) continue;
     const h = headers.find(h => !used.has(h) && GUESS[k].test(h) && h !== m.sku);
