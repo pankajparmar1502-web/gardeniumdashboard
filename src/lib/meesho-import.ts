@@ -1,5 +1,5 @@
 // Pure catalog mapping and validation; omitted columns never overwrite stored values.
-export const EDIT_STATUSES = ["Active", "Out of Stock", "Blocked", "Permanent Pause", "Review Required"] as const;
+export const EDIT_STATUSES = ["Active", "Out of Stock", "Blocked", "Review Required"] as const;
 export const MEESHO_STATUSES = [...EDIT_STATUSES, "Live", "Pending", "Inactive", "Unknown"] as const;
 export type MeeshoStatus = (typeof MEESHO_STATUSES)[number];
 export const IMPORT_FIELDS = ["sku", "catalog_id", "catalog_name", "product_name", "product_id", "style_id", "variation", "selling_price", "settlement_price", "purchase_price", "customer_return_percent", "catalog_status", "system_stock_count", "your_stock_count"] as const;
@@ -65,7 +65,7 @@ export function parsePrice(v: unknown): number | null {
 export function stockStatus(your: unknown, system: unknown) {
   const valid = (v: unknown) => { const n = parsePrice(v); return n != null && Number.isFinite(n) ? n : null; };
   const y = valid(your), s = valid(system), n = y ?? s;
-  const status: MeeshoStatus = n == null ? "Review Required" : n === 31 ? "Out of Stock" : n === 51 ? "Blocked" : n === 0 ? "Permanent Pause" : "Active";
+  const status: MeeshoStatus = n == null ? "Review Required" : n === 0 ? "Out of Stock" : n === 51 ? "Blocked" : "Active";
   return { catalog_status: status, stock_quantity_used: y != null ? "Your Stock Count" : s != null ? "System Stock Count" : null };
 }
 export type MappedRow = { sku: string; catalog_status: MeeshoStatus; stock_quantity_used: string | null; explicitStatus?: boolean } & Partial<Record<Exclude<FieldKey, "sku" | "catalog_status">, string | number | null>>;
