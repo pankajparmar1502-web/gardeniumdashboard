@@ -50,6 +50,14 @@ describe("meesho import", () => {
     if (!row) throw new Error("Missing mapped row");
     expect(importUpdate(row, mapping, { is_manual_status: true })).toHaveProperty("catalog_status", "Active");
   });
+  it("preserves manual values when mapped cells are blank", () => {
+    const mapping = { ...guessMapping(["SKU", "Settlement Price", "Status"]), sku: "SKU" };
+    const row = mapRows([{ SKU: "A", "Settlement Price": "", Status: "" }], mapping).rows[0];
+    if (!row) throw new Error("Missing mapped row");
+    const patch = importUpdate(row, mapping, { is_manual_status: true });
+    expect(patch).not.toHaveProperty("settlement_price");
+    expect(patch).not.toHaveProperty("catalog_status");
+  });
   it.each(["settlement_price", "purchase_price"] as const)("rejects negative %s", key => {
     expect(() => validateManual({ settlement_price: "0", purchase_price: "0", customer_return_percent: "0", catalog_status: "Active", [key]: "-1" })).toThrow();
   });
