@@ -1,21 +1,60 @@
 import { describe, it, expect } from "vitest";
-import { mapRows, guessMapping, normalizeStatus } from "@/lib/meesho-import";
+import { mapRows, guessMapping, normalizeStatus, stockStatus, importUpdate, validateManual } from "@/lib/meesho-import";
 
 describe("meesho import", () => {
   it("never invents price or status when columns are missing", () => {
-    const m = guessMapping(["SKU ID"]);
+    const m = { ...guessMapping(["SKU ID"]), sku: "SKU ID" };
     const r = mapRows([{ "SKU ID": "A1" }], m);
-    expect(r.rows[0]).toMatchObject({ sku: "A1", selling_price: null, catalog_status: "Unknown" });
+    expect(r.rows[0]).toMatchObject({ sku: "A1", catalog_status: "Review Required" });
+    expect(r.rows[0]).not.toHaveProperty("selling_price");
   });
   it("merges duplicate SKUs and reports bad rows", () => {
-    const m = guessMapping(["SKU", "Selling Price"]);
+    const m = { ...guessMapping(["SKU", "Selling Price"]), sku: "SKU" };
     const r = mapRows([{ SKU: "A", "Selling Price": "100" }, { SKU: "A", "Selling Price": "120" }, { SKU: "", "Selling Price": "5" }, { SKU: "B", "Selling Price": "abc" }], m);
     expect(r.rows).toEqual([expect.objectContaining({ sku: "A", selling_price: 120 })]);
     expect(r.duplicates).toBe(1);
     expect(r.errors).toHaveLength(2);
   });
   it("maps unknown status text to Unknown", () => {
-    expect(normalizeStatus("Active")).toBe("Live");
+    expect(normalizeStatus("Active")).toBe("Active");
     expect(normalizeStatus("weird")).toBe("Unknown");
+  });
+  it.each([[31, "Out of Stock"], [51, "Blocked"], [0, "Permanent Pause"], [12, "Active"]])("stock %s gives %s", (count, status) => {
+    expect(stockStatus(count, null).catalog_status).toBe(status);
+  });
+  it("uses Your Stock Count before System Stock Count including zero", () => {
+    expect(stockStatus(0, 51)).toEqual({ catalog_status: "Permanent Pause", stock_quantity_used: "Your Stock Count" });
+  });
+  it("falls back to valid system stock", () => {
+    expect(stockStatus("invalid", 31)).toEqual({ catalog_status: "Out of Stock", stock_quantity_used: "System Stock Count" });
+  });
+  it("requires review when no valid stock is supplied", () => {
+    expect(stockStatus("", -1).catalog_status).toBe("Review Required");
+  });
+  it("requires explicit SKU mapping even with SKU, Style ID and Product ID headers", () => {
+    const mapping = guessMapping(["SKU", "Style ID", "Product ID"]);
+    expect(mapping.sku).toBe("");
+    expect(mapRows([{ SKU: "A" }], mapping).rows).toEqual([]);
+  });
+  it("omits absent manual price and percentage fields on reimport", () => {
+    const mapping = { ...guessMapping(["SKU"]), sku: "SKU" };
+    const row = mapRows([{ SKU: "A" }], mapping).rows[0];
+    expect(row).toBeDefined();
+    if (!row) throw new Error("Missing mapped row");
+    const saved = { settlement_price: 250, purchase_price: 100, customer_return_percent: 8, catalog_status: "Blocked", ...importUpdate(row, mapping, { is_manual_status: true }) };
+    expect(saved).toMatchObject({ settlement_price: 250, purchase_price: 100, customer_return_percent: 8, catalog_status: "Blocked" });
+  });
+  it("updates manual status only when an explicit status column is supplied", () => {
+    const mapping = { ...guessMapping(["SKU", "Status"]), sku: "SKU" };
+    const row = mapRows([{ SKU: "A", Status: "Active" }], mapping).rows[0];
+    if (!row) throw new Error("Missing mapped row");
+    expect(importUpdate(row, mapping, { is_manual_status: true })).toHaveProperty("catalog_status", "Active");
+  });
+  it.each(["settlement_price", "purchase_price"] as const)("rejects negative %s", key => {
+    expect(() => validateManual({ settlement_price: "0", purchase_price: "0", customer_return_percent: "0", catalog_status: "Active", [key]: "-1" })).toThrow();
+  });
+  it("accepts return percentages 0 and 100 but rejects outside the range", () => {
+    for (const v of ["0", "100"]) expect(validateManual({ settlement_price: "", purchase_price: "", customer_return_percent: v, catalog_status: "Active" }).customer_return_percent).toBe(Number(v));
+    for (const v of ["-1", "101"]) expect(() => validateManual({ settlement_price: "", purchase_price: "", customer_return_percent: v, catalog_status: "Active" })).toThrow();
   });
 });
