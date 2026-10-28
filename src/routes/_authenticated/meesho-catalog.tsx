@@ -61,11 +61,12 @@ function MeeshoCatalog() {
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground"><tr>
-              {["Seller account", "SKU", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+              {["Seller account", "SKU", "Product Name", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
-                  <td className="px-3 py-2">{r.firm_name}</td><td className="px-3 py-2"><div className="font-mono">{r.sku}</div>{r.product_name && <div className="mt-1 text-xs text-muted-foreground">{r.product_name}</div>}</td>
+                  <td className="px-3 py-2">{r.firm_name}</td><td className="px-3 py-2 font-mono whitespace-nowrap">{r.sku}</td>
+                  <td className="px-3 py-2 max-w-xs text-xs text-muted-foreground">{r.product_name ?? "N/A"}</td>
                   <td className="px-3 py-2"><Badge variant={r.catalog_status === "Active" || r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge></td>
                   <td className="px-3 py-2">{r.settlement_price != null ? `₹${r.settlement_price}` : "N/A"}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.catalog_id ?? "N/A"}</td>
