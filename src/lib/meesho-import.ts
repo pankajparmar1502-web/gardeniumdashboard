@@ -14,10 +14,13 @@ const GUESS: Record<FieldKey, RegExp> = {
   catalog_status: /status/i, system_stock_count: /system.?stock.?count/i, your_stock_count: /your.?stock.?count/i,
 };
 const SKU_RE = /^(seller|supplier)?[ _-]*sku([ _-]*(id|code))?$/i;
-/** Returns the SKU header only when exactly one column confidently matches (never Style/Product ID). */
+const COMBINED_SKU_RE = /^product[ _-]*id[ _-]*\/[ _-]*style[ _-]*id$/i;
+/** Returns the SKU header only when exactly one column confidently matches; the combined "Product ID/Style ID" column holds seller SKUs in some Meesho exports. */
 export function detectSku(headers: string[]): string {
   const hits = headers.filter(h => SKU_RE.test(h.trim()) && !/style|product/i.test(h));
-  return hits.length === 1 ? hits[0]! : "";
+  if (hits.length) return hits.length === 1 ? hits[0]! : "";
+  const combined = headers.filter(h => COMBINED_SKU_RE.test(h.trim()));
+  return combined.length === 1 ? combined[0]! : "";
 }
 export function headerSignature(headers: string[]) {
   return headers.map(h => h.trim().toLowerCase()).sort().join("|");

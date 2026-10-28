@@ -37,6 +37,15 @@ describe("meesho import", () => {
     expect(mapping.style_id).toBe("Style ID");
     expect(mapping.product_id).toBe("Product ID");
   });
+  it("uses the combined Product ID/Style ID column as Seller SKU, separate from Product Name", () => {
+    const m = guessMapping(["Product ID/Style ID", "Product Name", "Catalog ID"]);
+    expect(m.sku).toBe("Product ID/Style ID");
+    expect(m.product_name).toBe("Product Name");
+    expect(m.product_id).toBe("");
+    expect(m.style_id).toBe("");
+    const r = mapRows([{ "Product ID/Style ID": "(P)SINGWHITE", "Product Name": "Singonium" }, { "Product ID/Style ID": "VEGSEEDCOMBO" }], m);
+    expect(r.rows.map(x => x.sku)).toEqual(["(P)SINGWHITE", "VEGSEEDCOMBO"]);
+  });
   it("leaves SKU unselected when two columns look like SKU", () => {
     expect(guessMapping(["SKU", "Seller SKU"]).sku).toBe("");
     expect(mapRows([{ SKU: "A" }], guessMapping(["SKU", "Seller SKU"])).rows).toEqual([]);
