@@ -1,5 +1,5 @@
 // Pure catalog mapping and validation; omitted columns never overwrite stored values.
-export const EDIT_STATUSES = ["Active", "Out of Stock", "Blocked", "Review Required"] as const;
+export const EDIT_STATUSES = ["Active", "Out of Stock", "Blocked", "Review Required", "Permanent Pause"] as const;
 export const MEESHO_STATUSES = [...EDIT_STATUSES, "Live", "Pending", "Inactive", "Unknown"] as const;
 export type MeeshoStatus = (typeof MEESHO_STATUSES)[number];
 export const IMPORT_FIELDS = ["sku", "catalog_id", "catalog_name", "product_name", "product_id", "style_id", "variation", "selling_price", "settlement_price", "purchase_price", "customer_return_percent", "catalog_status", "system_stock_count", "your_stock_count"] as const;
