@@ -1,0 +1,1 @@
+ALTER TABLE public.meesho_catalog_items ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS is_manual_category boolean NOT NULL DEFAULT false;

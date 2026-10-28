@@ -381,11 +381,13 @@ export type Database = {
           catalog_id: string | null
           catalog_name: string | null
           catalog_status: string
+          category: string | null
           customer_return_percent: number | null
           data_source: string
           firm_name: string
           id: string
           imported_by: string | null
+          is_manual_category: boolean
           is_manual_status: boolean
           product_id: string | null
           product_name: string | null
@@ -404,11 +406,13 @@ export type Database = {
           catalog_id?: string | null
           catalog_name?: string | null
           catalog_status?: string
+          category?: string | null
           customer_return_percent?: number | null
           data_source?: string
           firm_name: string
           id?: string
           imported_by?: string | null
+          is_manual_category?: boolean
           is_manual_status?: boolean
           product_id?: string | null
           product_name?: string | null
@@ -427,11 +431,13 @@ export type Database = {
           catalog_id?: string | null
           catalog_name?: string | null
           catalog_status?: string
+          category?: string | null
           customer_return_percent?: number | null
           data_source?: string
           firm_name?: string
           id?: string
           imported_by?: string | null
+          is_manual_category?: boolean
           is_manual_status?: boolean
           product_id?: string | null
           product_name?: string | null
