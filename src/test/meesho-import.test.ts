@@ -31,10 +31,20 @@ describe("meesho import", () => {
   it("requires review when no valid stock is supplied", () => {
     expect(stockStatus("", -1).catalog_status).toBe("Review Required");
   });
-  it("requires explicit SKU mapping even with SKU, Style ID and Product ID headers", () => {
-    const mapping = guessMapping(["SKU", "Style ID", "Product ID"]);
-    expect(mapping.sku).toBe("");
-    expect(mapRows([{ SKU: "A" }], mapping).rows).toEqual([]);
+  it("auto-detects Seller SKU but never Style ID or Product ID", () => {
+    const mapping = guessMapping(["Seller SKU", "Style ID", "Product ID"]);
+    expect(mapping.sku).toBe("Seller SKU");
+    expect(mapping.style_id).toBe("Style ID");
+    expect(mapping.product_id).toBe("Product ID");
+  });
+  it("leaves SKU unselected when two columns look like SKU", () => {
+    expect(guessMapping(["SKU", "Seller SKU"]).sku).toBe("");
+    expect(mapRows([{ SKU: "A" }], guessMapping(["SKU", "Seller SKU"])).rows).toEqual([]);
+  });
+  it("reuses a saved mapping including columns marked not in file", () => {
+    const m = guessMapping(["Code", "Settlement Price"], { sku: "Code", settlement_price: "" });
+    expect(m.sku).toBe("Code");
+    expect(m.settlement_price).toBe("");
   });
   it("omits absent manual price and percentage fields on reimport", () => {
     const mapping = { ...guessMapping(["SKU"]), sku: "SKU" };
