@@ -1,0 +1,2 @@
+ALTER TABLE public.expenses DROP CONSTRAINT expenses_category_check;
+ALTER TABLE public.expenses ADD CONSTRAINT expenses_category_check CHECK (category IN ('One Time Capital Cost','Fuel','Packaging Material','Staff Salary & Expenses','Purchase','Repayment','Courier / Freight Charges','Maintenance & Repairs','Other Operations / Misc'));

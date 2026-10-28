@@ -85,6 +85,13 @@
       "when": 1793177521841,
       "tag": "0011_meesho_category",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793199745319,
+      "tag": "0012_add_repayment_expense_category",
+      "breakpoints": true
     }
   ]
 }
