@@ -37,7 +37,7 @@ export function stockStatus(your: unknown, system: unknown) {
   const status: MeeshoStatus = n == null ? "Review Required" : n === 31 ? "Out of Stock" : n === 51 ? "Blocked" : n === 0 ? "Permanent Pause" : "Active";
   return { catalog_status: status, stock_quantity_used: y != null ? "Your Stock Count" : s != null ? "System Stock Count" : null };
 }
-export type MappedRow = { sku: string; catalog_status: MeeshoStatus; stock_quantity_used: string | null } & Partial<Record<Exclude<FieldKey, "sku" | "catalog_status">, string | number | null>>;
+export type MappedRow = { sku: string; catalog_status: MeeshoStatus; stock_quantity_used: string | null; explicitStatus?: boolean } & Partial<Record<Exclude<FieldKey, "sku" | "catalog_status">, string | number | null>>;
 export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
   const out = new Map<string, MappedRow>(); const errors: string[] = []; let duplicates = 0;
   if (!m.sku) return { rows: [], errors: ["Choose the Seller SKU column."], duplicates };
@@ -46,7 +46,10 @@ export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
     const sku = String(r[m.sku] ?? "").trim();
     if (!sku) { errors.push(`Row ${i + 2}: SKU missing`); return; }
     const row: MappedRow = { sku, ...stockStatus(r[m.your_stock_count], r[m.system_stock_count]) };
-    if (m.catalog_status && String(r[m.catalog_status] ?? "").trim()) row.catalog_status = normalizeStatus(r[m.catalog_status]);
+    if (m.catalog_status && String(r[m.catalog_status] ?? "").trim()) {
+      row.catalog_status = normalizeStatus(r[m.catalog_status]);
+      row.explicitStatus = row.catalog_status !== "Unknown";
+    }
     for (const k of IMPORT_FIELDS) {
       if (!m[k] || k === "sku" || k === "catalog_status") continue;
       const value = r[m[k]];
@@ -65,15 +68,12 @@ export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
   return { rows: [...out.values()], errors, duplicates };
 }
 export function importUpdate(row: MappedRow, mapping: Mapping, existing?: { is_manual_status: boolean }) {
-  const patch = { ...row };
-  if (existing?.is_manual_status && (!mapping.catalog_status || !rowHasExplicitStatus(row))) {
+  const { explicitStatus, ...patch } = row;
+  if (existing?.is_manual_status && (!mapping.catalog_status || !explicitStatus)) {
     const { catalog_status: _status, ...preserved } = patch;
     return preserved;
   }
   return patch;
-}
-function rowHasExplicitStatus(row: MappedRow) {
-  return row.catalog_status !== "Unknown" && row.stock_quantity_used == null;
 }
 export function validateManual(values: { settlement_price: unknown; purchase_price: unknown; customer_return_percent: unknown; catalog_status: string }) {
   const settlement_price = parsePrice(values.settlement_price), purchase_price = parsePrice(values.purchase_price), customer_return_percent = parsePrice(values.customer_return_percent);
