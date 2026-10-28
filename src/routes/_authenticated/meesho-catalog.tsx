@@ -92,6 +92,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
   const [map, setMap] = useState<Mapping | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [showCols, setShowCols] = useState(false);
 
   const readFile = async (file: File) => {
     setErrors([]);
@@ -105,7 +106,10 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
       const first = data[0];
       const h = first ? Object.keys(first) : [];
       if (!h.length) { toast.error("No rows found in the first sheet."); return; }
-      setHeaders(h); setRaw(data); setMap(guessMapping(h));
+      let saved: Partial<Mapping> | null = null;
+      try { saved = JSON.parse(localStorage.getItem(`meesho-map:${headerSignature(h)}`) ?? "null"); } catch { saved = null; }
+      const m = guessMapping(h, saved);
+      setHeaders(h); setRaw(data); setMap(m); setShowCols(!m.sku);
     } catch { toast.error("Could not read this file."); }
   };
 
