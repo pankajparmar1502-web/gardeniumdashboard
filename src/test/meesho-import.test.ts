@@ -114,6 +114,8 @@ describe("categories and summary", () => {
     expect(detectCategory("(P)MADHU")).toBe("Plants");
     expect(detectCategory("(T) 6\" NR")).toBe("Tools");
     expect(detectCategory("VEGSEEDCOMBO")).toBe("Uncategorized");
+    expect(detectCategory("(I) 16 MM HOLD 25")).toBe("Irrigation");
+    expect(categoryOf({ sku: "(I) 2 LPH 50", category: "Tools", is_manual_category: true })).toBe("Tools");
     expect(categoryOf({ sku: "(S)X", category: "Media", is_manual_category: true })).toBe("Media");
   });
   it("counts unique catalogs per account with Mixed", () => {

@@ -124,9 +124,9 @@ export function validateManual(values: { settlement_price: unknown; purchase_pri
   if (!(CATEGORIES as readonly string[]).includes(values.category)) throw new Error("Choose a valid category.");
   return { ...base, category: values.category, is_manual_category: true };
 }
-export const CATEGORIES = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Uncategorized"] as const;
+export const CATEGORIES = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Irrigation", "Uncategorized"] as const;
 export type Category = (typeof CATEGORIES)[number];
-const PREFIX: Record<string, Category> = { S: "Seeds", P: "Plants", C: "Chemicals", T: "Tools", M: "Media" };
+const PREFIX: Record<string, Category> = { S: "Seeds", P: "Plants", C: "Chemicals", T: "Tools", M: "Media", I: "Irrigation" };
 /** Category from the SKU prefix only, e.g. "(S)…"; manual categories win. */
 export function detectCategory(sku: string): Category {
   const m = /^\s*\(([a-z])\)/i.exec(sku ?? "");
