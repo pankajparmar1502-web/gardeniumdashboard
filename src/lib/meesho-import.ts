@@ -83,6 +83,8 @@ export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
   rows.forEach((r, i) => {
     const sku = String(r[m.sku] ?? "").trim();
     if (!sku) { errors.push(`Row ${i + 2}: SKU missing`); return; }
+    // Skip repeated heading lines (e.g. a second header row inside the sheet).
+    if (Object.keys(r).some(h => h.trim().toLowerCase() === sku.toLowerCase()) || /^(product|style|catalog|seller)?[ _-]*(id|sku)$/i.test(sku)) return;
     const row: MappedRow = { sku, ...stockStatus(r[m.your_stock_count], r[m.system_stock_count]) };
     if (m.catalog_status && String(r[m.catalog_status] ?? "").trim()) {
       row.catalog_status = normalizeStatus(r[m.catalog_status]);
