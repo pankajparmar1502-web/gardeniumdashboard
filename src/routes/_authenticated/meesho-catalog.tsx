@@ -53,7 +53,8 @@ function MeeshoCatalog() {
       <PageHeader title="Meesho Catalog" actions={isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>} />
       <div className="space-y-4">
         <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Read-only. Meesho API access is not connected; data comes from Supplier Panel file imports. Nothing is changed on Meesho.</p>
-        <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-7">
+          <div className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">Total SKUs</div><div className="text-xl font-semibold">{inCat.length}</div></div>
           {(["Total", "Active", "Blocked", "Out of Stock", "Review Required", "Mixed"] as const).map(k => <div key={k} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{k === "Total" ? "Total Catalogs" : k}</div><div className="text-xl font-semibold">{summary[k] ?? 0}</div></div>)}
         </div>
         <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
