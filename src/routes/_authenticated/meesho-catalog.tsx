@@ -18,6 +18,7 @@ import type { Tables } from "@/integrations/supabase/types";
 const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Green Hub Garden Store"];
 const FIELDS: [FieldKey, string][] = IMPORT_FIELDS.map(k => [k, k === "sku" ? "Seller SKU *" : k === "customer_return_percent" ? "Customer Return (%)" : k.replace(/_/g, " ")]);
 const NONE = "__none";
+const ALL_ACCOUNTS = "All Accounts";
 
 export const Route = createFileRoute("/_authenticated/meesho-catalog")({
   component: MeeshoCatalog,
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/meesho-catalog")({
 function MeeshoCatalog() {
   const { isStaff } = useAuth();
   const qc = useQueryClient();
-  const [firm, setFirm] = useState(FIRMS[0]);
+  const [firm, setFirm] = useState<string>(FIRMS[0]);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("ALL");
@@ -36,7 +37,8 @@ function MeeshoCatalog() {
   const items = useQuery({ queryKey: ["meesho-items", firm], queryFn: async () => {
     const all = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from("meesho_catalog_items").select("*").eq("firm_name", firm).order("sku").range(from, from + 999);
+      const base = supabase.from("meesho_catalog_items").select("*");
+      const { data, error } = await (firm === ALL_ACCOUNTS ? base.in("firm_name", FIRMS) : base.eq("firm_name", firm)).order("firm_name").order("sku").range(from, from + 999);
       if (error) throw error; all.push(...data); if (data.length < 1000) break;
     }
     return all;
@@ -61,7 +63,7 @@ function MeeshoCatalog() {
         <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
           <div className="space-y-1.5"><Label>Seller account</Label>
             <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
-              <SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
+              <SelectContent><SelectItem value={ALL_ACCOUNTS}>{ALL_ACCOUNTS}</SelectItem>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
           <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
@@ -87,7 +89,7 @@ function MeeshoCatalog() {
           </table>
         </div>
       </div>
-      <ImportDialog key={firm} open={open} onOpenChange={setOpen} defaultFirm={firm} onDone={(f) => { setFirm(f); qc.invalidateQueries({ queryKey: ["meesho-items"] }); }} />
+      <ImportDialog key={firm} open={open} onOpenChange={setOpen} defaultFirm={firm === ALL_ACCOUNTS ? "" : firm} onDone={(f) => { if (firm !== ALL_ACCOUNTS) setFirm(f); qc.invalidateQueries({ queryKey: ["meesho-items"] }); }} />
       {editing && <EditDialog item={editing} onClose={() => setEditing(null)} onSaved={() => qc.invalidateQueries({ queryKey: ["meesho-items"] })} />}
     </>
   );
@@ -124,6 +126,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
 
   const submit = async () => {
     if (!isStaff) { toast.error("Staff access required."); return; }
+    if (!(FIRMS as string[]).includes(firm)) { toast.error("Choose one seller account before importing."); return; }
     if (!map?.sku) { toast.error("Choose the SKU column."); return; }
     const res = mapRows(raw, map);
     try { localStorage.setItem(`meesho-map:${headerSignature(headers)}`, JSON.stringify(map)); } catch { /* storage unavailable */ }
@@ -160,7 +163,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
     <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
       <DialogHeader><DialogTitle>Import Meesho catalog</DialogTitle></DialogHeader>
       <div className="space-y-3">
-        <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm} onValueChange={setFirm}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm || undefined} onValueChange={setFirm}><SelectTrigger><SelectValue placeholder="Choose seller account" /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1.5"><Label htmlFor="ms-file">File (.xlsx, .xls, .csv)</Label><Input id="ms-file" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} /></div>
         {map && <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
