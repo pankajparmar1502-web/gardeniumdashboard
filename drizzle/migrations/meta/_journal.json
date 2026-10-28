@@ -71,6 +71,13 @@
       "when": 1793087073210,
       "tag": "0009_meesho_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793165548483,
+      "tag": "0010_meesho_catalog_management",
+      "breakpoints": true
     }
   ]
 }

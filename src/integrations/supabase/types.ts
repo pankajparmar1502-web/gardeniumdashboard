@@ -379,39 +379,72 @@ export type Database = {
       meesho_catalog_items: {
         Row: {
           catalog_id: string | null
+          catalog_name: string | null
           catalog_status: string
+          customer_return_percent: number | null
           data_source: string
           firm_name: string
           id: string
           imported_by: string | null
+          is_manual_status: boolean
+          product_id: string | null
           product_name: string | null
+          purchase_price: number | null
           selling_price: number | null
+          settlement_price: number | null
           sku: string
+          stock_quantity_used: string | null
+          style_id: string | null
           synced_at: string
+          system_stock_count: number | null
+          variation: string | null
+          your_stock_count: number | null
         }
         Insert: {
           catalog_id?: string | null
+          catalog_name?: string | null
           catalog_status?: string
+          customer_return_percent?: number | null
           data_source?: string
           firm_name: string
           id?: string
           imported_by?: string | null
+          is_manual_status?: boolean
+          product_id?: string | null
           product_name?: string | null
+          purchase_price?: number | null
           selling_price?: number | null
+          settlement_price?: number | null
           sku: string
+          stock_quantity_used?: string | null
+          style_id?: string | null
           synced_at?: string
+          system_stock_count?: number | null
+          variation?: string | null
+          your_stock_count?: number | null
         }
         Update: {
           catalog_id?: string | null
+          catalog_name?: string | null
           catalog_status?: string
+          customer_return_percent?: number | null
           data_source?: string
           firm_name?: string
           id?: string
           imported_by?: string | null
+          is_manual_status?: boolean
+          product_id?: string | null
           product_name?: string | null
+          purchase_price?: number | null
           selling_price?: number | null
+          settlement_price?: number | null
           sku?: string
+          stock_quantity_used?: string | null
+          style_id?: string | null
           synced_at?: string
+          system_stock_count?: number | null
+          variation?: string | null
+          your_stock_count?: number | null
         }
         Relationships: []
       }
