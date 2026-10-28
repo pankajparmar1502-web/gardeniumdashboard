@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.
 - Finance expenses use authenticated staff server functions with RLS; date/firm/category-scoped paginated reads feed one shared filtered dataset for entries, summaries and exports, with pure validation and integer-paise aggregation to keep reports consistent.
 - Dispatch reports derive dates solely from Drive folder provenance in the pure dispatch-report module; company reports preserve firm/GSTIN/platform boundaries, while master packing groups only by exact SKU and retains account-aware distinct order identities to avoid cross-account undercounting.
 - Dispatch date filters require a valid folder date; undated historical orders are preserved but excluded from dated summaries, SKU exports and folder counts, which all use the same filtered rows — prevents daily totals from including unassigned dispatches.
