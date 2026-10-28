@@ -96,3 +96,23 @@ it2("combined Product ID/Style ID beats a saved numeric Product id SKU", () => {
   ex2(m.product_id).toBe("Product id");
   ex2(m.product_name).toBe("Product name");
 });
+import { detectCategory, catalogSummary, categoryOf } from "@/lib/meesho-import";
+describe("categories and summary", () => {
+  it("detects prefixes", () => {
+    expect(detectCategory("  (s) TOMATO")).toBe("Seeds");
+    expect(detectCategory("(P)MADHU")).toBe("Plants");
+    expect(detectCategory("(T) 6\" NR")).toBe("Tools");
+    expect(detectCategory("VEGSEEDCOMBO")).toBe("Uncategorized");
+    expect(categoryOf({ sku: "(S)X", category: "Media", is_manual_category: true })).toBe("Media");
+  });
+  it("counts unique catalogs per account with Mixed", () => {
+    const s = catalogSummary([
+      { firm_name: "A", sku: "1", catalog_id: "C1", catalog_status: "Active" },
+      { firm_name: "A", sku: "2", catalog_id: "C1", catalog_status: "Active" },
+      { firm_name: "B", sku: "3", catalog_id: "C1", catalog_status: "Blocked" },
+      { firm_name: "A", sku: "4", catalog_id: "C2", catalog_status: "Active" },
+      { firm_name: "A", sku: "5", catalog_id: "C2", catalog_status: "Out of Stock" },
+    ]);
+    expect(s).toMatchObject({ Total: 3, Active: 1, Blocked: 1, Mixed: 1 });
+  });
+});

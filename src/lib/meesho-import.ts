@@ -106,9 +106,36 @@ export function importUpdate(row: MappedRow, mapping: Mapping, existing?: { is_m
   }
   return patch;
 }
-export function validateManual(values: { settlement_price: unknown; purchase_price: unknown; customer_return_percent: unknown; catalog_status: string }) {
+export function validateManual(values: { settlement_price: unknown; purchase_price: unknown; customer_return_percent: unknown; catalog_status: string; category?: string }) {
   const settlement_price = parsePrice(values.settlement_price), purchase_price = parsePrice(values.purchase_price), customer_return_percent = parsePrice(values.customer_return_percent);
   if ([settlement_price, purchase_price, customer_return_percent].some(v => Number.isNaN(v)) || (customer_return_percent != null && customer_return_percent > 100)) throw new Error("Prices must be non-negative; customer returns must be between 0 and 100%.");
   if (!(EDIT_STATUSES as readonly string[]).includes(values.catalog_status)) throw new Error("Choose a valid status.");
-  return { settlement_price, purchase_price, customer_return_percent, catalog_status: values.catalog_status, is_manual_status: true };
+  const base = { settlement_price, purchase_price, customer_return_percent, catalog_status: values.catalog_status, is_manual_status: true };
+  if (values.category === undefined) return base;
+  if (!(CATEGORIES as readonly string[]).includes(values.category)) throw new Error("Choose a valid category.");
+  return { ...base, category: values.category, is_manual_category: true };
+}
+export const CATEGORIES = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Uncategorized"] as const;
+export type Category = (typeof CATEGORIES)[number];
+const PREFIX: Record<string, Category> = { S: "Seeds", P: "Plants", C: "Chemicals", T: "Tools", M: "Media" };
+/** Category from the SKU prefix only, e.g. "(S)…"; manual categories win. */
+export function detectCategory(sku: string): Category {
+  const m = /^\s*\(([a-z])\)/i.exec(sku ?? "");
+  return (m && PREFIX[m[1]!.toUpperCase()]) || "Uncategorized";
+}
+export function categoryOf(r: { sku: string; category?: string | null; is_manual_category?: boolean }): Category {
+  if (r.is_manual_category && (CATEGORIES as readonly string[]).includes(r.category ?? "")) return r.category as Category;
+  return detectCategory(r.sku);
+}
+/** Counts unique catalogs per seller account; a catalog whose SKUs disagree on status counts as Mixed. */
+export function catalogSummary(rows: { firm_name: string; sku: string; catalog_id: string | null; catalog_status: string }[]) {
+  const groups = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const id = r.catalog_id?.trim();
+    const key = id ? `${r.firm_name}|c|${id}` : `${r.firm_name}|s|${r.sku}`;
+    const g = groups.get(key) ?? new Set<string>(); g.add(r.catalog_status); groups.set(key, g);
+  }
+  const counts: Record<string, number> = { Total: groups.size, Active: 0, Blocked: 0, "Out of Stock": 0, "Review Required": 0, Mixed: 0 };
+  for (const g of groups.values()) { const k = g.size > 1 ? "Mixed" : [...g][0]!; counts[k] = (counts[k] ?? 0) + 1; }
+  return counts;
 }
