@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { guessMapping, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
+import { guessMapping, headerSignature, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
 import { useAuth } from "@/hooks/use-auth";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -117,6 +117,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
     if (!isStaff) { toast.error("Staff access required."); return; }
     if (!map?.sku) { toast.error("Choose the SKU column."); return; }
     const res = mapRows(raw, map);
+    try { localStorage.setItem(`meesho-map:${headerSignature(headers)}`, JSON.stringify(map)); } catch { /* storage unavailable */ }
     setErrors(res.errors);
     if (!res.rows.length) { toast.error("No valid rows to import."); return; }
     setBusy(true);
@@ -153,8 +154,11 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
         <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm} onValueChange={setFirm}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1.5"><Label htmlFor="ms-file">File (.xlsx, .xls, .csv)</Label><Input id="ms-file" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} /></div>
         {map && <div className="space-y-2 rounded-md border p-3">
-          <div className="text-xs text-muted-foreground">{raw.length} rows found. Match your file's columns:</div>
-          {FIELDS.map(([k, label]) => (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{raw.length} rows found. {map.sku ? <>SKU column: <b className="text-foreground">{map.sku}</b> · {FIELDS.filter(([k]) => map[k]).length} columns matched</> : "Please choose the Seller SKU column."}</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowCols(!showCols)}>{showCols ? "Hide columns" : "Adjust columns"}</Button>
+          </div>
+          {(showCols ? FIELDS : FIELDS.filter(([k]) => k === "sku" && !map.sku)).map(([k, label]) => (
             <div key={k} className="flex items-center gap-2"><span className="w-32 text-sm">{label}</span>
               <Select value={map[k] || NONE} onValueChange={(v) => setMap({ ...map, [k]: v === NONE ? "" : v })}><SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value={NONE}>Not in file</SelectItem>{headers.map((h) => <SelectItem key={h} value={h}>{h}</SelectItem>)}</SelectContent></Select></div>))}
