@@ -85,3 +85,14 @@ describe("meesho import", () => {
     for (const v of ["-1", "101"]) expect(() => validateManual({ settlement_price: "", purchase_price: "", customer_return_percent: v, catalog_status: "Active" })).toThrow();
   });
 });
+
+import { guessMapping as gm2 } from "@/lib/meesho-import";
+import { it as it2, expect as ex2 } from "vitest";
+it2("combined Product ID/Style ID beats a saved numeric Product id SKU", () => {
+  const h = ["Catalog id", "Product id", "Product name", "Product ID/Style ID"];
+  const m = gm2(h, { sku: "Product id", style_id: "Product ID/Style ID", product_id: "Product id" });
+  ex2(m.sku).toBe("Product ID/Style ID");
+  ex2(m.style_id).toBe("");
+  ex2(m.product_id).toBe("Product id");
+  ex2(m.product_name).toBe("Product name");
+});
