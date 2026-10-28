@@ -163,7 +163,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
     <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
       <DialogHeader><DialogTitle>Import Meesho catalog</DialogTitle></DialogHeader>
       <div className="space-y-3">
-        <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm || undefined} onValueChange={setFirm}><SelectTrigger><SelectValue placeholder="Choose seller account" /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-1.5"><Label>Seller account</Label><Select value={firm} onValueChange={setFirm}><SelectTrigger><SelectValue placeholder="Choose seller account" /></SelectTrigger><SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1.5"><Label htmlFor="ms-file">File (.xlsx, .xls, .csv)</Label><Input id="ms-file" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} /></div>
         {map && <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
