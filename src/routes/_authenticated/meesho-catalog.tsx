@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { guessMapping, headerSignature, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
+import { guessMapping, headerSignature, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, CATEGORIES, categoryOf, catalogSummary, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
 import { useAuth } from "@/hooks/use-auth";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -31,6 +31,7 @@ function MeeshoCatalog() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("ALL");
+  const [cat, setCat] = useState("ALL");
   const [editing, setEditing] = useState<Tables<"meesho_catalog_items"> | null>(null);
   const items = useQuery({ queryKey: ["meesho-items", firm], queryFn: async () => {
     const all = [];
@@ -40,8 +41,10 @@ function MeeshoCatalog() {
     }
     return all;
   } });
+  const inCat = useMemo(() => (items.data ?? []).filter(r => cat === "ALL" || categoryOf(r) === cat), [items.data, cat]);
+  const summary = useMemo(() => catalogSummary(inCat), [inCat]);
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
-    return (items.data ?? []).filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [items.data, q, status]);
+    return inCat.filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [inCat, q, status]);
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
@@ -50,6 +53,10 @@ function MeeshoCatalog() {
       <PageHeader title="Meesho Catalog" actions={isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>} />
       <div className="space-y-4">
         <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Read-only. Meesho API access is not connected; data comes from Supplier Panel file imports. Nothing is changed on Meesho.</p>
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
+          {(["Total", "Active", "Blocked", "Out of Stock", "Review Required", "Mixed"] as const).map(k => <div key={k} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{k === "Total" ? "Total Catalogs" : k}</div><div className="text-xl font-semibold">{summary[k] ?? 0}</div></div>)}
+        </div>
+        <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
         <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
           <div className="space-y-1.5"><Label>Seller account</Label>
             <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
@@ -173,7 +180,7 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
 
 function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_items">; onClose: () => void; onSaved: () => void }) {
   const { isStaff } = useAuth();
-  const [values, setValues] = useState({ settlement_price: item.settlement_price?.toString() ?? "", purchase_price: item.purchase_price?.toString() ?? "", customer_return_percent: item.customer_return_percent?.toString() ?? "", catalog_status: item.catalog_status });
+  const [values, setValues] = useState({ settlement_price: item.settlement_price?.toString() ?? "", purchase_price: item.purchase_price?.toString() ?? "", customer_return_percent: item.customer_return_percent?.toString() ?? "", catalog_status: item.catalog_status, category: categoryOf(item) as string });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     if (!isStaff) { toast.error("Staff access required."); return; }
@@ -190,6 +197,7 @@ function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_i
   return <Dialog open onOpenChange={o => { if (!o && !busy) onClose(); }}><DialogContent><DialogHeader><DialogTitle>Edit {item.sku}</DialogTitle></DialogHeader>
     {([ ["settlement_price", "Settlement Price (₹)"], ["purchase_price", "Purchase Price (₹)"], ["customer_return_percent", "Customer Return (%)"] ] as const).map(([k, label]) => <div className="space-y-1.5" key={k}><Label htmlFor={`edit-${k}`}>{label}</Label><Input id={`edit-${k}`} type="number" min="0" max={k === "customer_return_percent" ? 100 : undefined} step="0.01" value={values[k]} onChange={e => setValues({ ...values, [k]: e.target.value })} /></div>)}
     <div className="space-y-1.5"><Label>Status</Label><Select value={values.catalog_status} onValueChange={v => setValues({ ...values, catalog_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{MEESHO_STATUSES.map(s => <SelectItem key={s} value={s} disabled={!(EDIT_STATUSES as readonly string[]).includes(s)}>{s}</SelectItem>)}</SelectContent></Select></div>
+    <div className="space-y-1.5"><Label>Category</Label><Select value={values.category} onValueChange={v => setValues({ ...values, category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
     <DialogFooter><Button onClick={save} disabled={busy || !isStaff}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
   </DialogContent></Dialog>;
 }
