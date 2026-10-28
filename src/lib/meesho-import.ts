@@ -50,6 +50,7 @@ export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
     for (const k of IMPORT_FIELDS) {
       if (!m[k] || k === "sku" || k === "catalog_status") continue;
       const value = r[m[k]];
+      if (value == null || String(value).trim() === "") continue;
       if (k === "your_stock_count" || k === "system_stock_count") {
         const n = parsePrice(value); row[k] = n != null && Number.isFinite(n) ? n : null;
       } else if (numeric.has(k)) {
@@ -65,11 +66,14 @@ export function mapRows(rows: Record<string, unknown>[], m: Mapping) {
 }
 export function importUpdate(row: MappedRow, mapping: Mapping, existing?: { is_manual_status: boolean }) {
   const patch = { ...row };
-  if (existing?.is_manual_status && !mapping.catalog_status) {
+  if (existing?.is_manual_status && (!mapping.catalog_status || !rowHasExplicitStatus(row))) {
     const { catalog_status: _status, ...preserved } = patch;
     return preserved;
   }
   return patch;
+}
+function rowHasExplicitStatus(row: MappedRow) {
+  return row.catalog_status !== "Unknown" && row.stock_quantity_used == null;
 }
 export function validateManual(values: { settlement_price: unknown; purchase_price: unknown; customer_return_percent: unknown; catalog_status: string }) {
   const settlement_price = parsePrice(values.settlement_price), purchase_price = parsePrice(values.purchase_price), customer_return_percent = parsePrice(values.customer_return_percent);
