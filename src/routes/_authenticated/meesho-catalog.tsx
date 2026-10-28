@@ -63,7 +63,7 @@ function MeeshoCatalog() {
             <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
               <SelectContent>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
-          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem>{MEESHO_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
         </div>
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -198,7 +198,7 @@ function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_i
   };
   return <Dialog open onOpenChange={o => { if (!o && !busy) onClose(); }}><DialogContent><DialogHeader><DialogTitle>Edit {item.sku}</DialogTitle></DialogHeader>
     {([ ["settlement_price", "Settlement Price (₹)"], ["purchase_price", "Purchase Price (₹)"], ["customer_return_percent", "Customer Return (%)"] ] as const).map(([k, label]) => <div className="space-y-1.5" key={k}><Label htmlFor={`edit-${k}`}>{label}</Label><Input id={`edit-${k}`} type="number" min="0" max={k === "customer_return_percent" ? 100 : undefined} step="0.01" value={values[k]} onChange={e => setValues({ ...values, [k]: e.target.value })} /></div>)}
-    <div className="space-y-1.5"><Label>Status</Label><Select value={values.catalog_status} onValueChange={v => setValues({ ...values, catalog_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{MEESHO_STATUSES.map(s => <SelectItem key={s} value={s} disabled={!(EDIT_STATUSES as readonly string[]).includes(s)}>{s}</SelectItem>)}</SelectContent></Select></div>
+    <div className="space-y-1.5"><Label>Status</Label><Select value={values.catalog_status} onValueChange={v => setValues({ ...values, catalog_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
     <div className="space-y-1.5"><Label>Category</Label><Select value={values.category} onValueChange={v => setValues({ ...values, category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
     <DialogFooter><Button onClick={save} disabled={busy || !isStaff}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
   </DialogContent></Dialog>;

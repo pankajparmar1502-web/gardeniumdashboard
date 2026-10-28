@@ -19,6 +19,17 @@ describe("meesho import", () => {
     expect(normalizeStatus("Active")).toBe("Active");
     expect(normalizeStatus("weird")).toBe("Unknown");
   });
+  it.each(["Active", "Out of Stock", "Blocked", "Review Required", "Permanent Pause"])("allows manually selecting %s", catalog_status => {
+    expect(validateManual({ settlement_price: "250", purchase_price: "100", customer_return_percent: "8", catalog_status })).toMatchObject({ catalog_status, is_manual_status: true, settlement_price: 250, purchase_price: 100, customer_return_percent: 8 });
+  });
+  it("preserves manually paused status on stock-only reimport", () => {
+    const mapping = guessMapping(["SKU", "Your Stock Count"]);
+    const row = mapRows([{ SKU: "(P)SINGWHITE", "Your Stock Count": 0 }], mapping).rows[0];
+    if (!row) throw new Error("Missing mapped row");
+    const saved = { catalog_status: "Permanent Pause", ...importUpdate(row, mapping, { is_manual_status: true }) };
+    expect(saved.catalog_status).toBe("Permanent Pause");
+    expect(saved.your_stock_count).toBe(0);
+  });
   it.each([[0, "Out of Stock"], [51, "Blocked"], [31, "Active"], [12, "Active"]])("stock %s gives %s", (count, status) => {
     expect(stockStatus(count, null).catalog_status).toBe(status);
   });
