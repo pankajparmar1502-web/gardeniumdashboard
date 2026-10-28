@@ -13,8 +13,29 @@ const GUESS: Record<FieldKey, RegExp> = {
   purchase_price: /purchase.?price/i, customer_return_percent: /customer.?return/i,
   catalog_status: /status/i, system_stock_count: /system.?stock.?count/i, your_stock_count: /your.?stock.?count/i,
 };
-export function guessMapping(headers: string[]): Mapping {
-  return Object.fromEntries(IMPORT_FIELDS.map(k => [k, k === "sku" ? "" : headers.find(h => GUESS[k].test(h)) ?? ""])) as Mapping;
+const SKU_RE = /^(seller|supplier)?[ _-]*sku([ _-]*(id|code))?$/i;
+/** Returns the SKU header only when exactly one column confidently matches (never Style/Product ID). */
+export function detectSku(headers: string[]): string {
+  const hits = headers.filter(h => SKU_RE.test(h.trim()) && !/style|product/i.test(h));
+  return hits.length === 1 ? hits[0]! : "";
+}
+export function headerSignature(headers: string[]) {
+  return headers.map(h => h.trim().toLowerCase()).sort().join("|");
+}
+export function guessMapping(headers: string[], saved?: Partial<Mapping> | null): Mapping {
+  const used = new Set<string>();
+  const m = Object.fromEntries(IMPORT_FIELDS.map(k => {
+    const s = saved?.[k];
+    if (s && headers.includes(s)) { used.add(s); return [k, s]; }
+    return [k, ""];
+  })) as Mapping;
+  if (!m.sku) { m.sku = detectSku(headers); if (m.sku) used.add(m.sku); }
+  for (const k of IMPORT_FIELDS) {
+    if (m[k] || k === "sku" || saved?.[k] !== undefined) continue;
+    const h = headers.find(h => !used.has(h) && GUESS[k].test(h) && h !== m.sku);
+    if (h) { m[k] = h; used.add(h); }
+  }
+  return m;
 }
 export function normalizeStatus(v: unknown): MeeshoStatus {
   const s = String(v ?? "").trim().toLowerCase();
