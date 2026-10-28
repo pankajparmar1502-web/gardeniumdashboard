@@ -32,6 +32,13 @@ export function guessMapping(headers: string[], saved?: Partial<Mapping> | null)
     if (s && headers.includes(s)) { used.add(s); return [k, s]; }
     return [k, ""];
   })) as Mapping;
+  const combined = headers.find(h => COMBINED_SKU_RE.test(h.trim()));
+  if (combined && !SKU_RE.test(m.sku.trim())) {
+    // This export keeps seller SKUs in "Product ID/Style ID"; it overrides older saved numeric Product id choices.
+    if (m.sku) used.delete(m.sku);
+    for (const k of IMPORT_FIELDS) if (m[k] === combined) m[k] = "";
+    m.sku = combined; used.add(combined);
+  }
   if (!m.sku) { m.sku = detectSku(headers); if (m.sku) used.add(m.sku); }
   for (const k of IMPORT_FIELDS) {
     if (m[k] || k === "sku" || saved?.[k] !== undefined) continue;
