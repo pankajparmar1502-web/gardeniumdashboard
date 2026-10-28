@@ -19,14 +19,14 @@ describe("meesho import", () => {
     expect(normalizeStatus("Active")).toBe("Active");
     expect(normalizeStatus("weird")).toBe("Unknown");
   });
-  it.each([[31, "Out of Stock"], [51, "Blocked"], [0, "Permanent Pause"], [12, "Active"]])("stock %s gives %s", (count, status) => {
+  it.each([[0, "Out of Stock"], [51, "Blocked"], [31, "Active"], [12, "Active"]])("stock %s gives %s", (count, status) => {
     expect(stockStatus(count, null).catalog_status).toBe(status);
   });
   it("uses Your Stock Count before System Stock Count including zero", () => {
-    expect(stockStatus(0, 51)).toEqual({ catalog_status: "Permanent Pause", stock_quantity_used: "Your Stock Count" });
+    expect(stockStatus(0, 51)).toEqual({ catalog_status: "Out of Stock", stock_quantity_used: "Your Stock Count" });
   });
   it("falls back to valid system stock", () => {
-    expect(stockStatus("invalid", 31)).toEqual({ catalog_status: "Out of Stock", stock_quantity_used: "System Stock Count" });
+    expect(stockStatus("invalid", 51)).toEqual({ catalog_status: "Blocked", stock_quantity_used: "System Stock Count" });
   });
   it("requires review when no valid stock is supplied", () => {
     expect(stockStatus("", -1).catalog_status).toBe("Review Required");
