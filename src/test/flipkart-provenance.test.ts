@@ -16,11 +16,11 @@ describe("Flipkart seller and dispatch rules", () => {
   it.each(expected)("maps GSTIN %s to %s", (gstin, firm) => {
     expect(firmForGstin(sellerGstin(`GSTIN: ${gstin}`))).toBe(firm);
   });
-  it("recognizes Vanmora and no longer Green Hub", () => {
-    expect(firmOf("Sold By: VANMORA")).toBe("Vanmora");
-    expect(firmOf("Van Mora invoice.pdf")).toBe("Vanmora");
-    expect(firmOf("VANYORA HUB")).toBe("Vanmora");
-    expect(firmForGstin("24HGUPS5972J1ZA")).toBe("Vanmora");
+  it("recognizes Vanyora and no longer Green Hub", () => {
+    expect(firmOf("Sold By: VANMORA")).toBe("Vanyora");
+    expect(firmOf("Van Mora invoice.pdf")).toBe("Vanyora");
+    expect(firmOf("VANYORA HUB")).toBe("Vanyora");
+    expect(firmForGstin("24HGUPS5972J1ZA")).toBe("Vanyora");
     expect(firmOf("Sold By: Green Hub Garden Store")).toBeNull();
     expect(firmForGstin("UNKNOWN")).toBeNull();
   });

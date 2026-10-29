@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const EXPENSE_FIRMS = ["Krishivanta", "Vrikshaa", "Evergreen Agro And Gardening Mall", "Baghban Mart", "Vanmora"] as const;
+export const EXPENSE_FIRMS = ["Krishivanta", "Vrikshaa", "Evergreen Agro And Gardening Mall", "Baghban Mart", "Vanyora"] as const;
 export const EXPENSE_CATEGORIES = ["One Time Capital Cost", "Fuel", "Packaging Material", "Staff Salary & Expenses", "Purchase", "Repayment", "Courier / Freight Charges", "Maintenance & Repairs", "Other Operations / Misc"] as const;
 export const PAYMENT_MODES = ["UPI / GPay / PhonePe", "Net Banking (NEFT/RTGS/IMPS)", "Cash", "Debit/Credit Card", "Cheque"] as const;
 export const expenseDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => { const d = new Date(`${s}T00:00:00Z`); return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s; }, "Choose a valid date");
