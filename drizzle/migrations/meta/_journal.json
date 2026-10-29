@@ -92,6 +92,13 @@
       "when": 1793199745319,
       "tag": "0012_add_repayment_expense_category",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793296753672,
+      "tag": "0013_expense_firm_vanmora",
+      "breakpoints": true
     }
   ]
 }

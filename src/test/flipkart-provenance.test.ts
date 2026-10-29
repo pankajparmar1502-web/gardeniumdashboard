@@ -8,7 +8,6 @@ const expected = [
   ["24HJEPP1441Q2ZR", "Vrikshaaa", 26],
   ["24QKNPS8026R1ZS", "Krishivanta", 13],
   ["24EVXPP8276F1ZO", "Evergreen Agro And Gardening Mall", 12],
-  ["24JSVPK0312R1Z2", "Green Hub Garden Store", 2],
 ] as const;
 const base = { id: "o1", order_number: "OD338849039869964100", drive_year: "2026", drive_month: "October", drive_platform: "Flipkart", drive_path: "2026 / OCTOBER / FLIPKART / 19/10/2026 / old.pdf" };
 const incoming = { ...base, drive_path: "2026 / OCTOBER / 20/10/2026 / FLIPKART / current.pdf" };
@@ -17,9 +16,10 @@ describe("Flipkart seller and dispatch rules", () => {
   it.each(expected)("maps GSTIN %s to %s", (gstin, firm) => {
     expect(firmForGstin(sellerGstin(`GSTIN: ${gstin}`))).toBe(firm);
   });
-  it("recognizes Green Hub from PDF seller text", () => {
-    expect(firmOf("Sold By: Green Hub Garden Store")).toBe("Green Hub Garden Store");
-    expect(firmOf("GREENHUB invoice.pdf")).toBe("Green Hub Garden Store");
+  it("recognizes Vanmora and no longer Green Hub", () => {
+    expect(firmOf("Sold By: VANMORA")).toBe("Vanmora");
+    expect(firmOf("Van Mora invoice.pdf")).toBe("Vanmora");
+    expect(firmOf("Sold By: Green Hub Garden Store")).toBeNull();
     expect(firmForGstin("UNKNOWN")).toBeNull();
   });
   it("refreshes the previous order to the 20 October dispatch folder", () => {
@@ -34,14 +34,14 @@ describe("Flipkart seller and dispatch rules", () => {
     expect(shouldRefreshProvenance(incoming, { ...incoming, drive_path: incoming.drive_path.replace("current", "corrected") })).toBe(true);
     expect(shouldRefreshProvenance({ ...base, drive_path: null }, incoming)).toBe(true);
   });
-  it("keeps all five firm totals and consolidates exactly 106 master orders", () => {
+  it("keeps all four firm totals and consolidates exactly 104 master orders", () => {
     const rows = expected.flatMap(([seller_gstin, firm, count]) => Array.from({ length: count }, (_, i) => ({
       ...incoming, id: `${firm}${i}`, order_number: `${firm}${i}`, firm, seller_gstin, sku: "SHARED-SKU", quantity: 1,
     })));
     const company = groupDispatch(rows, "sku");
     for (const [, firm, orders] of expected) expect(company.find((g) => g.firm === firm)?.orders).toBe(orders);
-    expect(orderCount(rows)).toBe(106);
-    expect(groupDispatch(rows, "master")[0]).toMatchObject({ orders: 106, units: 106 });
+    expect(orderCount(rows)).toBe(104);
+    expect(groupDispatch(rows, "master")[0]).toMatchObject({ orders: 104, units: 104 });
   });
 });
 
