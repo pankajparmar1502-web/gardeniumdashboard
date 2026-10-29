@@ -2,14 +2,14 @@
 const FIRMS: [RegExp, string][] = [
   [/krishi\s*vanta/i, "Krishivanta"], [/vriksh/i, "Vrikshaaa"],
   [/baghban/i, "Baghban Mart"], [/evergreen/i, "Evergreen Agro And Gardening Mall"],
-  [/van\s*[my]ora/i, "Vanmora"],
+  [/van\s*[my]ora/i, "Vanyora"],
 ];
 const GSTIN_FIRMS: Record<string, string> = {
   "24DHKPP2245A1ZO": "Baghban Mart",
   "24HJEPP1441Q2ZR": "Vrikshaaa",
   "24QKNPS8026R1ZS": "Krishivanta",
   "24EVXPP8276F1ZO": "Evergreen Agro And Gardening Mall",
-  "24HGUPS5972J1ZA": "Vanmora",
+  "24HGUPS5972J1ZA": "Vanyora",
 };
 export function firmForGstin(gstin: string | null | undefined): string | null {
   return GSTIN_FIRMS[gstin?.trim().toUpperCase() ?? ""] ?? null;
