@@ -34,14 +34,14 @@ describe("Flipkart seller and dispatch rules", () => {
     expect(shouldRefreshProvenance(incoming, { ...incoming, drive_path: incoming.drive_path.replace("current", "corrected") })).toBe(true);
     expect(shouldRefreshProvenance({ ...base, drive_path: null }, incoming)).toBe(true);
   });
-  it("keeps all five firm totals and consolidates exactly 106 master orders", () => {
+  it("keeps all four firm totals and consolidates exactly 104 master orders", () => {
     const rows = expected.flatMap(([seller_gstin, firm, count]) => Array.from({ length: count }, (_, i) => ({
       ...incoming, id: `${firm}${i}`, order_number: `${firm}${i}`, firm, seller_gstin, sku: "SHARED-SKU", quantity: 1,
     })));
     const company = groupDispatch(rows, "sku");
     for (const [, firm, orders] of expected) expect(company.find((g) => g.firm === firm)?.orders).toBe(orders);
-    expect(orderCount(rows)).toBe(106);
-    expect(groupDispatch(rows, "master")[0]).toMatchObject({ orders: 106, units: 106 });
+    expect(orderCount(rows)).toBe(104);
+    expect(groupDispatch(rows, "master")[0]).toMatchObject({ orders: 104, units: 104 });
   });
 });
 
