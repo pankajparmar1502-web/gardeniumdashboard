@@ -4,6 +4,7 @@ import { LayoutDashboard, Settings, LogOut, Menu, X, FolderTree, Wallet, Store }
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -24,8 +25,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const side = (
     <nav className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-5 py-5">
-        <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-sidebar-primary">Order Risk</div>
-        <div className="mt-1 text-lg font-semibold text-sidebar-accent-foreground">Dispatch Desk</div>
+        <img src={logo.url} alt="Gardenium" className="mx-auto h-24 w-24 rounded-lg object-cover" />
+        <div className="mt-2 text-center font-mono text-[11px] uppercase tracking-[0.2em] text-sidebar-primary">Dispatch Desk</div>
       </div>
       <div className="flex-1 space-y-0.5 overflow-y-auto p-3">
         {items.map((it) => (
@@ -66,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b bg-card px-4 py-3 lg:hidden">
           <button onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
-          <span className="font-semibold">Dispatch Desk</span>
+          <img src={logo.url} alt="" className="h-8 w-8 rounded object-cover" /><span className="font-semibold">Gardenium</span>
         </header>
         <main className={cn("flex-1 p-4 md:p-6 lg:p-8")}>{children}</main>
       </div>

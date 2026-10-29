@@ -8,7 +8,6 @@ const expected = [
   ["24HJEPP1441Q2ZR", "Vrikshaaa", 26],
   ["24QKNPS8026R1ZS", "Krishivanta", 13],
   ["24EVXPP8276F1ZO", "Evergreen Agro And Gardening Mall", 12],
-  ["24JSVPK0312R1Z2", "Green Hub Garden Store", 2],
 ] as const;
 const base = { id: "o1", order_number: "OD338849039869964100", drive_year: "2026", drive_month: "October", drive_platform: "Flipkart", drive_path: "2026 / OCTOBER / FLIPKART / 19/10/2026 / old.pdf" };
 const incoming = { ...base, drive_path: "2026 / OCTOBER / 20/10/2026 / FLIPKART / current.pdf" };
@@ -17,9 +16,10 @@ describe("Flipkart seller and dispatch rules", () => {
   it.each(expected)("maps GSTIN %s to %s", (gstin, firm) => {
     expect(firmForGstin(sellerGstin(`GSTIN: ${gstin}`))).toBe(firm);
   });
-  it("recognizes Green Hub from PDF seller text", () => {
-    expect(firmOf("Sold By: Green Hub Garden Store")).toBe("Green Hub Garden Store");
-    expect(firmOf("GREENHUB invoice.pdf")).toBe("Green Hub Garden Store");
+  it("recognizes Vanmora and no longer Green Hub", () => {
+    expect(firmOf("Sold By: VANMORA")).toBe("Vanmora");
+    expect(firmOf("Van Mora invoice.pdf")).toBe("Vanmora");
+    expect(firmOf("Sold By: Green Hub Garden Store")).toBeNull();
     expect(firmForGstin("UNKNOWN")).toBeNull();
   });
   it("refreshes the previous order to the 20 October dispatch folder", () => {

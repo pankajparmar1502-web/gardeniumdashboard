@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
 export const Route = createFileRoute("/auth")({
   component: AuthPage,
@@ -51,7 +52,7 @@ function AuthPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-sidebar p-12 text-sidebar-foreground lg:flex">
-        <div className="font-mono text-xs uppercase tracking-[0.25em] text-sidebar-primary">Order Risk</div>
+        <img src={logo.url} alt="Gardenium" className="h-32 w-32 rounded-xl object-cover" />
         <div>
           <h1 className="text-4xl font-semibold leading-tight text-sidebar-accent-foreground">Check every order<br />before it leaves the warehouse.</h1>
           <p className="mt-4 max-w-md text-sidebar-foreground/80">Order PDFs from Google Drive are read every morning. Repeat addresses, names and COD patterns are flagged for your team to decide.</p>
