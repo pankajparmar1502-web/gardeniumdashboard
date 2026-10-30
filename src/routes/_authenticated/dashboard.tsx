@@ -266,7 +266,7 @@ function Trend({ data }: { data: { d: string; n: number }[] }) {
       {data.map((x) => (
         <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
           <span className="font-mono text-xs font-semibold">{x.n}</span>
-          <div className="w-full max-w-12 rounded-t bg-sidebar-primary" style={{ height: `${(x.n / max) * 100}%`, minHeight: 2 }} />
+          <div className="flex w-full flex-1 items-end justify-center"><div className="w-full max-w-12 rounded-t bg-sidebar-primary" style={{ height: `${(x.n / max) * 100}%`, minHeight: 2 }} /></div>
           <span className="text-[10px] text-muted-foreground">{new Date(x.d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" })}</span>
         </div>
       ))}
