@@ -9,7 +9,7 @@ import { dispatchDate } from "@/lib/dispatch-report";
 import { istDate } from "@/lib/dashboard-stats";
 import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
-type Item = { to: string; label: string; icon: typeof LayoutDashboard; badge?: "review" };
+type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/finance" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
 const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
   { title: "Orders", items: [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: "review" },
@@ -40,10 +40,9 @@ function useReviewCount(enabled: boolean) {
       }
       const todays = rows.filter((o) => dispatchDate(o) === today);
       if (!todays.length) return 0;
-      const ids = todays.map((o) => o.id);
       const [ex, ret] = await Promise.all([
-        supabase.from("order_exclusions").select("order_id").is("restored_at", null).in("order_id", ids),
-        supabase.from("order_returns").select("order_id").is("restored_at", null).in("order_id", ids),
+        supabase.from("order_exclusions").select("order_id").is("restored_at", null),
+        supabase.from("order_returns").select("order_id").is("restored_at", null),
       ]);
       const gone = new Set([...(ex.data ?? []), ...(ret.data ?? [])].map((r) => r.order_id));
       return todays.filter((o) => !gone.has(o.id)).length;
