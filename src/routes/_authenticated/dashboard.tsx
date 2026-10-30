@@ -35,7 +35,7 @@ function Dashboard() {
   const t0 = todayIST();
   const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
   const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["dashboard", day, dayTo],
     queryFn: async () => {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
@@ -107,6 +107,8 @@ function Dashboard() {
           {isAdmin && <Button size="sm" onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync now"}</Button>}
         </div>
       </div>
+
+      {error && <div className="mb-6 rounded-lg border border-risk-red/40 bg-risk-red-soft p-4 text-sm text-risk-red">Could not load dashboard: {(error as Error).message}</div>}
 
       {s?.drive_last_error && (
         <div className="mb-6 flex gap-3 rounded-lg border border-risk-red/40 bg-risk-red-soft p-4 text-sm">
