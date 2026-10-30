@@ -25,7 +25,7 @@ export function sharePercents(values: number[]): number[] {
   const out = raw.map(Math.floor);
   let left = 100 - out.reduce((a, b) => a + b, 0);
   const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
-  for (const [, i] of order) { if (left <= 0) break; out[i]++; left--; }
+  for (const [, i] of order) { if (left <= 0) break; out[i] = (out[i] ?? 0) + 1; left--; }
   return out;
 }
 
