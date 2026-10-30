@@ -1,25 +1,26 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Folder, RefreshCw } from "lucide-react";
+import { AlertTriangle, Folder, RefreshCw, Undo2, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/app-shell";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { syncDrive } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
-import { dispatchDate } from "@/lib/dispatch-report";
+import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
+import { inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
 
-const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+const todayIST = () => istDate(new Date().toISOString())!;
+const DASH_FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
-  head: () => ({ meta: [{ title: "Dashboard — Dispatch Desk" }, { name: "description", content: "Today's dispatch risk and Google Drive processing status." }, { property: "og:title", content: "Dashboard — Dispatch Desk" }, { property: "og:description", content: "Today's dispatch risk and Google Drive processing status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Gardenium Dispatch Desk" }, { name: "description", content: "Daily dispatch orders, risk mix, returns, cancellations and Drive sync status." }, { property: "og:title", content: "Dashboard — Gardenium Dispatch Desk" }, { property: "og:description", content: "Daily dispatch orders, risk mix, returns, cancellations and Drive sync status." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
 async function count(q: any) { const { count } = await q; return count ?? 0; }
@@ -40,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -48,24 +49,28 @@ function Dashboard() {
       const [settings, processed, failed, dup, ex] = await Promise.all([
         supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
         count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
-        supabase.from("order_exclusions").select("order_id").is("restored_at", null),
+        supabase.from("order_exclusions").select("order_id, created_at").is("restored_at", null),
       ]);
       if (ex.error) throw ex.error;
       const returns = await qc.fetchQuery(returnsQuery);
       const excluded = activeOrderIds(ex.data ?? [], returns);
-      const rows = all.filter((o) => { const d = dispatchDate(o as any); return !excluded.has(o.id) && !!d && d >= day && d <= dayTo; });
+      const live = all.map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
+      const rows = live.filter((o) => inRange(o.d, day, dayTo));
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
-      const platforms: Record<string, number> = {};
-      for (const o of rows) { const k = o.drive_platform || o.marketplace || "Other"; platforms[k] = (platforms[k] ?? 0) + 1; }
+      const perDay = tally(live, (o) => o.d as string);
       return {
-        s: settings.data, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), pending: flagged.length, processed, failed, dup,
-        top: [...flagged].sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0)).slice(0, 12), clusters,
+        s: settings.data, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
+        top: [...flagged].sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0)).slice(0, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
-        revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0), platforms,
-        exReview: rows.filter((o) => o.extraction_status === "EXTRACTION_REVIEW_REQUIRED").length, exIssues: 0,
+        revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
+        platforms: tally(rows, (o) => platformOf(o)), firms: tally(rows, (o) => companyOf(o)),
+        returns: returns.filter((r) => inRange(istDate(r.returned_at), day, dayTo)),
+        cancels: (ex.data ?? []).filter((e) => inRange(istDate(e.created_at), day, dayTo)).length,
+        trend: lastDays(dayTo, 7).map((d) => ({ d, n: perDay[d] ?? 0 })),
+        exReview: rows.filter((o) => o.extraction_status === "EXTRACTION_REVIEW_REQUIRED").length,
       };
     },
   });
@@ -87,13 +92,21 @@ function Dashboard() {
   };
 
   const s = data?.s;
+  const rto = data?.returns.filter((r) => r.return_type === "RTO").length ?? 0;
+  const firmRows = data ? [...DASH_FIRMS, ...Object.keys(data.firms).filter((k) => !DASH_FIRMS.includes(k))].map((k) => [k, data.firms[k] ?? 0] as const) : [];
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        subtitle={<>Last Drive sync: <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST · Auto sync daily at 11:30 AM & 2:00 PM IST</>}
-        actions={<div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">Dispatch date</span>{presets.map(([l, a, b]) => <Button key={l} size="sm" variant={day === a && dayTo === b ? "default" : "outline"} onClick={() => { setDay(a); setDayTo(b); }}>{l}</Button>)}<Input type="date" value={day} onChange={(e) => { const v = e.target.value || todayIST(); setDay(v); setDayTo(v); }} className="w-40" />{isAdmin && <Button onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync from Drive now"}</Button>}</div>}
-      />
+      <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-4 py-3">
+        <h1 className="mr-2 text-lg font-semibold tracking-tight">Dashboard</h1>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {presets.map(([l, a, b]) => <Button key={l} size="sm" variant={day === a && dayTo === b ? "default" : "outline"} onClick={() => { setDay(a); setDayTo(b); }}>{l}</Button>)}
+          <Input type="date" aria-label="Dispatch date" value={day} onChange={(e) => { const v = e.target.value || todayIST(); setDay(v); setDayTo(v); }} className="h-8 w-36" />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <span className="text-xs text-muted-foreground">Last Drive sync <b className="text-foreground">{fmtIST(s?.drive_last_sync_at)}</b> IST</span>
+          {isAdmin && <Button size="sm" onClick={doRun} disabled={busy}><RefreshCw className={busy ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{busy ? "Syncing…" : "Sync now"}</Button>}
+        </div>
+      </div>
 
       {s?.drive_last_error && (
         <div className="mb-6 flex gap-3 rounded-lg border border-risk-red/40 bg-risk-red-soft p-4 text-sm">
@@ -102,30 +115,29 @@ function Dashboard() {
         </div>
       )}
 
-      {!!((data?.exReview ?? 0) + (data?.exIssues ?? 0)) && (
+      {!!data?.exReview && (
         <Link to="/extraction" className="mb-6 flex items-center justify-between rounded-lg border border-risk-yellow/40 bg-risk-yellow-soft p-4 text-sm hover:border-risk-yellow">
-          <span><b>Reading problems:</b> {data?.exReview} order(s) in this dispatch need extraction review. These are separate from risk.</span>
+          <span><b>Reading problems:</b> {data.exReview} order(s) in this dispatch need extraction review. These are separate from risk.</span>
           <span className="text-primary">Open →</span>
         </Link>
       )}
 
-      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Dispatch orders</div><div className="mt-2 font-mono text-3xl font-semibold">{data?.total ?? "—"}</div><div className="mt-1 text-xs text-muted-foreground">{Object.entries(data?.platforms ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "no orders in this date's folders"}</div></div>
-        <div className="rounded-lg border bg-card p-5"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">COD / Prepaid</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `${data.cod} / ${data.total - data.cod}` : "—"}</div></div>
-        <div className="rounded-lg border bg-card p-5 xl:col-span-2"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Order value</div><div className="mt-2 font-mono text-3xl font-semibold">{data ? `₹${data.revenue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</div><div className="mt-1 text-xs text-muted-foreground">cancelled / excluded orders not counted</div></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
+        <Card label="Total orders" value={data?.total} sub={Object.entries(data?.platforms ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "no orders in these folders"} />
+        <Card label="COD / Prepaid" value={data ? `${data.cod} / ${data.total - data.cod}` : undefined} />
+        <Card label="Order value" value={data ? `₹${data.revenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : undefined} sub="cancelled & returned not counted" />
+        <Card label="Returns" icon={<Undo2 className="h-3.5 w-3.5" />} value={data?.returns.length} sub={data ? `RTO ${rto} · Customer ${data.returns.length - rto}` : undefined} />
+        <Card label="Cancel / NSZ" icon={<Ban className="h-3.5 w-3.5" />} value={data?.cancels} sub="marked in this period" className="col-span-2 lg:col-span-1" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat from={day} toDate={dayTo} to="RED" label="HIGH RISK - MANUAL REVIEW" value={data?.red} tone="text-risk-red" bar="bg-risk-red" />
-        <Stat from={day} toDate={dayTo} to="YELLOW" label="REVIEW" value={data?.yellow} tone="text-risk-yellow" bar="bg-risk-yellow" />
-        <Stat from={day} toDate={dayTo} to="GREEN" label="NORMAL" value={data?.green} tone="text-risk-green" bar="bg-risk-green" />
-      </div>
+
+      <RiskStrip red={data?.red ?? 0} yellow={data?.yellow ?? 0} green={data?.green ?? 0} from={day} to={dayTo} loading={!data} />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="flex items-center justify-between border-b px-5 py-3"><h2 className="font-semibold">Review before dispatch</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
-          <div className="overflow-x-auto">
+          <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2">{label}</th>)}</tr></thead>
+              <thead className="border-b text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
               <tbody>
                 {data?.top.map((o) => (
                   <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
@@ -139,12 +151,35 @@ function Dashboard() {
                     <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
                   </tr>
                 ))}
-                {data && !data.top.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">No flagged orders waiting for review.</td></tr>}
               </tbody>
             </table>
           </div>
+          <div className="divide-y md:hidden">
+            {data?.top.map((o) => (
+              <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="block px-4 py-3 active:bg-muted/50">
+                <div className="flex items-center justify-between gap-2"><RiskBadge level={o.risk_level} short /><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
+                <div className="mt-2 font-mono text-sm font-medium">{o.sku || "—"}</div>
+                <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span className="text-accent-foreground">{o.firm || "—"}</span><span className="font-mono">{o.order_number}</span><span>{o.payment}</span></div>
+                <div className="mt-1 text-xs">{o.customer_name ?? "—"} · <span className="text-muted-foreground">{o.city} {o.pincode}</span></div>
+              </Link>
+            ))}
+          </div>
+          {data && !data.top.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">No flagged orders waiting for review.</div>}
         </section>
 
+        <section className="rounded-lg border bg-card">
+          <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
+          <Bars rows={firmRows} />
+          <div className="border-y px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
+          <Bars rows={Object.entries(data?.platforms ?? {}).sort((a, b) => b[1] - a[1])} empty="No orders" />
+        </section>
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+        <section className="rounded-lg border bg-card xl:col-span-2">
+          <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {dayTo}</div></div>
+          <Trend data={data?.trend ?? []} />
+        </section>
         <section className="rounded-lg border bg-card">
           <div className="flex items-center gap-2 border-b px-5 py-3"><Folder className="h-4 w-4" /><h2 className="font-semibold">Google Drive processing</h2></div>
           <dl className="divide-y text-sm">
@@ -174,17 +209,72 @@ function Dashboard() {
   );
 }
 
-function Stat({ label, value, tone, bar, to, from, toDate }: { label: string; value?: number | undefined; tone: string; bar: string; to: "RED" | "YELLOW" | "GREEN"; from: string; toDate: string }) {
+function Card({ label, value, sub, icon, className = "" }: { label: string; value?: ReactNode; sub?: ReactNode; icon?: ReactNode; className?: string }) {
   return (
-    <Link to="/orders" search={{ level: to, from, to: toDate }} className="relative overflow-hidden rounded-lg border bg-card p-5 hover:border-ring">
-      <span className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
-      <div className={`text-xs font-semibold tracking-wide ${tone}`}>{label}</div>
-      <div className="mt-2 font-mono text-3xl font-semibold">{value ?? "—"}</div>
-      <div className="mt-1 text-xs text-muted-foreground">orders in this dispatch</div>
-    </Link>
+    <div className={`rounded-lg border bg-card p-3 md:p-5 ${className}`}>
+      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:text-xs">{icon}{label}</div>
+      <div className="mt-1.5 truncate font-mono text-2xl font-semibold md:mt-2 md:text-3xl">{value ?? "—"}</div>
+      {sub && <div className="mt-1 truncate text-[11px] text-muted-foreground md:text-xs">{sub}</div>}
+    </div>
   );
 }
-function Row({ k, v }: { k: string; v: React.ReactNode }) {
+
+function RiskStrip({ red, yellow, green, from, to, loading }: { red: number; yellow: number; green: number; from: string; to: string; loading: boolean }) {
+  const [pr, py, pg] = sharePercents([red, yellow, green]);
+  const parts = [
+    { level: "RED" as const, label: "HIGH RISK - MANUAL REVIEW", n: red, p: pr, bar: "bg-risk-red", tone: "text-risk-red" },
+    { level: "YELLOW" as const, label: "REVIEW", n: yellow, p: py, bar: "bg-risk-yellow", tone: "text-risk-yellow" },
+    { level: "GREEN" as const, label: "NORMAL", n: green, p: pg, bar: "bg-risk-green", tone: "text-risk-green" },
+  ];
+  return (
+    <section className="rounded-lg border bg-card p-4 md:p-5">
+      <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Risk mix</h2><span className="text-xs text-muted-foreground">advisory only · staff decide</span></div>
+      <div className="flex h-4 overflow-hidden rounded-full bg-muted">
+        {!loading && parts.map((x) => x.n > 0 && <div key={x.level} className={x.bar} style={{ width: `${x.p}%` }} title={`${x.label}: ${x.n}`} />)}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {parts.map((x) => (
+          <Link key={x.level} to="/orders" search={{ level: x.level, from, to }} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/60">
+            <span className={`flex items-center gap-2 text-xs font-semibold ${x.tone}`}><span className={`h-2.5 w-2.5 rounded-full ${x.bar}`} />{x.label}</span>
+            <span className="font-mono text-sm"><b>{loading ? "—" : x.n}</b> <span className="text-muted-foreground">{loading ? "" : `${x.p}%`}</span></span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Bars({ rows, empty = "—" }: { rows: (readonly [string, number])[]; empty?: string }) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  if (!rows.length) return <div className="px-5 py-4 text-sm text-muted-foreground">{empty}</div>;
+  return (
+    <div className="space-y-2.5 px-5 py-4">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <div className="flex justify-between text-xs"><span className="truncate pr-2">{k}</span><span className="font-mono font-semibold">{v}</span></div>
+          <div className="mt-1 h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${(v / max) * 100}%` }} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Trend({ data }: { data: { d: string; n: number }[] }) {
+  const max = Math.max(1, ...data.map((x) => x.n));
+  return (
+    <div className="flex h-48 items-end gap-2 px-5 pb-4 pt-6">
+      {data.map((x) => (
+        <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <span className="font-mono text-xs font-semibold">{x.n}</span>
+          <div className="w-full max-w-12 rounded-t bg-sidebar-primary" style={{ height: `${(x.n / max) * 100}%`, minHeight: 2 }} />
+          <span className="text-[10px] text-muted-foreground">{new Date(x.d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" })}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: ReactNode }) {
   return <div className="flex items-center justify-between px-5 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>;
 }
 export { REVIEW_TEXT };
