@@ -24,3 +24,4 @@
 - Return actions use authenticated staff server functions and a shared paginated return query; recorded staff email is a server-authenticated snapshot so reviewer lists do not depend on profile visibility.
 - Text PDFs with no recognised layout (e.g. Amazon) fall back to AI reading; Meesho and Flipkart use deterministic parsers — avoids credit use on known layouts.
 - Flipkart catalog sync uses official Seller API (client-credentials token, listings search + details) only from authenticated server functions; app credentials are service-role-only columns and catalog rows upsert on account+listing ID only after a fully successful fetch — prevents secret leaks and partial overwrites.
+- Dashboard and sidebar counts use the pure IST-day helpers in src/lib/dashboard-stats.ts and the same active cancel/return filtering as reports — keeps dashboard numbers consistent with reports.

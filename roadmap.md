@@ -40,3 +40,5 @@
 - [x] Gmail label setup no longer needed — Drive-only syncing requested.
 - [x] Published app available for the existing scheduled callback.
 - [x] Extraction engine: extra fields, raw text, page no, confidence, scanned-PDF AI fallback, Extraction Review page
+
+- [x] Dashboard redesign: top date/sync strip, 5 number cards, risk % strip, firm/platform bars, 7-day trend; grouped sidebar with Review count; phone-friendly cards.
