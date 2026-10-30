@@ -124,12 +124,12 @@ function Dashboard() {
         </Link>
       )}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 2xl:grid-cols-5">
         <Card label="Total orders" value={data?.total} sub={Object.entries(data?.platforms ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "no orders in these folders"} />
         <Card label="COD / Prepaid" value={data ? `${data.cod} / ${data.total - data.cod}` : undefined} />
         <Card label="Order value" value={data ? `₹${data.revenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : undefined} sub="cancelled & returned not counted" />
         <Card label="Returns" icon={<Undo2 className="h-3.5 w-3.5" />} value={data?.returns.length} sub={data ? `RTO ${rto} · Customer ${data.returns.length - rto}` : undefined} />
-        <Card label="Cancel / NSZ" icon={<Ban className="h-3.5 w-3.5" />} value={data?.cancels} sub="marked in this period" className="col-span-2 lg:col-span-1" />
+        <Card label="Cancel / NSZ" icon={<Ban className="h-3.5 w-3.5" />} value={data?.cancels} sub="marked in this period" className="col-span-2 md:col-span-1" />
       </div>
 
       <RiskStrip red={data?.red ?? 0} yellow={data?.yellow ?? 0} green={data?.green ?? 0} from={day} to={dayTo} loading={!data} />
@@ -145,7 +145,7 @@ function Dashboard() {
                   <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
                     <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
                     <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
-                    <td className="px-2 py-2.5 font-mono text-xs text-foreground">{o.sku || "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs text-foreground">{o.sku || "—"}</td>
                     <td className="px-2 py-2.5 font-mono text-xs"><Link to="/orders/$id" params={{ id: o.id }} className="hover:underline">{o.order_number}</Link></td>
                     <td className="px-2 py-2.5">{o.customer_name ?? "—"}</td>
                     <td className="px-2 py-2.5 text-muted-foreground">{o.city} {o.pincode}</td>
@@ -215,7 +215,7 @@ function Card({ label, value, sub, icon, className = "" }: { label: string; valu
   return (
     <div className={`rounded-lg border bg-card p-3 md:p-5 ${className}`}>
       <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:text-xs">{icon}{label}</div>
-      <div className="mt-1.5 truncate font-mono text-2xl font-semibold md:mt-2 md:text-3xl">{value ?? "—"}</div>
+      <div className="mt-1.5 whitespace-nowrap font-mono text-2xl font-semibold md:mt-2">{value ?? "—"}</div>
       {sub && <div className="mt-1 truncate text-[11px] text-muted-foreground md:text-xs">{sub}</div>}
     </div>
   );
