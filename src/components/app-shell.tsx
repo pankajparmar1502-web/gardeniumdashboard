@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { LayoutDashboard, Settings, LogOut, Menu, X, FolderTree, Wallet, Store } from "lucide-react";
+import { LayoutDashboard, Settings, LogOut, Menu, X, FolderTree, Wallet, Store, ListTodo } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { dispatchDate } from "@/lib/dispatch-report";
 import { istDate } from "@/lib/dashboard-stats";
 import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
-type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/finance" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
+type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/finance" | "/tasks" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
 const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
   { title: "Orders", items: [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: "review" },
@@ -20,6 +20,7 @@ const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
     { to: "/meesho-catalog", label: "Meesho Catalog", icon: Store },
   ] },
   { title: "Accounts", items: [{ to: "/finance", label: "Finance", icon: Wallet }] },
+  { title: "Team", items: [{ to: "/tasks", label: "Tasks", icon: ListTodo }] },
   { title: "Admin", admin: true, items: [{ to: "/settings", label: "Settings", icon: Settings }] },
 ];
 
