@@ -4,13 +4,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { dispatchDate, groupDispatch, orderCount, type DispatchOrder } from "@/lib/dispatch-report";
 import { exportSummaryTable } from "@/lib/order-export";
+import { CATEGORIES, detectCategory } from "@/lib/meesho-import";
 
 export function DispatchReport({ rows, mode, from, to, scope, payment, search, onExport }: {
   rows: DispatchOrder[]; mode: "date" | "sku" | "master"; from: string; to: string; scope: string; payment: string; search: string;
   onExport: (format: string, count: number) => void;
 }) {
   const [exporting, setExporting] = useState(false);
-  const groups = useMemo(() => groupDispatch(rows, mode), [rows, mode]);
+  const [cat, setCat] = useState("ALL");
+  const allGroups = useMemo(() => groupDispatch(rows, mode), [rows, mode]);
+  const groups = mode === "master" && cat !== "ALL" ? allGroups.filter((g) => detectCategory(g.sku) === cat) : allGroups;
+  const catCounts = new Map<string, number>(); if (mode === "master") for (const g of allGroups) { const c = detectCategory(g.sku); catCounts.set(c, (catCounts.get(c) ?? 0) + g.units); }
   const missing = rows.filter((r) => !dispatchDate(r));
   const dated = rows.filter((r) => dispatchDate(r));
   const days = [...new Set(dated.map((r) => dispatchDate(r)))].sort().map((date) => {
@@ -22,13 +26,13 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
   const tableRows = groups.map((r) => mode === "master" ? [r.sku, r.orders, r.units] : mode === "date"
     ? [r.date, r.firm, r.platform, r.orders, r.units]
     : [r.sku, r.firm, r.platform, r.orders, r.units]);
-  const title = mode === "master" ? "Master SKU Packing List" : mode === "date" ? "Date-wise dispatch" : "Company-wise SKU report";
+  const title = mode === "master" ? (cat === "ALL" ? "Master SKU Packing List" : `${cat} Packing List`) : mode === "date" ? "Date-wise dispatch" : "Company-wise SKU report";
   const download = async (format: "csv" | "xlsx" | "pdf") => {
     if (!groups.length) { toast.error("No dispatch data to export"); return; }
     setExporting(true);
     try {
       await exportSummaryTable(format, columns, tableRows, [
-        ["Report", title], ["Folders", scope], ["Dispatch date range", `${from} to ${to}`], ["Payment", payment], ["Search", search],
+        ["Report", title], ...(mode === "master" ? [["Category", cat === "ALL" ? "All" : cat]] : []), ["Folders", scope], ["Dispatch date range", `${from} to ${to}`], ["Payment", payment], ["Search", search],
         ["Generated", new Date().toISOString()], ["Orders", orderCount(rows)],
         ["Units", rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)],
         ["Dated dispatch orders", orderCount(dated)],
@@ -48,6 +52,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
         <Button size="sm" variant="outline" disabled={exporting} onClick={() => download("pdf")}><FileText className="mr-2 h-4 w-4" />PDF report</Button>
       </div>
     </div>
+    {mode === "master" && <div className="mb-3 flex flex-wrap gap-2">{["ALL", ...CATEGORIES.filter((c) => catCounts.has(c))].map((c) => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}{c !== "ALL" ? ` (${catCounts.get(c)})` : ""}</Button>)}</div>}
     <p className="mb-3 text-xs text-muted-foreground">{scope} · Dispatch dates {from} to {to} · {orderCount(rows)} orders · {rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)} units</p>
     {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders. These are included without an assumed dispatch date.</p>}
     {mode === "date" && days.length > 0 && <div className="mb-4">
