@@ -34,13 +34,13 @@ function TasksPage() {
 
   async function setTaskStatus(t: Task, s: string) {
     const { error } = await supabase.from("tasks").update({ status: s, completed_at: s === "Completed" ? new Date().toISOString() : null }).eq("id", t.id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success(s === "Completed" ? "Task completed" : "Status updated"); refresh();
   }
   async function remove(t: Task) {
     if (!confirm(`Delete task "${t.title}"?`)) return;
     const { error } = await supabase.from("tasks").delete().eq("id", t.id);
-    if (error) return toast.error(error.message); refresh();
+    if (error) { toast.error(error.message); return; } refresh();
   }
   function sendWa(t: Task) {
     const link = whatsappLink(phoneOf(t.assigned_to), t);
@@ -84,12 +84,12 @@ function TasksPage() {
 function NewTask({ members, onClose, onSaved }: { members: Member[]; onClose: () => void; onSaved: (t: Task) => void }) {
   const [f, setF] = useState({ title: "", assigned_to: "", priority: "Normal", due_date: "", notes: "" }); const [busy, setBusy] = useState(false);
   async function save() {
-    if (!f.title.trim() || !f.assigned_to) return toast.error("Task aur team member dono chahiye");
+    if (!f.title.trim() || !f.assigned_to) { toast.error("Task aur team member dono chahiye"); return; }
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
-    const { data, error } = await supabase.from("tasks").insert({ ...f, title: f.title.trim(), due_date: f.due_date || null, created_by: u.user?.id }).select().single();
+    const { data, error } = await supabase.from("tasks").insert({ ...f, title: f.title.trim(), due_date: f.due_date || null, created_by: u.user?.id ?? null }).select().single();
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     onSaved(data as Task);
   }
   return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>New task</DialogTitle></DialogHeader>
@@ -110,10 +110,10 @@ function Phones({ members, onClose, onSaved }: { members: Member[]; onClose: () 
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(members.map((m) => [m.name, m.phone])));
   async function save() {
     const bad = Object.entries(vals).find(([, p]) => p.trim() && !waNumber(p));
-    if (bad) return toast.error(`${bad[0]} ka number sahi nahi hai (10 digit)`);
+    if (bad) { toast.error(`${bad[0]} ka number sahi nahi hai (10 digit)`); return; }
     for (const m of members) if ((vals[m.name] ?? "") !== m.phone) {
-      const { error } = await supabase.from("team_members").update({ phone: vals[m.name].trim() }).eq("name", m.name);
-      if (error) return toast.error(error.message);
+      const { error } = await supabase.from("team_members").update({ phone: (vals[m.name] ?? "").trim() }).eq("name", m.name);
+      if (error) { toast.error(error.message); return; }
     }
     toast.success("Numbers saved"); onSaved(); onClose();
   }

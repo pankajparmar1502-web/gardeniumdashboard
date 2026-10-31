@@ -6,7 +6,7 @@ export const STATUSES = ["Pending", "In Progress", "Completed"] as const;
 export function waNumber(phone: string): string | null {
   const d = phone.replace(/\D/g, "");
   if (d.length === 10 && /^[6-9]/.test(d)) return "91" + d;
-  if (d.length === 12 && d.startsWith("91") && /^[6-9]/.test(d[2])) return d;
+  if (d.length === 12 && d.startsWith("91") && /^[6-9]/.test(d.charAt(2))) return d;
   return null;
 }
 
