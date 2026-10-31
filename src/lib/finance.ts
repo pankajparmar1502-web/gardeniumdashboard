@@ -2,12 +2,15 @@ import { z } from "zod";
 
 export const EXPENSE_FIRMS = ["Krishivanta", "Vrikshaa", "Evergreen Agro And Gardening Mall", "Baghban Mart", "Vanyora"] as const;
 export const EXPENSE_CATEGORIES = ["One Time Capital Cost", "Fuel", "Packaging Material", "Staff Salary & Expenses", "Purchase", "Repayment", "Courier / Freight Charges", "Maintenance & Repairs", "Other Operations / Misc"] as const;
-export const PAYMENT_MODES = ["UPI / GPay / PhonePe", "Net Banking (NEFT/RTGS/IMPS)", "Cash", "Debit/Credit Card", "Cheque"] as const;
+export const PAYMENT_MODES = ["NEFT", "Credit Card", "GPay", "Other"] as const;
+const ALL_PAYMENT_MODES = [...PAYMENT_MODES, "UPI / GPay / PhonePe", "Net Banking (NEFT/RTGS/IMPS)", "Cash", "Debit/Credit Card", "Cheque"] as const;
+export const STAFF_NAMES = ["Shakil", "Ganpat", "Tisha", "Pritesh", "Komal"] as const;
+export const VEHICLES = ["Splendor", "Kwid", "Tata Mega XL", "Rider"] as const;
 export const expenseDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => { const d = new Date(`${s}T00:00:00Z`); return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s; }, "Choose a valid date");
 export const expenseInput = z.object({
   expense_date: expenseDateSchema, firm: z.enum(EXPENSE_FIRMS), category: z.enum(EXPENSE_CATEGORIES),
   amount: z.number().finite().positive("Amount must be greater than zero").max(999999999999.99).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 0.001, "Use at most two decimal places"),
-  payment_mode: z.enum(PAYMENT_MODES), paid_to: z.string().trim().max(200), bill_number: z.string().trim().max(200), remark: z.string().trim().max(1000),
+  payment_mode: z.enum(ALL_PAYMENT_MODES), paid_to: z.string().trim().max(200), bill_number: z.string().trim().max(200), remark: z.string().trim().max(1000),
 });
 export type ExpenseInput = z.infer<typeof expenseInput>;
 export type Expense = ExpenseInput & { id: string; created_at: string; created_by: string; updated_at: string };

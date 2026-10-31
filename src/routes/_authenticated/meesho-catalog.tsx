@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Upload, Pencil } from "lucide-react";
+import { Upload, Pencil, FileSpreadsheet, FileText } from "lucide-react";
+import { exportSummaryTable } from "@/lib/order-export";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
@@ -47,12 +48,16 @@ function MeeshoCatalog() {
   const summary = useMemo(() => catalogSummary(inCat), [inCat]);
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
     return inCat.filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [inCat, q, status]);
+  const exportCat = async (format: "xlsx" | "pdf") => {
+    if (!rows.length) { toast.error("No catalog items to export"); return; }
+    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)"], rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.settlement_price ?? "", r.catalog_id ?? "", r.customer_return_percent ?? "", r.purchase_price ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
+  };
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
   return (
     <>
-      <PageHeader title="Meesho Catalog" actions={isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>} />
+      <PageHeader title="Meesho Catalog" actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => exportCat("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button><Button variant="outline" onClick={() => exportCat("pdf")}><FileText className="mr-2 h-4 w-4" />Export PDF</Button>{isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>}</div>} />
       <div className="space-y-4">
         <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Read-only. Meesho API access is not connected; data comes from Supplier Panel file imports. Nothing is changed on Meesho.</p>
         <div className="grid grid-cols-3 gap-2 md:grid-cols-7">
