@@ -45,7 +45,7 @@ function TasksPage() {
   function sendWa(t: Task) {
     const link = whatsappLink(phoneOf(t.assigned_to), t);
     if (!link) { toast.error(`${t.assigned_to} ka mobile number save nahi hai`); setPhones(true); return; }
-    window.open(link, "_blank");
+    openLink(link);
   }
 
   return <div className="space-y-5">
@@ -72,13 +72,21 @@ function TasksPage() {
           <Select value={t.status} onValueChange={(s) => setTaskStatus(t, s)}><SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
           {t.status !== "Completed" ? <Button size="sm" onClick={() => setTaskStatus(t, "Completed")}><CheckCircle2 className="mr-1 h-4 w-4" />Complete</Button>
             : <Button size="sm" variant="outline" onClick={() => setTaskStatus(t, "Pending")}><RotateCcw className="mr-1 h-4 w-4" />Reopen</Button>}
-          <Button size="sm" variant="outline" onClick={() => sendWa(t)}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
+          {(() => { const link = whatsappLink(phoneOf(t.assigned_to), t); return link
+            ? <Button size="sm" variant="outline" asChild><a href={link} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+            : <Button size="sm" variant="outline" onClick={() => sendWa(t)}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>; })()}
           <Button size="icon" variant="ghost" aria-label="Delete task" onClick={() => remove(t)}><Trash2 className="h-4 w-4" /></Button>
         </div>
       </div>)}</div>}
-    {adding && <NewTask members={members.data ?? []} onClose={() => setAdding(false)} onSaved={(t) => { setAdding(false); refresh(); const link = whatsappLink(phoneOf(t.assigned_to), t); if (link) toast.success("Task saved", { action: { label: "Send WhatsApp", onClick: () => window.open(link, "_blank") } }); else toast.success("Task saved"); }} />}
+    {adding && <NewTask members={members.data ?? []} onClose={() => setAdding(false)} onSaved={(t) => { setAdding(false); refresh(); const link = whatsappLink(phoneOf(t.assigned_to), t); if (link) toast.success("Task saved", { action: { label: "Send WhatsApp", onClick: () => openLink(link) } }); else toast.success("Task saved"); }} />}
     {phones && <Phones members={members.data ?? []} onClose={() => setPhones(false)} onSaved={() => qc.invalidateQueries({ queryKey: ["team_members"] })} />}
   </div>;
+}
+
+/** Open via a real link click — works in more browsers/frames than window.open. */
+function openLink(url: string) {
+  const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 function NewTask({ members, onClose, onSaved }: { members: Member[]; onClose: () => void; onSaved: (t: Task) => void }) {
