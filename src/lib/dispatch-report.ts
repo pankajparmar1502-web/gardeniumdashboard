@@ -53,3 +53,8 @@ export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "mas
     : mode === "master" ? b.units - a.units || a.sku.localeCompare(b.sku)
     : a.firm.localeCompare(b.firm) || a.platform.localeCompare(b.platform) || b.orders - a.orders || a.sku.localeCompare(b.sku));
 }
+/** Replaces raw order SKUs with their staff-merged Master SKU (exact raw match); unmapped SKUs stay as-is. */
+export function applySkuMapping<T extends DispatchOrder>(rows: T[], mapping: Map<string, string>): T[] {
+  if (!mapping.size) return rows;
+  return rows.map((r) => { const m = mapping.get((r.sku ?? "").trim()); return m ? { ...r, sku: m } : r; });
+}

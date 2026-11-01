@@ -43,4 +43,18 @@ describe("Dispatch reporting rules", () => {
     const rows = [base, { ...base, id: "2", drive_path: "2026 / OCTOBER / MEESHO / 19/10/2026 / label.pdf", quantity: 4 }];
     expect(groupDispatch(rows, "date").map((r) => [r.date, r.units])).toEqual([["2026-10-18", 2], ["2026-10-19", 4]]);
   });
+});import { applySkuMapping } from "@/lib/dispatch-report";
+describe("Merged SKUs in packing list", () => {
+  it("combines (M) LEKA 250# (50) and (M) LEKA 250 (30) into one 80-unit row", () => {
+    const rows = [
+      ...Array.from({ length: 50 }, (_, i) => ({ ...base, id: `a${i}`, order_number: `A${i}`, sku: "(M) LEKA 250#", quantity: 1 })),
+      ...Array.from({ length: 30 }, (_, i) => ({ ...base, id: `c${i}`, order_number: `C${i}`, sku: "(M) LEKA 250", quantity: 1 })),
+    ];
+    const g = groupDispatch(applySkuMapping(rows, new Map([["(M) LEKA 250#", "(M) LEKA 250"]])), "master");
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ sku: "(M) LEKA 250", orders: 80, units: 80 });
+  });
+  it("leaves unmapped SKUs unchanged", () => {
+    expect(applySkuMapping([base], new Map([["OTHER", "X"]]))[0]!.sku).toBe("LEKA250");
+  });
 });
