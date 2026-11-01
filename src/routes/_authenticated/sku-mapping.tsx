@@ -46,7 +46,7 @@ function SkuMappingPage() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
   async function merge(raw: string) {
-    const typed = (pick[raw] ?? "").trim(); const code = (masters.data ?? []).find((m) => m.code.toUpperCase() === typed.toUpperCase())?.code; if (!code) { toast.error("List me se sahi Master SKU chunein"); return; }
+    const typed = (pick[raw] ?? suggestions.get(raw) ?? "").trim(); const code = (masters.data ?? []).find((m) => m.code.toUpperCase() === typed.toUpperCase())?.code; if (!code) { toast.error("List me se sahi Master SKU chunein"); return; }
     const { error } = await supabase.from("sku_mappings").insert({ raw_sku: raw, master_code: code });
     if (error) { toast.error(error.message); return; }
     toast.success(`${raw} → ${code}`); refresh();
