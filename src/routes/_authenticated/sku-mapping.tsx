@@ -68,12 +68,7 @@ function SkuMappingPage() {
   }
 
   const MasterSelect = ({ raw }: { raw: string }) => (
-    <Select value={pick[raw] ?? ""} onValueChange={(v) => setPick((p) => ({ ...p, [raw]: v }))}>
-      <SelectTrigger className="h-8 w-64"><SelectValue placeholder="Master SKU chunein" /></SelectTrigger>
-      <SelectContent className="max-h-80">
-        {CATS.map((c) => (masters.data ?? []).filter((m) => m.category === c).map((m) => <SelectItem key={m.code} value={m.code}>{m.code}</SelectItem>))}
-      </SelectContent>
-    </Select>
+    <Input list="master-sku-list" className="h-8 w-64" placeholder="Master SKU type karein" value={pick[raw] ?? ""} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [raw]: v })); }} />
   );
 
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
