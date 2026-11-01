@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { FileDown, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { dispatchDate, groupDispatch, orderCount, type DispatchOrder } from "@/lib/dispatch-report";
+import { applySkuMapping, dispatchDate, groupDispatch, orderCount, type DispatchOrder } from "@/lib/dispatch-report";
 import { exportSummaryTable } from "@/lib/order-export";
 import { CATEGORIES, detectCategory } from "@/lib/meesho-import";
 
@@ -12,9 +14,14 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
 }) {
   const [exporting, setExporting] = useState(false);
   const [cat, setCat] = useState("ALL");
-  const allGroups = useMemo(() => groupDispatch(rows, mode), [rows, mode]);
-  const groups = mode === "master" && cat !== "ALL" ? allGroups.filter((g) => detectCategory(g.sku) === cat) : allGroups;
-  const catCounts = new Map<string, number>(); if (mode === "master") for (const g of allGroups) { const c = detectCategory(g.sku); catCounts.set(c, (catCounts.get(c) ?? 0) + g.units); }
+  const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code"); if (error) throw error; return data; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
+  const mapping = useMemo(() => new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code])), [maps.data]);
+  const masterCat = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
+  const catOf = (sku: string) => masterCat.get(sku) ?? detectCategory(sku);
+  const allGroups = useMemo(() => groupDispatch(mode === "master" ? applySkuMapping(rows, mapping) : rows, mode), [rows, mode, mapping]);
+  const groups = mode === "master" && cat !== "ALL" ? allGroups.filter((g) => catOf(g.sku) === cat) : allGroups;
+  const catCounts = new Map<string, number>(); if (mode === "master") for (const g of allGroups) { const c = catOf(g.sku); catCounts.set(c, (catCounts.get(c) ?? 0) + g.units); }
   const missing = rows.filter((r) => !dispatchDate(r));
   const dated = rows.filter((r) => dispatchDate(r));
   const days = [...new Set(dated.map((r) => dispatchDate(r)))].sort().map((date) => {
