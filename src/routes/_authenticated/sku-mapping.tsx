@@ -20,8 +20,8 @@ type Mapping = { raw_sku: string; master_code: string };
 
 function SkuMappingPage() {
   const qc = useQueryClient();
-  const masters = useQuery({ queryKey: ["master_skus"], queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data as Master[]; } });
-  const maps = useQuery({ queryKey: ["sku_mappings"], queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code").order("raw_sku"); if (error) throw error; return data as Mapping[]; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data as Master[]; } });
+  const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code").order("raw_sku"); if (error) throw error; return data as Mapping[]; } });
   const orderSkus = useQuery({ queryKey: ["order_sku_counts"], queryFn: async () => {
     const counts = new Map<string, number>();
     for (let from = 0; ; from += 1000) {
@@ -31,9 +31,10 @@ function SkuMappingPage() {
       if (!data || data.length < 1000) break;
     }
     return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
-  } });
+  }, staleTime: 10 * 60_000 });
   const [tab, setTab] = useState<"unmatched" | "merged" | "master">("unmatched");
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
+  const [page, setPage] = useState(0);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
 
@@ -45,7 +46,7 @@ function SkuMappingPage() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
   async function merge(raw: string) {
-    const code = pick[raw]; if (!code) { toast.error("Pehle Master SKU chunein"); return; }
+    const typed = (pick[raw] ?? "").trim(); const code = (masters.data ?? []).find((m) => m.code.toUpperCase() === typed.toUpperCase())?.code; if (!code) { toast.error("List me se sahi Master SKU chunein"); return; }
     const { error } = await supabase.from("sku_mappings").insert({ raw_sku: raw, master_code: code });
     if (error) { toast.error(error.message); return; }
     toast.success(`${raw} → ${code}`); refresh();
@@ -68,12 +69,7 @@ function SkuMappingPage() {
   }
 
   const MasterSelect = ({ raw }: { raw: string }) => (
-    <Select value={pick[raw] ?? ""} onValueChange={(v) => setPick((p) => ({ ...p, [raw]: v }))}>
-      <SelectTrigger className="h-8 w-64"><SelectValue placeholder="Master SKU chunein" /></SelectTrigger>
-      <SelectContent className="max-h-80">
-        {CATS.map((c) => (masters.data ?? []).filter((m) => m.category === c).map((m) => <SelectItem key={m.code} value={m.code}>{m.code}</SelectItem>))}
-      </SelectContent>
-    </Select>
+    <Input list="master-sku-list" className="h-8 w-64" placeholder="Master SKU type karein" value={pick[raw] ?? ""} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [raw]: v })); }} />
   );
 
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
@@ -81,18 +77,19 @@ function SkuMappingPage() {
 
   return (
     <div className="space-y-4">
+      <datalist id="master-sku-list">{(masters.data ?? []).map((m) => <option key={m.code} value={m.code}>{m.category}</option>)}</datalist>
       <PageHeader title="SKU Mapping" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
       <div className="flex flex-wrap items-center gap-2">
         {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`]] as const).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
         ))}
-        <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
       </div>
 
       {tab === "unmatched" && (
         <Table head={["Order SKU", "Orders", "Merge into", ""]}>
           {orderSkus.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={4}>Loading…</td></tr>}
-          {unmatched.map((r) => (
+          {unmatched.slice(page * 25, page * 25 + 25).map((r) => (
             <tr key={r.sku} className="border-t">
               <td className="p-2 font-mono">{r.sku}</td><td className="p-2">{r.n}</td>
               <td className="p-2"><MasterSelect raw={r.sku} /></td>
@@ -101,6 +98,13 @@ function SkuMappingPage() {
           ))}
           {!orderSkus.isLoading && !unmatched.length && <tr><td className="p-3 text-muted-foreground" colSpan={4}>Koi unmatched SKU nahi</td></tr>}
         </Table>
+      )}
+      {tab === "unmatched" && unmatched.length > 25 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page + 1} / {Math.ceil(unmatched.length / 25)}</span>
+          <Button size="sm" variant="outline" disabled={(page + 1) * 25 >= unmatched.length} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
       )}
 
       {tab === "merged" && (
