@@ -376,6 +376,24 @@ export type Database = {
         }
         Relationships: []
       }
+      master_skus: {
+        Row: {
+          category: string
+          code: string
+          created_at: string
+        }
+        Insert: {
+          category: string
+          code: string
+          created_at?: string
+        }
+        Update: {
+          category?: string
+          code?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       meesho_catalog_items: {
         Row: {
           catalog_id: string | null
@@ -751,6 +769,35 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      sku_mappings: {
+        Row: {
+          created_at: string
+          mapped_by: string | null
+          master_code: string
+          raw_sku: string
+        }
+        Insert: {
+          created_at?: string
+          mapped_by?: string | null
+          master_code: string
+          raw_sku: string
+        }
+        Update: {
+          created_at?: string
+          mapped_by?: string | null
+          master_code?: string
+          raw_sku?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sku_mappings_master_code_fkey"
+            columns: ["master_code"]
+            isOneToOne: false
+            referencedRelation: "master_skus"
+            referencedColumns: ["code"]
+          },
+        ]
       }
       source_files: {
         Row: {
