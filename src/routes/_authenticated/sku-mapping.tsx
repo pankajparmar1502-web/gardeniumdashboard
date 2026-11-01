@@ -1,0 +1,155 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Plus, Link2, Unlink } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export const Route = createFileRoute("/_authenticated/sku-mapping")({
+  component: SkuMappingPage,
+  head: () => ({ meta: [{ title: "SKU Mapping — Dispatch Desk" }, { name: "description", content: "Master SKU list and manual merging of unmatched order SKUs." }, { property: "og:title", content: "SKU Mapping — Dispatch Desk" }, { property: "og:description", content: "Merge unmatched SKUs into master SKUs." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+});
+
+const CATS = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Irrigation"];
+type Master = { code: string; category: string };
+type Mapping = { raw_sku: string; master_code: string };
+
+function SkuMappingPage() {
+  const qc = useQueryClient();
+  const masters = useQuery({ queryKey: ["master_skus"], queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data as Master[]; } });
+  const maps = useQuery({ queryKey: ["sku_mappings"], queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code").order("raw_sku"); if (error) throw error; return data as Mapping[]; } });
+  const orderSkus = useQuery({ queryKey: ["order_sku_counts"], queryFn: async () => {
+    const counts = new Map<string, number>();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("orders").select("sku").not("sku", "is", null).range(from, from + 999);
+      if (error) throw error;
+      for (const r of data ?? []) { const s = (r.sku ?? "").trim(); if (s) counts.set(s, (counts.get(s) ?? 0) + 1); }
+      if (!data || data.length < 1000) break;
+    }
+    return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
+  } });
+  const [tab, setTab] = useState<"unmatched" | "merged" | "master">("unmatched");
+  const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
+
+  const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => m.code.toUpperCase())), [masters.data]);
+  const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => m.raw_sku)), [maps.data]);
+  const ql = q.trim().toLowerCase();
+  const unmatched = (orderSkus.data ?? []).filter((r) => !masterSet.has(r.sku.toUpperCase()) && !mapSet.has(r.sku) && r.sku.toLowerCase().includes(ql));
+  const countOf = (s: string) => orderSkus.data?.find((r) => r.sku === s)?.n ?? 0;
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
+
+  async function merge(raw: string) {
+    const code = pick[raw]; if (!code) return toast.error("Pehle Master SKU chunein");
+    const { error } = await supabase.from("sku_mappings").insert({ raw_sku: raw, master_code: code });
+    if (error) return toast.error(error.message);
+    toast.success(`${raw} → ${code}`); refresh();
+  }
+  async function unmerge(raw: string) {
+    const { error } = await supabase.from("sku_mappings").delete().eq("raw_sku", raw);
+    if (error) return toast.error(error.message);
+    toast.success("Unmerged"); refresh();
+  }
+  async function addMaster() {
+    const code = newCode.trim().replace(/\s+/g, " "); if (!code) return;
+    const { error } = await supabase.from("master_skus").insert({ code, category: newCat });
+    if (error) return toast.error(error.message);
+    setNewCode(""); toast.success("Master SKU added"); refresh();
+  }
+  async function delMaster(code: string) {
+    const { error } = await supabase.from("master_skus").delete().eq("code", code);
+    if (error) return toast.error(error.message.includes("foreign") ? "Is SKU se merged SKUs hain, pehle unmerge karein" : error.message);
+    refresh();
+  }
+
+  const MasterSelect = ({ raw }: { raw: string }) => (
+    <Select value={pick[raw] ?? ""} onValueChange={(v) => setPick((p) => ({ ...p, [raw]: v }))}>
+      <SelectTrigger className="h-8 w-64"><SelectValue placeholder="Master SKU chunein" /></SelectTrigger>
+      <SelectContent className="max-h-80">
+        {CATS.map((c) => (masters.data ?? []).filter((m) => m.category === c).map((m) => <SelectItem key={m.code} value={m.code}>{m.code}</SelectItem>))}
+      </SelectContent>
+    </Select>
+  );
+
+  const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
+  const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="SKU Mapping" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
+      <div className="flex flex-wrap items-center gap-2">
+        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`]] as const).map(([k, l]) => (
+          <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
+        ))}
+        <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+
+      {tab === "unmatched" && (
+        <Table head={["Order SKU", "Orders", "Merge into", ""]}>
+          {orderSkus.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={4}>Loading…</td></tr>}
+          {unmatched.map((r) => (
+            <tr key={r.sku} className="border-t">
+              <td className="p-2 font-mono">{r.sku}</td><td className="p-2">{r.n}</td>
+              <td className="p-2"><MasterSelect raw={r.sku} /></td>
+              <td className="p-2"><Button size="sm" onClick={() => merge(r.sku)}><Link2 className="mr-1 h-4 w-4" />Merge</Button></td>
+            </tr>
+          ))}
+          {!orderSkus.isLoading && !unmatched.length && <tr><td className="p-3 text-muted-foreground" colSpan={4}>Koi unmatched SKU nahi</td></tr>}
+        </Table>
+      )}
+
+      {tab === "merged" && (
+        <Table head={["Order SKU", "Orders", "Master SKU", ""]}>
+          {mergedRows.map((m) => (
+            <tr key={m.raw_sku} className="border-t">
+              <td className="p-2 font-mono">{m.raw_sku}</td><td className="p-2">{countOf(m.raw_sku)}</td>
+              <td className="p-2 font-mono font-medium">{m.master_code}</td>
+              <td className="p-2"><Button size="sm" variant="outline" onClick={() => unmerge(m.raw_sku)}><Unlink className="mr-1 h-4 w-4" />Unmerge</Button></td>
+            </tr>
+          ))}
+          {!mergedRows.length && <tr><td className="p-3 text-muted-foreground" colSpan={4}>Abhi kuch merge nahi kiya</td></tr>}
+        </Table>
+      )}
+
+      {tab === "master" && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {["All", ...CATS].map((c) => <Button key={c} size="sm" variant={cat === c ? "secondary" : "ghost"} onClick={() => setCat(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : (masters.data ?? []).filter((m) => m.category === c).length})</Button>)}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3">
+            <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
+            <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+            <Button size="sm" onClick={addMaster}><Plus className="mr-1 h-4 w-4" />Add</Button>
+          </div>
+          <Table head={["Master SKU", "Category", "Merged SKUs", ""]}>
+            {masterRows.map((m) => {
+              const merged = (maps.data ?? []).filter((x) => x.master_code === m.code).length;
+              return (
+                <tr key={m.code} className="border-t">
+                  <td className="p-2 font-mono">{m.code}</td><td className="p-2">{m.category}</td><td className="p-2">{merged}</td>
+                  <td className="p-2">{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</td>
+                </tr>
+              );
+            })}
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+  return (
+    <div className="overflow-x-auto rounded-md border bg-card">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/50 text-left"><tr>{head.map((h, i) => <th key={i} className="p-2 font-medium">{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
