@@ -21,6 +21,7 @@ import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedMeeshoCatalogRouteImport } from './routes/_authenticated/meesho-catalog'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSkuMappingRouteImport } from './routes/_authenticated/sku-mapping'
 import { Route as AuthenticatedTasksRouteImport } from './routes/_authenticated/tasks'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
@@ -91,6 +92,11 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSkuMappingRoute = AuthenticatedSkuMappingRouteImport.update({
+  id: '/sku-mapping',
+  path: '/sku-mapping',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTasksRoute = AuthenticatedTasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sku-mapping': typeof AuthenticatedSkuMappingRoute
   '/tasks': typeof AuthenticatedTasksRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/users': typeof AuthenticatedUsersRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sku-mapping': typeof AuthenticatedSkuMappingRoute
   '/tasks': typeof AuthenticatedTasksRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/users': typeof AuthenticatedUsersRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/_authenticated/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/sku-mapping': typeof AuthenticatedSkuMappingRoute
   '/_authenticated/tasks': typeof AuthenticatedTasksRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/meesho-catalog'
     | '/reports'
     | '/settings'
+    | '/sku-mapping'
     | '/tasks'
     | '/upload'
     | '/users'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/meesho-catalog'
     | '/reports'
     | '/settings'
+    | '/sku-mapping'
     | '/tasks'
     | '/upload'
     | '/users'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | '/_authenticated/meesho-catalog'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
+    | '/_authenticated/sku-mapping'
     | '/_authenticated/tasks'
     | '/_authenticated/upload'
     | '/_authenticated/users'
@@ -360,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/sku-mapping': {
+      id: '/_authenticated/sku-mapping'
+      path: '/sku-mapping'
+      fullPath: '/sku-mapping'
+      preLoaderRoute: typeof AuthenticatedSkuMappingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tasks': {
       id: '/_authenticated/tasks'
       path: '/tasks'
@@ -429,6 +448,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMeeshoCatalogRoute: typeof AuthenticatedMeeshoCatalogRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSkuMappingRoute: typeof AuthenticatedSkuMappingRoute
   AuthenticatedTasksRoute: typeof AuthenticatedTasksRoute
   AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
@@ -447,6 +467,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMeeshoCatalogRoute: AuthenticatedMeeshoCatalogRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSkuMappingRoute: AuthenticatedSkuMappingRoute,
   AuthenticatedTasksRoute: AuthenticatedTasksRoute,
   AuthenticatedUploadRoute: AuthenticatedUploadRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,

@@ -42,3 +42,4 @@
 - [x] Extraction engine: extra fields, raw text, page no, confidence, scanned-PDF AI fallback, Extraction Review page
 
 - [x] Dashboard redesign: top date/sync strip, 5 number cards, risk % strip, firm/platform bars, 7-day trend; grouped sidebar with Review count; phone-friendly cards.
+- [x] SKU Mapping tab (manual merge only, user merges)
