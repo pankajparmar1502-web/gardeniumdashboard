@@ -45,25 +45,25 @@ function SkuMappingPage() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
   async function merge(raw: string) {
-    const code = pick[raw]; if (!code) return toast.error("Pehle Master SKU chunein");
+    const code = pick[raw]; if (!code) { toast.error("Pehle Master SKU chunein"); return; }
     const { error } = await supabase.from("sku_mappings").insert({ raw_sku: raw, master_code: code });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success(`${raw} → ${code}`); refresh();
   }
   async function unmerge(raw: string) {
     const { error } = await supabase.from("sku_mappings").delete().eq("raw_sku", raw);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Unmerged"); refresh();
   }
   async function addMaster() {
     const code = newCode.trim().replace(/\s+/g, " "); if (!code) return;
     const { error } = await supabase.from("master_skus").insert({ code, category: newCat });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     setNewCode(""); toast.success("Master SKU added"); refresh();
   }
   async function delMaster(code: string) {
     const { error } = await supabase.from("master_skus").delete().eq("code", code);
-    if (error) return toast.error(error.message.includes("foreign") ? "Is SKU se merged SKUs hain, pehle unmerge karein" : error.message);
+    if (error) { toast.error(error.message.includes("foreign") ? "Is SKU se merged SKUs hain, pehle unmerge karein" : error.message); return; }
     refresh();
   }
 
