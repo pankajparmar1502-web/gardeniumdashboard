@@ -46,7 +46,7 @@ function SkuMappingPage() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
   async function merge(raw: string) {
-    const typed = (pick[raw] ?? "").trim(); const code = (masters.data ?? []).find((m) => m.code.toUpperCase() === typed.toUpperCase())?.code; if (!code) { toast.error("List me se sahi Master SKU chunein"); return; }
+    const typed = (pick[raw] ?? suggestions.get(raw) ?? "").trim(); const code = (masters.data ?? []).find((m) => m.code.toUpperCase() === typed.toUpperCase())?.code; if (!code) { toast.error("List me se sahi Master SKU chunein"); return; }
     const { error } = await supabase.from("sku_mappings").insert({ raw_sku: raw, master_code: code });
     if (error) { toast.error(error.message); return; }
     toast.success(`${raw} → ${code}`); refresh();
@@ -68,8 +68,27 @@ function SkuMappingPage() {
     refresh();
   }
 
+  const suggestions = useMemo(() => {
+    const toks = (s: string) => s.toUpperCase().replace(/^\s*\([A-Z]+\)\s*/, "").split(/[^A-Z0-9.]+/).filter(Boolean);
+    const ms = (masters.data ?? []).map((m) => ({ code: m.code, t: toks(m.code) })).filter((m) => m.t.length);
+    const out = new Map<string, string>();
+    for (const r of orderSkus.data ?? []) {
+      const rt = new Set(toks(r.sku)); const flat = r.sku.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      let best = ""; let score = 0;
+      for (const m of ms) {
+        const all = m.t.every((t) => rt.has(t)) || flat === m.t.join("");
+        if (!all) continue;
+        const extraNums = [...rt].filter((t) => /\d/.test(t) && !m.t.includes(t)).length;
+        const s = m.t.length * 10 - extraNums * 5;
+        if (s > score) { score = s; best = m.code; }
+      }
+      if (best) out.set(r.sku, best);
+    }
+    return out;
+  }, [masters.data, orderSkus.data]);
+
   const MasterSelect = ({ raw }: { raw: string }) => (
-    <Input list="master-sku-list" className="h-8 w-64" placeholder="Master SKU type karein" value={pick[raw] ?? ""} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [raw]: v })); }} />
+    <Input list="master-sku-list" className="h-8 w-64" placeholder="Master SKU type karein" value={pick[raw] ?? suggestions.get(raw) ?? ""} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [raw]: v })); }} />
   );
 
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
