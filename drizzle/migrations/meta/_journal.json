@@ -127,6 +127,13 @@
       "when": 1793533597780,
       "tag": "0017_sku_master_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793615344347,
+      "tag": "0018_marketplace_settlements",
+      "breakpoints": true
     }
   ]
 }
