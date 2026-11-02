@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { parseSettlement, settlementFirm, SETTLEMENT_ROOT } from "./settlements";
+import { parseSettlementFile, settlementFirm, SETTLEMENT_ROOT } from "./settlements";
 
 /** Reads new/changed payment Excel files under PAYMENTS DATA in Drive (a few per call). */
 export const syncSettlements = createServerFn({ method: "POST" })
@@ -20,7 +20,7 @@ export const syncSettlements = createServerFn({ method: "POST" })
     for (const f of batch) {
       const path = f.path.join(" / ");
       try {
-        const parsed = parseSettlement(await downloadDriveFile(f.id));
+        const parsed = parseSettlementFile(await downloadDriveFile(f.id), f.name);
         const firm = settlementFirm(f.path, f.name);
         const platform = parsed?.platform ?? "Unknown";
         const { error: fe } = await supabase.from("settlement_files").upsert({ drive_file_id: f.id, file_name: f.name, drive_path: path, platform, firm, modified_time: f.modifiedTime, status: parsed ? "PROCESSED" : "IGNORED", error: parsed ? null : "Not a Meesho/Flipkart payment file", line_count: parsed?.lines.length ?? 0, synced_at: new Date().toISOString() });
