@@ -27,3 +27,22 @@ describe("marketplace settlements", () => {
     expect(settlementFirm(["2026", "NOVEMBER"], "x.xlsx")).toBe("Unknown firm");
   });
 });
+
+describe("payment folder and zip files", () => {
+  it("matches the Drive folder 'PAYMENT DATA' with extra spaces or plural", async () => {
+    const { sameFolderName } = await import("@/lib/drive.server");
+    expect(sameFolderName("PAYMENT DATA                ", "PAYMENT DATA")).toBe(true);
+    expect(sameFolderName("Payments Data", "PAYMENT DATA")).toBe(true);
+    expect(sameFolderName("ORDER DATA", "PAYMENT DATA")).toBe(false);
+  });
+  it("reads a Meesho payment xlsx packed inside a zip", async () => {
+    const { zipSync } = await import("fflate");
+    const { parseSettlementFile } = await import("@/lib/settlements");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["x"], ["Sub Order No", "Payment Date", "Final Settlement Amount"], [], ["1_1", "2026-11-02", "50"]]), "Order Payments");
+    const zip = zipSync({ "pay.xlsx": new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" })) });
+    const p = parseSettlementFile(zip, "meesho.zip");
+    expect(p?.platform).toBe("Meesho");
+    expect(p?.lines[0]?.settlement).toBe(50);
+  });
+});

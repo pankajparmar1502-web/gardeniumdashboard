@@ -1,8 +1,9 @@
 // Pure parser for Meesho / Flipkart payment Excel files. No I/O; amounts as signed rupees.
 import * as XLSX from "xlsx";
+import { unzipSync } from "fflate";
 import { firmOf } from "./firms";
 
-export const SETTLEMENT_ROOT = "PAYMENTS DATA";
+export const SETTLEMENT_ROOT = "PAYMENT DATA";
 export const AMOUNT_FIELDS = ["sale", "sale_return", "commission", "shipping", "return_charges", "ads", "tax", "recovery", "compensation", "other", "settlement"] as const;
 export type AmountField = (typeof AMOUNT_FIELDS)[number];
 export const AMOUNT_LABELS: Record<AmountField, string> = {
@@ -120,6 +121,15 @@ function flipkart(wb: XLSX.WorkBook): SettlementLine[] {
   }
   return out;
 }
+
+/** Reads an .xlsx or a .zip holding payment .xlsx files (Meesho downloads come zipped). */
+export function parseSettlementFile(bytes: Uint8Array, fileName: string): ParsedSettlement | null {
+  if (!/\.zip$/i.test(fileName.trim()) && !(bytes[0] === 0x50 && bytes[1] === 0x4b && !isWorkbook(bytes))) return parseSettlement(bytes);
+  const parts = Object.entries(unzipSync(bytes)).filter(([n]) => /\.xlsx?$/i.test(n) && !n.startsWith("__MACOSX")).map(([, b]) => parseSettlement(b)).filter((p): p is ParsedSettlement => !!p);
+  const first = parts[0]; if (!first) return null;
+  return { platform: first.platform, lines: parts.flatMap((p) => p.lines) };
+}
+function isWorkbook(bytes: Uint8Array) { try { return Object.keys(unzipSync(bytes, { filter: (f) => f.name === "[Content_Types].xml" })).length > 0; } catch { return false; } }
 
 export function parseSettlement(bytes: Uint8Array): ParsedSettlement | null {
   const wb = XLSX.read(bytes, { type: "array" });

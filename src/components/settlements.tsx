@@ -45,7 +45,7 @@ export function SettlementsPanel({ from, to }: { from: string; to: string }) {
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center gap-2">
       <Button onClick={runSync} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{busy ? "Reading Drive…" : "Sync payments from Drive now"}</Button>
-      <span className="text-sm text-muted-foreground">Folder: PAYMENTS DATA / Year / Month / Platform / Firm{last ? ` · Last synced ${new Date(last).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}</span>
+      <span className="text-sm text-muted-foreground">Folder: PAYMENT DATA / Year / Month / Date (firm name in folder or file name){last ? ` · Last synced ${new Date(last).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}</span>
       <div className="ml-auto flex gap-2"><Button variant="outline" size="sm" onClick={() => download("xlsx")} disabled={!rows.length}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button><Button variant="outline" size="sm" onClick={() => download("pdf")} disabled={!rows.length}><FileText className="mr-1 h-4 w-4" />PDF</Button></div>
     </div>
     <div className="grid gap-3 sm:grid-cols-3"><ExpenseSelect label="Platform" value={platform} values={["All platforms", "Meesho", "Flipkart"]} onChange={setPlatform} /><ExpenseSelect label="Firm" value={firm} values={["All firms", ...firms]} onChange={setFirm} /><label className="space-y-1.5 text-sm">Search<Input placeholder="Order ID, SKU or status" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} /></label></div>
