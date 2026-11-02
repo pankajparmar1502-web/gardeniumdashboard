@@ -9,6 +9,7 @@ import { ExpenseSelect } from "@/components/expense-dialog";
 import { syncSettlements, settlementLines } from "@/lib/settlements.functions";
 import { AMOUNT_FIELDS, AMOUNT_LABELS, totals, type AmountField } from "@/lib/settlements";
 import { exportSummaryTable } from "@/lib/order-export";
+const SHOWN = AMOUNT_FIELDS.filter((f) => f !== "sale");
 import { inr } from "@/lib/finance";
 
 const CARDS: AmountField[] = ["settlement", "sale_return", "commission", "return_charges", "ads", "tax", "recovery", "compensation"];
@@ -38,9 +39,9 @@ export function SettlementsPanel({ from, to }: { from: string; to: string }) {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Sync failed"); } finally { setBusy(false); }
   }
   async function download(format: "xlsx" | "pdf") {
-    const cols = ["Firm", "Platform", "Orders", ...AMOUNT_FIELDS.map((f) => AMOUNT_LABELS[f])];
-    const body = groups.map((g) => [g.firm, g.platform, g.orders, ...AMOUNT_FIELDS.map((f) => g.t[f])]);
-    await exportSummaryTable(format, cols, body, [["Period", `${from} to ${to}`], ["Filters", `${platform} / ${firm}`], ...AMOUNT_FIELDS.map((f) => [AMOUNT_LABELS[f], t[f]])], "Marketplace Settlements", `settlements_${from}_${to}`);
+    const cols = ["Firm", "Platform", "Orders", ...SHOWN.map((f) => AMOUNT_LABELS[f])];
+    const body = groups.map((g) => [g.firm, g.platform, g.orders, ...SHOWN.map((f) => g.t[f])]);
+    await exportSummaryTable(format, cols, body, [["Period", `${from} to ${to}`], ["Filters", `${platform} / ${firm}`], ...SHOWN.map((f) => [AMOUNT_LABELS[f], t[f]])], "Marketplace Settlements", `settlements_${from}_${to}`);
   }
   const last = q.data?.files[0]?.synced_at;
 
