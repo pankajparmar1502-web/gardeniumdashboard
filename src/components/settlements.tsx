@@ -1,0 +1,64 @@
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { RefreshCw, FileSpreadsheet, FileText } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ExpenseSelect } from "@/components/expense-dialog";
+import { syncSettlements, settlementLines } from "@/lib/settlements.functions";
+import { AMOUNT_FIELDS, AMOUNT_LABELS, totals, type AmountField } from "@/lib/settlements";
+import { exportSummaryTable } from "@/lib/order-export";
+import { inr } from "@/lib/finance";
+
+const CARDS: AmountField[] = ["settlement", "sale", "sale_return", "commission", "shipping", "return_charges", "ads", "tax", "recovery", "compensation"];
+
+export function SettlementsPanel({ from, to }: { from: string; to: string }) {
+  const load = useServerFn(settlementLines); const sync = useServerFn(syncSettlements); const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["settlements", from, to], queryFn: () => load({ data: { from, to } }) });
+  const [platform, setPlatform] = useState("All platforms"); const [firm, setFirm] = useState("All firms"); const [search, setSearch] = useState(""); const [busy, setBusy] = useState(false); const [page, setPage] = useState(0);
+  const all = q.data?.lines ?? [];
+  const firms = useMemo(() => [...new Set(all.map((l) => l.firm))].sort(), [all]);
+  const s = search.trim().toLowerCase();
+  const rows = all.filter((l) => (platform === "All platforms" || l.platform === platform) && (firm === "All firms" || l.firm === firm) && (!s || [l.ref, l.sku, l.status].some((v) => v?.toLowerCase().includes(s))));
+  const t = totals(rows);
+  const groups = useMemo(() => { const m = new Map<string, typeof rows>(); for (const r of rows) { const k = `${r.firm}|${r.platform}`; m.set(k, [...(m.get(k) ?? []), r]); } return [...m].map(([k, v]) => ({ firm: v[0]?.firm ?? k, platform: v[0]?.platform ?? "", orders: v.filter((x) => x.kind === "order").length, t: totals(v) })).sort((a, b) => b.t.settlement - a.t.settlement); }, [rows]);
+  const orders = rows.filter((r) => r.kind === "order"); const pages = Math.max(1, Math.ceil(orders.length / 25)); const cur = Math.min(page, pages - 1);
+
+  async function runSync() {
+    setBusy(true);
+    try {
+      let r = await sync(); let n = r.processed, guard = 0;
+      while (r.remaining > 0 && guard++ < 10) { r = await sync(); n += r.processed; }
+      toast.success(`${r.found} payment files found · ${n} read${r.remaining ? ` · ${r.remaining} still waiting, press again` : ""}`);
+      if (r.errors.length) toast.error(r.errors.slice(0, 3).join("\n"));
+      await qc.invalidateQueries({ queryKey: ["settlements"] });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Sync failed"); } finally { setBusy(false); }
+  }
+  async function download(format: "xlsx" | "pdf") {
+    const cols = ["Firm", "Platform", "Orders", ...AMOUNT_FIELDS.map((f) => AMOUNT_LABELS[f])];
+    const body = groups.map((g) => [g.firm, g.platform, g.orders, ...AMOUNT_FIELDS.map((f) => g.t[f])]);
+    await exportSummaryTable(format, cols, body, [["Period", `${from} to ${to}`], ["Filters", `${platform} / ${firm}`], ...AMOUNT_FIELDS.map((f) => [AMOUNT_LABELS[f], t[f]])], "Marketplace Settlements", `settlements_${from}_${to}`);
+  }
+  const last = q.data?.files[0]?.synced_at;
+
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center gap-2">
+      <Button onClick={runSync} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{busy ? "Reading Drive…" : "Sync payments from Drive now"}</Button>
+      <span className="text-sm text-muted-foreground">Folder: PAYMENTS DATA / Year / Month / Platform / Firm{last ? ` · Last synced ${new Date(last).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}</span>
+      <div className="ml-auto flex gap-2"><Button variant="outline" size="sm" onClick={() => download("xlsx")} disabled={!rows.length}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button><Button variant="outline" size="sm" onClick={() => download("pdf")} disabled={!rows.length}><FileText className="mr-1 h-4 w-4" />PDF</Button></div>
+    </div>
+    <div className="grid gap-3 sm:grid-cols-3"><ExpenseSelect label="Platform" value={platform} values={["All platforms", "Meesho", "Flipkart"]} onChange={setPlatform} /><ExpenseSelect label="Firm" value={firm} values={["All firms", ...firms]} onChange={setFirm} /><label className="space-y-1.5 text-sm">Search<Input placeholder="Order ID, SKU or status" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} /></label></div>
+    {q.isLoading ? <div className="py-16 text-center text-muted-foreground">Loading payments…</div> : q.isError ? <div className="py-16 text-center text-destructive">Could not load payments.</div> : <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{CARDS.map((f) => <div key={f} className={`rounded-lg border p-3 ${f === "settlement" ? "border-primary bg-primary/5" : ""}`}><div className="text-xs text-muted-foreground">{AMOUNT_LABELS[f]}</div><div className={`mt-1 font-mono text-lg font-semibold ${t[f] < 0 ? "text-destructive" : ""}`}>{inr(t[f])}</div></div>)}</div>
+      <p className="text-xs text-muted-foreground">Payment date wise · {orders.length} order lines · Other adjustments {inr(t.other)}. Minus (−) means money deducted by the platform.</p>
+      <section><h2 className="mb-2 font-semibold">Firm-wise payout</h2><div className="overflow-x-auto border-b"><table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2">Firm</th><th>Platform</th><th className="text-right">Orders</th><th className="text-right">Sales</th><th className="text-right">Returns</th><th className="text-right">Fees</th><th className="text-right">Ads</th><th className="text-right">Tax</th><th className="text-right">Recovery</th><th className="text-right">Net payout</th></tr></thead>
+        <tbody>{groups.map((g) => <tr key={g.firm + g.platform} className="border-b"><td className="py-2 pr-2">{g.firm}</td><td>{g.platform}</td><td className="text-right">{g.orders}</td><td className="text-right font-mono">{inr(g.t.sale)}</td><td className="text-right font-mono">{inr(g.t.sale_return + g.t.return_charges)}</td><td className="text-right font-mono">{inr(g.t.commission + g.t.shipping)}</td><td className="text-right font-mono">{inr(g.t.ads)}</td><td className="text-right font-mono">{inr(g.t.tax)}</td><td className="text-right font-mono">{inr(g.t.recovery)}</td><td className="text-right font-mono font-semibold">{inr(g.t.settlement)}</td></tr>)}
+          {!groups.length && <tr><td colSpan={10} className="py-6 text-muted-foreground">No payments for these dates. Put payment Excel files in Drive and press Sync.</td></tr>}</tbody></table></div></section>
+      <section><h2 className="mb-2 font-semibold">Order-wise payments</h2><div className="overflow-x-auto border-b"><table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2">Date</th><th>Firm</th><th>Platform</th><th>Order</th><th>SKU</th><th>Status</th><th className="text-right">Sale</th><th className="text-right">Deductions</th><th className="text-right">Settlement</th></tr></thead>
+        <tbody>{orders.slice(cur * 25, cur * 25 + 25).map((r, i) => <tr key={`${r.ref}-${i}`} className="border-b"><td className="whitespace-nowrap py-2 pr-2">{r.payment_date}</td><td>{r.firm}</td><td>{r.platform}</td><td className="font-mono text-xs">{r.ref}</td><td>{r.sku}</td><td>{r.status}</td><td className="text-right font-mono">{inr(r.sale)}</td><td className="text-right font-mono">{inr(r.settlement - r.sale)}</td><td className="text-right font-mono">{inr(r.settlement)}</td></tr>)}</tbody></table></div>
+        {pages > 1 && <div className="mt-2 flex items-center gap-2 text-sm"><Button size="sm" variant="outline" disabled={cur === 0} onClick={() => setPage(cur - 1)}>Previous</Button>Page {cur + 1} of {pages}<Button size="sm" variant="outline" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</Button></div>}</section>
+      {!!q.data?.files.some((f) => f.status !== "PROCESSED") && <section><h2 className="mb-2 font-semibold">Files not read</h2><ul className="text-sm text-muted-foreground">{q.data.files.filter((f) => f.status !== "PROCESSED").map((f) => <li key={f.file_name + f.drive_path}>{f.drive_path} / {f.file_name} — {f.error}</li>)}</ul></section>}
+    </>}
+  </div>;
+}

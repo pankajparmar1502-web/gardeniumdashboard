@@ -770,6 +770,122 @@ export type Database = {
         }
         Relationships: []
       }
+      settlement_files: {
+        Row: {
+          drive_file_id: string
+          drive_path: string
+          error: string | null
+          file_name: string
+          firm: string
+          line_count: number
+          modified_time: string | null
+          platform: string
+          status: string
+          synced_at: string
+        }
+        Insert: {
+          drive_file_id: string
+          drive_path?: string
+          error?: string | null
+          file_name: string
+          firm: string
+          line_count?: number
+          modified_time?: string | null
+          platform: string
+          status?: string
+          synced_at?: string
+        }
+        Update: {
+          drive_file_id?: string
+          drive_path?: string
+          error?: string | null
+          file_name?: string
+          firm?: string
+          line_count?: number
+          modified_time?: string | null
+          platform?: string
+          status?: string
+          synced_at?: string
+        }
+        Relationships: []
+      }
+      settlement_lines: {
+        Row: {
+          ads: number
+          commission: number
+          compensation: number
+          drive_file_id: string
+          firm: string
+          id: string
+          kind: string
+          other: number
+          payment_date: string | null
+          platform: string
+          recovery: number
+          ref: string | null
+          return_charges: number
+          sale: number
+          sale_return: number
+          settlement: number
+          shipping: number
+          sku: string | null
+          status: string | null
+          tax: number
+        }
+        Insert: {
+          ads?: number
+          commission?: number
+          compensation?: number
+          drive_file_id: string
+          firm: string
+          id?: string
+          kind: string
+          other?: number
+          payment_date?: string | null
+          platform: string
+          recovery?: number
+          ref?: string | null
+          return_charges?: number
+          sale?: number
+          sale_return?: number
+          settlement?: number
+          shipping?: number
+          sku?: string | null
+          status?: string | null
+          tax?: number
+        }
+        Update: {
+          ads?: number
+          commission?: number
+          compensation?: number
+          drive_file_id?: string
+          firm?: string
+          id?: string
+          kind?: string
+          other?: number
+          payment_date?: string | null
+          platform?: string
+          recovery?: number
+          ref?: string | null
+          return_charges?: number
+          sale?: number
+          sale_return?: number
+          settlement?: number
+          shipping?: number
+          sku?: string | null
+          status?: string | null
+          tax?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "settlement_lines_drive_file_id_fkey"
+            columns: ["drive_file_id"]
+            isOneToOne: false
+            referencedRelation: "settlement_files"
+            referencedColumns: ["drive_file_id"]
+          },
+        ]
+      }
       sku_mappings: {
         Row: {
           created_at: string
