@@ -21,7 +21,19 @@ export const syncSettlements = createServerFn({ method: "POST" })
       const path = f.path.join(" / ");
       try {
         const parsed = parseSettlementFile(await downloadDriveFile(f.id), f.name);
-        const firm = settlementFirm(f.path, f.name);
+        let firm = settlementFirm(f.path, f.name);
+        if (firm === "Unknown firm" && parsed) {
+          // Identify the seller account from the orders already imported from label PDFs.
+          const refs = [...new Set(parsed.lines.map((l) => l.ref).filter((r): r is string => !!r))];
+          const keys = [...refs, ...refs.map((r) => "OD" + r), ...refs.map((r) => "OD" + r.slice(0, -1) + "0")];
+          const votes = new Map<string, number>();
+          for (let i = 0; i < keys.length; i += 150) {
+            const { data: hit } = await supabase.from("orders").select("firm").in("order_number", keys.slice(i, i + 150)).not("firm", "is", null);
+            for (const h of hit ?? []) votes.set(h.firm!, (votes.get(h.firm!) ?? 0) + 1);
+          }
+          const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+          if (best) firm = best[0];
+        }
         const platform = parsed?.platform ?? "Unknown";
         const { error: fe } = await supabase.from("settlement_files").upsert({ drive_file_id: f.id, file_name: f.name, drive_path: path, platform, firm, modified_time: f.modifiedTime, status: parsed ? "PROCESSED" : "IGNORED", error: parsed ? null : "Not a Meesho/Flipkart payment file", line_count: parsed?.lines.length ?? 0, synced_at: new Date().toISOString() });
         if (fe) throw new Error(fe.message);
