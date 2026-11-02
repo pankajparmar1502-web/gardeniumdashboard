@@ -51,17 +51,19 @@ export async function listDrivePdfs(rootName: string): Promise<DrivePdf[]> {
 }
 
 export type DriveSheet = { id: string; name: string; path: string[]; modifiedTime: string | null };
-/** All .xlsx files under a root folder (payment settlement reports). */
+/** Folder-name match ignoring case, extra spaces and a plural S ("PAYMENT DATA" = "PAYMENTS DATA  "). */
+export const sameFolderName = (a: string, b: string) => { const n = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/^payments\b/, "payment"); return n(a) === n(b); };
+/** All .xlsx / .zip files under a root folder (payment settlement reports). */
 export async function listDriveSheets(rootName: string): Promise<DriveSheet[]> {
-  const esc = rootName.trim().replace(/'/g, "\\'");
-  const roots = (await list(`mimeType='${FOLDER}' and trashed=false and name contains '${esc}'`)).filter((r) => r.name.trim().toLowerCase() === rootName.trim().toLowerCase());
+  const word = (rootName.trim().split(/\s+/)[0] ?? rootName).replace(/s$/i, "").replace(/'/g, "\\'");
+  const roots = (await list(`mimeType='${FOLDER}' and trashed=false and name contains '${word}'`)).filter((r) => sameFolderName(r.name, rootName));
   if (!roots.length) throw new Error(`Drive folder "${rootName}" was not found`);
   const out: DriveSheet[] = []; const queue = roots.map((r) => ({ id: r.id, path: [] as string[] }));
   while (queue.length) {
     const cur = queue.shift(); if (!cur) break;
     for (const f of await list(`'${cur.id}' in parents and trashed=false`)) {
       if (f.mimeType === FOLDER) queue.push({ id: f.id, path: [...cur.path, f.name.trim()] });
-      else if (/\.xlsx?$/i.test(f.name) || f.mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") out.push({ id: f.id, name: f.name.trim(), path: cur.path, modifiedTime: f.modifiedTime ?? null });
+      else if (/\.(xlsx?|zip)$/i.test(f.name.trim()) || f.mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") out.push({ id: f.id, name: f.name.trim(), path: cur.path, modifiedTime: f.modifiedTime ?? null });
     }
   }
   return out;
