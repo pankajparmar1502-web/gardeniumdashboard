@@ -22,21 +22,23 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 export function toIsoDate(v: unknown): string | null {
   if (typeof v === "number" && v > 20000 && v < 80000) { const d = XLSX.SSF.parse_date_code(v); return `${d.y}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}`; }
   const s = String(v ?? "").trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); if (m) return `${m[3]}-${(m[2] ?? "").padStart(2, "0")}-${(m[1] ?? "").padStart(2, "0")}`;
   return null;
 }
 function grid(wb: XLSX.WorkBook, name: string): Grid | null {
   const key = wb.SheetNames.find((n) => norm(n) === norm(name)); if (!key) return null;
-  return XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[key], { header: 1, raw: true, defval: null });
+  const ws = wb.Sheets[key]; if (!ws) return null;
+  return XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
 }
 /** Finds the header row containing `first`; returns column lookup helpers and data rows. */
 function table(g: Grid | null, first: string) {
   if (!g) return null;
   const h = g.findIndex((r) => r.some((c) => norm(c).startsWith(first)));
   if (h < 0) return null;
-  const head = g[h].map(norm);
+  const head = (g[h] ?? []).map(norm);
   const cols = (...starts: string[]) => head.flatMap((c, i) => (starts.some((s) => c.startsWith(s)) ? [i] : []));
-  return { cols, rows: g.slice(h + 1) };
+  const col = (...starts: string[]) => cols(...starts)[0] ?? -1;
+  return { cols, col, rows: g.slice(h + 1) };
 }
 const sum = (r: unknown[], idx: number[]) => idx.reduce((a, i) => a + num(r[i]), 0);
 function line(base: Partial<SettlementLine>): SettlementLine {
@@ -53,7 +55,7 @@ function meesho(wb: XLSX.WorkBook): SettlementLine[] {
   const t = table(grid(wb, "Order Payments"), "sub order no");
   if (t) {
     const c = {
-      id: t.cols("sub order no")[0], date: t.cols("payment date")[0], sku: t.cols("supplier sku")[0], st: t.cols("live order status")[0],
+      id: t.col("sub order no"), date: t.col("payment date"), sku: t.col("supplier sku"), st: t.col("live order status"),
       settle: t.cols("final settlement amount"), sale: t.cols("total sale amount"), ret: t.cols("total sale return amount"),
       comm: t.cols("meesho commission (", "meesho gold platform fee", "meesho mall platform fee", "fixed fee", "warehousing fee", "net other support service charges"),
       ship: t.cols("shipping charge"), rch: t.cols("return premium", "return shipping charge"),
@@ -70,17 +72,17 @@ function meesho(wb: XLSX.WorkBook): SettlementLine[] {
   }
   const ads = table(grid(wb, "Ads Cost"), "deduction duration");
   if (ads) {
-    const [dur, date, camp] = [ads.cols("deduction duration")[0], ads.cols("deduction date")[0], ads.cols("campaign id")[0]]; const total = ads.cols("total ads cost");
+    const [dur, date, camp] = [ads.col("deduction duration"), ads.col("deduction date"), ads.col("campaign id")]; const total = ads.cols("total ads cost");
     for (const r of ads.rows) { const d = toIsoDate(r[date]); if (!d) continue; const v = sum(r, total); out.push(line({ kind: "ads", payment_date: d, ref: `${str(r[camp]) ?? ""} ${str(r[dur]) ?? ""}`.trim(), ads: v, settlement: v })); }
   }
   const rec = table(grid(wb, "Compensation and Recovery"), "date");
   if (rec) {
-    const [date, prog, reason] = [rec.cols("date")[0], rec.cols("program name")[0], rec.cols("reason")[0]]; const amt = rec.cols("amount");
+    const [date, prog, reason] = [rec.col("date"), rec.col("program name"), rec.col("reason")]; const amt = rec.cols("amount");
     for (const r of rec.rows) { const d = toIsoDate(r[date]); if (!d) continue; const v = sum(r, amt); out.push(line({ kind: "recovery", payment_date: d, ref: str(r[prog]), status: str(r[reason]), [v < 0 ? "recovery" : "compensation"]: v, settlement: v })); }
   }
   const ref = table(grid(wb, "Referral Payments"), "reward id");
   if (ref) {
-    const [id, date] = [ref.cols("reward id")[0], ref.cols("payment date")[0]]; const amt = ref.cols("net referral amount");
+    const [id, date] = [ref.col("reward id"), ref.col("payment date")]; const amt = ref.cols("net referral amount");
     for (const r of ref.rows) { const d = toIsoDate(r[date]); if (!d) continue; const v = sum(r, amt); out.push(line({ kind: "referral", payment_date: d, ref: str(r[id]), compensation: v, settlement: v })); }
   }
   return out;
@@ -98,7 +100,7 @@ function flipkart(wb: XLSX.WorkBook): SettlementLine[] {
   const t = table(grid(wb, "Orders"), "neft id");
   if (t) {
     const c = {
-      item: t.cols("order item id")[0], date: t.cols("payment date")[0], sku: t.cols("seller sku")[0], st: t.cols("item return status")[0],
+      item: t.col("order item id"), date: t.col("payment date"), sku: t.col("seller sku"), st: t.col("item return status"),
       settle: t.cols("bank settlement value"), sale: t.cols("sale amount (rs.)"), ret: t.cols("refund"), tax: t.cols("taxes"),
       ship: t.cols("shipping fee"), rch: t.cols("reverse shipping fee"), fee: t.cols("marketplace fee"),
     };
@@ -110,7 +112,7 @@ function flipkart(wb: XLSX.WorkBook): SettlementLine[] {
   }
   for (const [name, field] of FK_SHEETS) {
     const s = table(grid(wb, name), name === "TCS_Recovery" ? "settlement value" : "neft id"); if (!s) continue;
-    const settle = s.cols("settlement value"); const date = s.cols("payment date", "purchase date")[0]; const neft = s.cols("neft id")[0];
+    const settle = s.cols("settlement value"); const date = s.col("payment date", "purchase date"); const neft = s.col("neft id");
     for (const r of s.rows) {
       if (!settle.some((i) => r[i] !== null && r[i] !== "" && Number.isFinite(Number(r[i])))) continue;
       const v = sum(r, settle); out.push(line({ kind: name.toLowerCase(), payment_date: toIsoDate(r[date]), ref: str(r[neft]), [field]: v, settlement: v }));

@@ -22,7 +22,7 @@ export function SettlementsPanel({ from, to }: { from: string; to: string }) {
   const s = search.trim().toLowerCase();
   const rows = all.filter((l) => (platform === "All platforms" || l.platform === platform) && (firm === "All firms" || l.firm === firm) && (!s || [l.ref, l.sku, l.status].some((v) => v?.toLowerCase().includes(s))));
   const t = totals(rows);
-  const groups = useMemo(() => { const m = new Map<string, typeof rows>(); for (const r of rows) { const k = `${r.firm}|${r.platform}`; m.set(k, [...(m.get(k) ?? []), r]); } return [...m].map(([k, v]) => ({ firm: k.split("|")[0], platform: k.split("|")[1], orders: v.filter((x) => x.kind === "order").length, t: totals(v) })).sort((a, b) => b.t.settlement - a.t.settlement); }, [rows]);
+  const groups = useMemo(() => { const m = new Map<string, typeof rows>(); for (const r of rows) { const k = `${r.firm}|${r.platform}`; m.set(k, [...(m.get(k) ?? []), r]); } return [...m].map(([k, v]) => ({ firm: v[0]?.firm ?? k, platform: v[0]?.platform ?? "", orders: v.filter((x) => x.kind === "order").length, t: totals(v) })).sort((a, b) => b.t.settlement - a.t.settlement); }, [rows]);
   const orders = rows.filter((r) => r.kind === "order"); const pages = Math.max(1, Math.ceil(orders.length / 25)); const cur = Math.min(page, pages - 1);
 
   async function runSync() {
