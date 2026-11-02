@@ -31,6 +31,14 @@ export const syncSettlements = createServerFn({ method: "POST" })
             const { data: hit } = await supabase.from("orders").select("firm").in("order_number", keys.slice(i, i + 150)).not("firm", "is", null);
             for (const h of hit ?? []) votes.set(h.firm!, (votes.get(h.firm!) ?? 0) + 1);
           }
+          if (!votes.size) {
+            // Fallback: which firm sells these SKUs on the same platform.
+            const skus = [...new Set(parsed.lines.map((l) => l.sku).filter((s): s is string => !!s))].slice(0, 150);
+            if (skus.length) {
+              const { data: hit } = await supabase.from("orders").select("firm").eq("marketplace", parsed.platform).in("sku", skus).not("firm", "is", null).limit(1000);
+              for (const h of hit ?? []) votes.set(h.firm!, (votes.get(h.firm!) ?? 0) + 1);
+            }
+          }
           const best = [...votes].sort((a, b) => b[1] - a[1])[0];
           if (best) firm = best[0];
         }
