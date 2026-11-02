@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { parseSettlement, settlementFirm, SETTLEMENT_ROOT } from "./settlements";
-import { downloadDriveFile, listDriveSheets } from "./drive.server";
 
 /** Reads new/changed payment Excel files under PAYMENTS DATA in Drive (a few per call). */
 export const syncSettlements = createServerFn({ method: "POST" })
@@ -11,6 +10,7 @@ export const syncSettlements = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: staff } = await supabase.rpc("is_staff", { _user_id: userId });
     if (!staff) throw new Error("Only staff can sync payments.");
+    const { downloadDriveFile, listDriveSheets } = await import("./drive.server");
     const files = await listDriveSheets(SETTLEMENT_ROOT);
     const { data: known, error } = await supabase.from("settlement_files").select("drive_file_id, modified_time, status");
     if (error) throw new Error("Could not read synced files.");
