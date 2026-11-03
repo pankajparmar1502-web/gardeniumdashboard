@@ -13,7 +13,7 @@ import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
-import { inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
+import { groupRelated, inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
 
 const todayIST = () => istDate(new Date().toISOString())!;
 const DASH_FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
@@ -41,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -63,7 +63,7 @@ function Dashboard() {
       const perDay = tally(live, (o) => o.d as string);
       return {
         s: settings.data, rows, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
-        top: [...flagged].sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0)).slice(0, 12), flaggedCount: flagged.length, clusters,
+        top: topGroups(flagged, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
         platforms: tally(rows, (o) => platformOf(o)), firms: tally(rows, (o) => companyOf(o)),
@@ -193,17 +193,25 @@ function Card({ label, value, sub, icon, className = "" }: { label: string; valu
   );
 }
 
+function topGroups(rows: any[], limit: number) {
+  const out: any[] = [];
+  for (const g of groupRelated(rows)) { if (out.length >= limit) break; out.push(...g.map((x) => x.row)); }
+  return out;
+}
+
 function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
   if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</div>;
+  const items = groupRelated(rows).flat();
+  const tag = (x: { size: number; first: boolean }) => x.size > 1 && x.first ? <span className="ml-2 rounded bg-risk-yellow-soft px-1.5 py-0.5 text-[10px] font-semibold text-risk-yellow">{x.size} orders · same customer/address</span> : null;
   return (
     <>
       <div className="hidden max-h-[480px] overflow-auto md:block">
         <table className="w-full text-sm">
           <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
           <tbody>
-            {rows.map((o) => (
-              <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
-                <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
+            {items.map((x) => { const o = x.row; return (
+              <tr key={o.id} className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} ${x.size > 1 && !x.first ? "border-b-0" : "border-b"} last:border-b-0`}>
+                <td className="whitespace-nowrap px-5 py-2.5"><RiskBadge level={o.risk_level} short />{tag(x)}</td>
                 <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
                 <td className="px-2 py-2.5 text-xs font-medium">{platformOf(o)}</td>
                 <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs">{o.sku || "—"}</td>
@@ -213,19 +221,19 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
                 <td className="px-2 py-2.5 text-xs">{o.payment}</td>
                 <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
       </div>
       <div className="max-h-[480px] divide-y overflow-auto md:hidden">
-        {rows.map((o) => (
-          <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="block px-4 py-3 active:bg-muted/50">
-            <div className="flex items-center justify-between gap-2"><RiskBadge level={o.risk_level} short /><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
+        {items.map((x) => { const o = x.row; return (
+          <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className={`block px-4 py-3 active:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""}`}>
+            <div className="flex items-center justify-between gap-2"><span><RiskBadge level={o.risk_level} short />{tag(x)}</span><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
             <div className="mt-2 font-mono text-sm font-medium">{o.sku || "—"}</div>
             <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span className="text-accent-foreground">{o.firm || "—"}</span><span className="font-medium text-foreground">{platformOf(o)}</span><span className="font-mono">{o.order_number}</span><span>{o.payment}</span></div>
             <div className="mt-1 text-xs">{o.customer_name ?? "—"} · <span className="text-muted-foreground">{o.city} {o.pincode}</span></div>
           </Link>
-        ))}
+        ); })}
       </div>
     </>
   );
