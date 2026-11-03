@@ -41,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -324,6 +324,7 @@ const DECISION_TABS = [
 function DecisionTabs({ rows }: { rows: any[] }) {
   const [tab, setTab] = useState<string>("PENDING");
   const inTab = (s: string) => rows.filter((o) => s === "PENDING" ? isPending(o) && o.risk_level !== "GREEN" : o.review_status === s);
+  const noted = rows.filter((o) => (o.review_note ?? "").trim()).sort((a, b) => String(b.reviewed_at ?? "").localeCompare(String(a.reviewed_at ?? "")));
   return (
     <section className="mt-6 rounded-lg border bg-card">
       <div className="flex flex-wrap gap-2 border-b px-4 py-3">
@@ -332,9 +333,35 @@ function DecisionTabs({ rows }: { rows: any[] }) {
             {t.label}<span className="ml-1 font-mono">({inTab(t.s).length})</span>
           </Button>
         ))}
+        <Button size="sm" variant={tab === "NOTES" ? "default" : "outline"} onClick={() => setTab("NOTES")}>
+          Notes<span className="ml-1 font-mono">({noted.length})</span>
+        </Button>
       </div>
-      <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />
+      {tab === "NOTES" ? <NoteCards rows={noted} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}
     </section>
+  );
+}
+
+function NoteCards({ rows }: { rows: any[] }) {
+  if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">No notes written on orders for the selected dates.</div>;
+  return (
+    <div className="grid max-h-[560px] gap-3 overflow-auto p-4 sm:grid-cols-2 xl:grid-cols-3">
+      {rows.map((o) => (
+        <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary hover:bg-muted/40">
+          <div className="flex items-center justify-between gap-2">
+            <RiskBadge level={o.risk_level} short />
+            <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+          </div>
+          <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+            <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
+            <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
+            <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
+            <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
+          </dl>
+        </Link>
+      ))}
+    </div>
   );
 }
 
