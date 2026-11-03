@@ -246,7 +246,7 @@ function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
     <section className="rounded-lg border bg-card p-4 md:p-5">
       <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Risk mix</h2><span className="text-xs text-muted-foreground">advisory only · staff decide</span></div>
       <div className="flex h-4 overflow-hidden rounded-full bg-muted">
-        {!loading && RISK_PARTS.map((x, i) => counts[i] > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i]}%` }} />)}
+        {!loading && RISK_PARTS.map((x, i) => counts[i] > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i] ?? 0}%` }} />)}
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {RISK_PARTS.map((x, i) => (
