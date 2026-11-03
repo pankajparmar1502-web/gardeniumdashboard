@@ -347,23 +347,63 @@ function DecisionTabs({ rows }: { rows: any[] }) {
 
 const hasNote = (o: any) => !!(o.review_note ?? "").trim();
 
+function TicketEditor({ ids, initialId, initialStatus, label }: { ids: string[]; initialId?: string | null; initialStatus?: string | null; label?: string }) {
+  const save = useServerFn(saveTicket);
+  const qc = useQueryClient();
+  const [tid, setTid] = useState(initialId ?? "");
+  const [st, setSt] = useState<"OPEN" | "RESOLVED">(initialStatus === "RESOLVED" ? "RESOLVED" : "OPEN");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await save({ data: { ids, ticket_id: tid.trim(), ticket_status: tid.trim() ? st : null } });
+      toast.success(tid.trim() ? `Ticket saved on ${ids.length} order(s)` : "Ticket removed");
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save ticket"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {label && <span className="text-xs font-medium text-muted-foreground">{label}</span>}
+      <Input value={tid} maxLength={100} onChange={(e) => setTid(e.target.value)} placeholder="Ticket ID" className="h-7 w-36 text-xs" />
+      <select value={st} onChange={(e) => setSt(e.target.value as any)} className="h-7 rounded-md border bg-background px-2 text-xs">
+        <option value="OPEN">Open</option>
+        <option value="RESOLVED">Resolved</option>
+      </select>
+      <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={submit}>Save ticket</Button>
+    </div>
+  );
+}
+
+function TicketBadge({ o }: { o: any }) {
+  if (!o.ticket_id) return null;
+  const resolved = o.ticket_status === "RESOLVED";
+  return <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${resolved ? "bg-risk-green-soft text-risk-green" : "bg-risk-yellow-soft text-risk-yellow"}`}>Ticket {o.ticket_id} · {resolved ? "Resolved" : "Open"}</span>;
+}
+
 function NoteCard({ o }: { o: any }) {
   return (
-    <Link to="/orders/$id" params={{ id: o.id }} className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary hover:bg-muted/40">
-      <div className="flex items-center justify-between gap-2">
-        <RiskBadge level={o.risk_level} short />
-        <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+    <div className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary">
+      <Link to="/orders/$id" params={{ id: o.id }} className="block">
+        <div className="flex items-center justify-between gap-2">
+          <RiskBadge level={o.risk_level} short />
+          <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+        </div>
+        {hasNote(o)
+          ? <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
+          : <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No note on this linked order</p>}
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
+          <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
+          <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
+          <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
+        </dl>
+      </Link>
+      <div className="mt-3 space-y-2 border-t pt-3">
+        <TicketBadge o={o} />
+        <TicketEditor key={`${o.ticket_id}-${o.ticket_status}`} ids={[o.id]} initialId={o.ticket_id} initialStatus={o.ticket_status} />
       </div>
-      {hasNote(o)
-        ? <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
-        : <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No note on this linked order</p>}
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
-        <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
-        <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
-        <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
-      </dl>
-    </Link>
+    </div>
   );
 }
 
