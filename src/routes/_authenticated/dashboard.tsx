@@ -7,7 +7,7 @@ import { AlertTriangle, Folder, RefreshCw, Undo2, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
-import { syncDrive, reviewOrders } from "@/lib/api.functions";
+import { syncDrive, reviewOrders, saveTicket } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
@@ -41,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -347,23 +347,63 @@ function DecisionTabs({ rows }: { rows: any[] }) {
 
 const hasNote = (o: any) => !!(o.review_note ?? "").trim();
 
+function TicketEditor({ ids, initialId, initialStatus, label }: { ids: string[]; initialId?: string | null; initialStatus?: string | null; label?: string }) {
+  const save = useServerFn(saveTicket);
+  const qc = useQueryClient();
+  const [tid, setTid] = useState(initialId ?? "");
+  const [st, setSt] = useState<"OPEN" | "RESOLVED">(initialStatus === "RESOLVED" ? "RESOLVED" : "OPEN");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await save({ data: { ids, ticket_id: tid.trim(), ticket_status: tid.trim() ? st : null } });
+      toast.success(tid.trim() ? `Ticket saved on ${ids.length} order(s)` : "Ticket removed");
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save ticket"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {label && <span className="text-xs font-medium text-muted-foreground">{label}</span>}
+      <Input value={tid} maxLength={100} onChange={(e) => setTid(e.target.value)} placeholder="Ticket ID" className="h-7 w-36 text-xs" />
+      <select value={st} onChange={(e) => setSt(e.target.value as any)} className="h-7 rounded-md border bg-background px-2 text-xs">
+        <option value="OPEN">Open</option>
+        <option value="RESOLVED">Resolved</option>
+      </select>
+      <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={submit}>Save ticket</Button>
+    </div>
+  );
+}
+
+function TicketBadge({ o }: { o: any }) {
+  if (!o.ticket_id) return null;
+  const resolved = o.ticket_status === "RESOLVED";
+  return <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${resolved ? "bg-risk-green-soft text-risk-green" : "bg-risk-yellow-soft text-risk-yellow"}`}>Ticket {o.ticket_id} · {resolved ? "Resolved" : "Open"}</span>;
+}
+
 function NoteCard({ o }: { o: any }) {
   return (
-    <Link to="/orders/$id" params={{ id: o.id }} className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary hover:bg-muted/40">
-      <div className="flex items-center justify-between gap-2">
-        <RiskBadge level={o.risk_level} short />
-        <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+    <div className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary">
+      <Link to="/orders/$id" params={{ id: o.id }} className="block">
+        <div className="flex items-center justify-between gap-2">
+          <RiskBadge level={o.risk_level} short />
+          <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+        </div>
+        {hasNote(o)
+          ? <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
+          : <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No note on this linked order</p>}
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
+          <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
+          <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
+          <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
+        </dl>
+      </Link>
+      <div className="mt-3 space-y-2 border-t pt-3">
+        <TicketBadge o={o} />
+        <TicketEditor key={`${o.ticket_id}-${o.ticket_status}`} ids={[o.id]} initialId={o.ticket_id} initialStatus={o.ticket_status} />
       </div>
-      {hasNote(o)
-        ? <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
-        : <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No note on this linked order</p>}
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
-        <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
-        <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
-        <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
-      </dl>
-    </Link>
+    </div>
   );
 }
 
@@ -376,7 +416,7 @@ function NoteCards({ rows }: { rows: any[] }) {
     <div className="max-h-[640px] space-y-4 overflow-auto p-4">
       {linked.map((g) => (
         <div key={g[0]!.id} className="rounded-lg border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30 p-3">
-          <div className="mb-3"><GroupActions ids={g.map((o) => o.id)} withNote /></div>
+          <div className="mb-3 space-y-2"><GroupActions ids={g.map((o) => o.id)} withNote /><TicketEditor ids={g.map((o) => o.id)} label="Ticket for all linked orders:" /></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{g.map((o) => <NoteCard key={o.id} o={o} />)}</div>
         </div>
       ))}
