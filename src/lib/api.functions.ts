@@ -49,6 +49,17 @@ export const reviewOrder = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const reviewOrders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), status: z.enum(["PENDING", "APPROVED", "ON_HOLD", "CANCEL_RECOMMENDED"]), note: z.string().max(1000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    const { error } = await context.supabase.from("orders").update({ review_status: data.status, review_note: data.note ?? null, reviewed_by: context.userId, reviewed_at: new Date().toISOString() }).in("id", data.ids);
+    if (error) throw new Error(error.message);
+    await audit(context as Ctx, "review_orders_group", "order", data.ids[0] ?? null, { status: data.status, ids: data.ids, note: data.note });
+    return { ok: true, count: data.ids.length };
+  });
+
 export const saveSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ drive_root_folder: z.string().trim().min(1).max(100), report_recipients: z.string().max(1000), risk_rules: z.record(z.string(), z.number()) }).parse(d))
