@@ -340,7 +340,7 @@ function DecisionTabs({ rows }: { rows: any[] }) {
           Notes<span className="ml-1 font-mono">({noted.length})</span>
         </Button>
       </div>
-      {tab === "NOTES" ? <NoteCards rows={noted} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}
+      {tab === "NOTES" ? <NoteCards rows={rows} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}
     </section>
   );
 }
