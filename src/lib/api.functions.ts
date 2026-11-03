@@ -54,7 +54,8 @@ export const reviewOrders = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), status: z.enum(["PENDING", "APPROVED", "ON_HOLD", "CANCEL_RECOMMENDED"]), note: z.string().max(1000).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     await requireStaff(context as Ctx);
-    const { error } = await context.supabase.from("orders").update({ review_status: data.status, review_note: data.note ?? null, reviewed_by: context.userId, reviewed_at: new Date().toISOString() }).in("id", data.ids);
+    const patch = { review_status: data.status, reviewed_by: context.userId, reviewed_at: new Date().toISOString(), ...(data.note !== undefined ? { review_note: data.note } : {}) };
+    const { error } = await context.supabase.from("orders").update(patch).in("id", data.ids);
     if (error) throw new Error(error.message);
     await audit(context as Ctx, "review_orders_group", "order", data.ids[0] ?? null, { status: data.status, ids: data.ids, note: data.note });
     return { ok: true, count: data.ids.length };
