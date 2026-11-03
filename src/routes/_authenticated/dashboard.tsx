@@ -62,7 +62,7 @@ function Dashboard() {
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
       const perDay = tally(live, (o) => o.d as string);
       return {
-        s: settings.data, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
+        s: settings.data, rows, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
         top: [...flagged].sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0)).slice(0, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
@@ -132,41 +132,13 @@ function Dashboard() {
         <Card label="Cancel / NSZ" icon={<Ban className="h-3.5 w-3.5" />} value={data?.cancels} sub="marked in this period" className="col-span-2 md:col-span-1" />
       </div>
 
-      <RiskStrip red={data?.red ?? 0} yellow={data?.yellow ?? 0} green={data?.green ?? 0} from={day} to={dayTo} loading={!data} />
+      <RiskSection rows={data?.rows ?? []} loading={!data} />
+      <DecisionTabs rows={data?.rows ?? []} />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <section className="rounded-lg border bg-card xl:col-span-2">
           <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
-              <tbody>
-                {data?.top.map((o) => (
-                  <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
-                    <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
-                    <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
-                    <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs text-foreground">{o.sku || "—"}</td>
-                    <td className="px-2 py-2.5 font-mono text-xs"><Link to="/orders/$id" params={{ id: o.id }} className="hover:underline">{o.order_number}</Link></td>
-                    <td className="px-2 py-2.5">{o.customer_name ?? "—"}</td>
-                    <td className="px-2 py-2.5 text-muted-foreground">{o.city} {o.pincode}</td>
-                    <td className="px-2 py-2.5 text-xs">{o.payment}</td>
-                    <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="divide-y md:hidden">
-            {data?.top.map((o) => (
-              <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="block px-4 py-3 active:bg-muted/50">
-                <div className="flex items-center justify-between gap-2"><RiskBadge level={o.risk_level} short /><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
-                <div className="mt-2 font-mono text-sm font-medium">{o.sku || "—"}</div>
-                <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span className="text-accent-foreground">{o.firm || "—"}</span><span className="font-mono">{o.order_number}</span><span>{o.payment}</span></div>
-                <div className="mt-1 text-xs">{o.customer_name ?? "—"} · <span className="text-muted-foreground">{o.city} {o.pincode}</span></div>
-              </Link>
-            ))}
-          </div>
-          {data && !data.top.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">No flagged orders waiting for review.</div>}
+          {data && <OrderTable rows={data.top} empty="No flagged orders waiting for review." />}
         </section>
 
         <section className="rounded-lg border bg-card">
@@ -221,27 +193,98 @@ function Card({ label, value, sub, icon, className = "" }: { label: string; valu
   );
 }
 
-function RiskStrip({ red, yellow, green, from, to, loading }: { red: number; yellow: number; green: number; from: string; to: string; loading: boolean }) {
-  const [pr, py, pg] = sharePercents([red, yellow, green]);
-  const parts = [
-    { level: "RED" as const, label: "HIGH RISK - MANUAL REVIEW", n: red, p: pr, bar: "bg-risk-red", tone: "text-risk-red" },
-    { level: "YELLOW" as const, label: "REVIEW", n: yellow, p: py, bar: "bg-risk-yellow", tone: "text-risk-yellow" },
-    { level: "GREEN" as const, label: "NORMAL", n: green, p: pg, bar: "bg-risk-green", tone: "text-risk-green" },
-  ];
+function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
+  if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</div>;
+  return (
+    <>
+      <div className="hidden max-h-[480px] overflow-auto md:block">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr key={o.id} className="border-b last:border-0 hover:bg-muted/50">
+                <td className="px-5 py-2.5"><RiskBadge level={o.risk_level} short /></td>
+                <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
+                <td className="px-2 py-2.5 text-xs font-medium">{platformOf(o)}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs">{o.sku || "—"}</td>
+                <td className="px-2 py-2.5 font-mono text-xs"><Link to="/orders/$id" params={{ id: o.id }} className="hover:underline">{o.order_number}</Link></td>
+                <td className="px-2 py-2.5">{o.customer_name ?? "—"}</td>
+                <td className="px-2 py-2.5 text-muted-foreground">{o.city} {o.pincode}</td>
+                <td className="px-2 py-2.5 text-xs">{o.payment}</td>
+                <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="max-h-[480px] divide-y overflow-auto md:hidden">
+        {rows.map((o) => (
+          <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="block px-4 py-3 active:bg-muted/50">
+            <div className="flex items-center justify-between gap-2"><RiskBadge level={o.risk_level} short /><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
+            <div className="mt-2 font-mono text-sm font-medium">{o.sku || "—"}</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span className="text-accent-foreground">{o.firm || "—"}</span><span className="font-medium text-foreground">{platformOf(o)}</span><span className="font-mono">{o.order_number}</span><span>{o.payment}</span></div>
+            <div className="mt-1 text-xs">{o.customer_name ?? "—"} · <span className="text-muted-foreground">{o.city} {o.pincode}</span></div>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const RISK_PARTS = [
+  { level: "RED", label: "HIGH RISK - MANUAL REVIEW", bar: "bg-risk-red", tone: "text-risk-red", ring: "border-risk-red" },
+  { level: "YELLOW", label: "REVIEW", bar: "bg-risk-yellow", tone: "text-risk-yellow", ring: "border-risk-yellow" },
+  { level: "GREEN", label: "NORMAL", bar: "bg-risk-green", tone: "text-risk-green", ring: "border-risk-green" },
+] as const;
+
+function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const counts = RISK_PARTS.map((x) => rows.filter((o) => o.risk_level === x.level).length);
+  const pcts = sharePercents(counts);
+  const sel = RISK_PARTS.find((x) => x.level === open);
   return (
     <section className="rounded-lg border bg-card p-4 md:p-5">
       <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Risk mix</h2><span className="text-xs text-muted-foreground">advisory only · staff decide</span></div>
       <div className="flex h-4 overflow-hidden rounded-full bg-muted">
-        {!loading && parts.map((x) => x.n > 0 && <div key={x.level} className={x.bar} style={{ width: `${x.p}%` }} title={`${x.label}: ${x.n}`} />)}
+        {!loading && RISK_PARTS.map((x, i) => counts[i] > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i]}%` }} />)}
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        {parts.map((x) => (
-          <Link key={x.level} to="/orders" search={{ level: x.level, from, to }} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/60">
-            <span className={`flex items-center gap-2 text-xs font-semibold ${x.tone}`}><span className={`h-2.5 w-2.5 rounded-full ${x.bar}`} />{x.label}</span>
-            <span className="font-mono text-sm"><b>{loading ? "—" : x.n}</b> <span className="text-muted-foreground">{loading ? "" : `${x.p}%`}</span></span>
-          </Link>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {RISK_PARTS.map((x, i) => (
+          <button key={x.level} type="button" onClick={() => setOpen(open === x.level ? null : x.level)} className={`rounded-lg border-2 bg-card p-4 text-left transition hover:bg-muted/50 ${open === x.level ? x.ring : "border-border"}`}>
+            <div className={`flex items-center gap-2 text-xs font-semibold ${x.tone}`}><span className={`h-2.5 w-2.5 rounded-full ${x.bar}`} />{x.label}</div>
+            <div className="mt-2 font-mono text-3xl font-semibold">{loading ? "—" : counts[i]}</div>
+            <div className="mt-1 text-xs text-muted-foreground">{loading ? "" : `${pcts[i]}% · click to ${open === x.level ? "hide" : "view"} orders`}</div>
+          </button>
         ))}
       </div>
+      {sel && (
+        <div className="mt-4 rounded-lg border">
+          <div className={`border-b px-4 py-2 text-sm font-semibold ${sel.tone}`}>{sel.label} orders</div>
+          <OrderTable rows={rows.filter((o) => o.risk_level === sel.level).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this card." />
+        </div>
+      )}
+    </section>
+  );
+}
+
+const DECISION_TABS = [
+  { s: "ON_HOLD", label: "Put on hold" },
+  { s: "APPROVED", label: "Approved to ship" },
+  { s: "CANCEL_RECOMMENDED", label: "Recommended for cancel" },
+] as const;
+
+function DecisionTabs({ rows }: { rows: any[] }) {
+  const [tab, setTab] = useState<string>("ON_HOLD");
+  return (
+    <section className="mt-6 rounded-lg border bg-card">
+      <div className="flex flex-wrap gap-2 border-b px-4 py-3">
+        {DECISION_TABS.map((t) => (
+          <Button key={t.s} size="sm" variant={tab === t.s ? "default" : "outline"} onClick={() => setTab(t.s)}>
+            {t.label}<span className="ml-1 font-mono">({rows.filter((o) => o.review_status === t.s).length})</span>
+          </Button>
+        ))}
+      </div>
+      <OrderTable rows={rows.filter((o) => o.review_status === tab)} empty="No orders in this tab for the selected dates." />
     </section>
   );
 }
