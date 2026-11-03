@@ -7,7 +7,7 @@ import { AlertTriangle, Folder, RefreshCw, Undo2, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
-import { syncDrive, reviewOrders } from "@/lib/api.functions";
+import { syncDrive, reviewOrders, saveTicket } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
@@ -41,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -416,7 +416,7 @@ function NoteCards({ rows }: { rows: any[] }) {
     <div className="max-h-[640px] space-y-4 overflow-auto p-4">
       {linked.map((g) => (
         <div key={g[0]!.id} className="rounded-lg border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30 p-3">
-          <div className="mb-3"><GroupActions ids={g.map((o) => o.id)} withNote /></div>
+          <div className="mb-3 space-y-2"><GroupActions ids={g.map((o) => o.id)} withNote /><TicketEditor ids={g.map((o) => o.id)} label="Ticket for all linked orders:" /></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{g.map((o) => <NoteCard key={o.id} o={o} />)}</div>
         </div>
       ))}
