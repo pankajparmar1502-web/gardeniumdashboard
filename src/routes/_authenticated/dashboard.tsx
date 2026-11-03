@@ -210,7 +210,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
           <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
           <tbody>
             {items.map((x) => { const o = x.row; return (
-              <tr key={o.id} className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} ${x.size > 1 && !x.first ? "border-b-0" : "border-b"} last:border-b-0`}>
+              <tr key={o.id} className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} border-b last:border-b-0`}>
                 <td className="whitespace-nowrap px-5 py-2.5"><RiskBadge level={o.risk_level} short />{tag(x)}</td>
                 <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
                 <td className="px-2 py-2.5 text-xs font-medium">{platformOf(o)}</td>
