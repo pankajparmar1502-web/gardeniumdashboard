@@ -237,19 +237,24 @@ const RISK_PARTS = [
   { level: "GREEN", label: "NORMAL", bar: "bg-risk-green", tone: "text-risk-green", ring: "border-risk-green" },
 ] as const;
 
+const isPending = (o: any) => !o.review_status || o.review_status === "PENDING";
+const DONE_PART = { level: "DONE", label: "DECISION DONE", bar: "bg-primary", tone: "text-primary", ring: "border-primary" } as const;
+
 function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  const counts = RISK_PARTS.map((x) => rows.filter((o) => o.risk_level === x.level).length);
+  const parts = [...RISK_PARTS, DONE_PART];
+  const pick = (level: string) => level === "DONE" ? rows.filter((o) => !isPending(o)) : rows.filter((o) => isPending(o) && o.risk_level === level);
+  const counts = parts.map((x) => pick(x.level).length);
   const pcts = sharePercents(counts);
-  const sel = RISK_PARTS.find((x) => x.level === open);
+  const sel = parts.find((x) => x.level === open);
   return (
     <section className="rounded-lg border bg-card p-4 md:p-5">
       <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Risk mix</h2><span className="text-xs text-muted-foreground">advisory only · staff decide</span></div>
       <div className="flex h-4 overflow-hidden rounded-full bg-muted">
-        {!loading && RISK_PARTS.map((x, i) => (counts[i] ?? 0) > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i] ?? 0}%` }} />)}
+        {!loading && parts.map((x, i) => (counts[i] ?? 0) > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i] ?? 0}%` }} />)}
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {RISK_PARTS.map((x, i) => (
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {parts.map((x, i) => (
           <button key={x.level} type="button" onClick={() => setOpen(open === x.level ? null : x.level)} className={`rounded-lg border-2 bg-card p-4 text-left transition hover:bg-muted/50 ${open === x.level ? x.ring : "border-border"}`}>
             <div className={`flex items-center gap-2 text-xs font-semibold ${x.tone}`}><span className={`h-2.5 w-2.5 rounded-full ${x.bar}`} />{x.label}</div>
             <div className="mt-2 font-mono text-3xl font-semibold">{loading ? "—" : counts[i]}</div>
@@ -260,7 +265,7 @@ function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
       {sel && (
         <div className="mt-4 rounded-lg border">
           <div className={`border-b px-4 py-2 text-sm font-semibold ${sel.tone}`}>{sel.label} orders</div>
-          <OrderTable rows={rows.filter((o) => o.risk_level === sel.level).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this card." />
+          <OrderTable rows={pick(sel.level).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this card." />
         </div>
       )}
     </section>
@@ -268,23 +273,25 @@ function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
 }
 
 const DECISION_TABS = [
+  { s: "PENDING", label: "Pending decision" },
   { s: "ON_HOLD", label: "Put on hold" },
   { s: "APPROVED", label: "Approved to ship" },
   { s: "CANCEL_RECOMMENDED", label: "Recommended for cancel" },
 ] as const;
 
 function DecisionTabs({ rows }: { rows: any[] }) {
-  const [tab, setTab] = useState<string>("ON_HOLD");
+  const [tab, setTab] = useState<string>("PENDING");
+  const inTab = (s: string) => rows.filter((o) => s === "PENDING" ? isPending(o) : o.review_status === s);
   return (
     <section className="mt-6 rounded-lg border bg-card">
       <div className="flex flex-wrap gap-2 border-b px-4 py-3">
         {DECISION_TABS.map((t) => (
           <Button key={t.s} size="sm" variant={tab === t.s ? "default" : "outline"} onClick={() => setTab(t.s)}>
-            {t.label}<span className="ml-1 font-mono">({rows.filter((o) => o.review_status === t.s).length})</span>
+            {t.label}<span className="ml-1 font-mono">({inTab(t.s).length})</span>
           </Button>
         ))}
       </div>
-      <OrderTable rows={rows.filter((o) => o.review_status === tab)} empty="No orders in this tab for the selected dates." />
+      <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />
     </section>
   );
 }
