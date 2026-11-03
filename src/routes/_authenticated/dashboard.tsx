@@ -234,7 +234,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
   if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</div>;
   const groups = groupRelated(rows);
   const items = groups.flat();
-  const tag = (x: { size: number; first: boolean }) => x.size > 1 && x.first ? <span className="ml-2 rounded bg-risk-yellow-soft px-1.5 py-0.5 text-[10px] font-semibold text-risk-yellow">{x.size} orders · same customer/address</span> : null;
+  const tag = (_x: { size: number; first: boolean }) => null;
   return (
     <>
       <div className="hidden max-h-[480px] overflow-auto md:block">
