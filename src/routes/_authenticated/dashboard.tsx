@@ -199,15 +199,17 @@ const GROUP_ACTIONS = [
   { s: "CANCEL_RECOMMENDED", label: "Recommend cancel all", variant: "outline" },
 ] as const;
 
-function GroupActions({ ids }: { ids: string[] }) {
+function GroupActions({ ids, withNote = false }: { ids: string[]; withNote?: boolean }) {
   const save = useServerFn(reviewOrders);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState("");
   const run = async (s: (typeof GROUP_ACTIONS)[number]["s"], label: string) => {
     setBusy(s);
     try {
-      await save({ data: { ids, status: s } });
+      await save({ data: { ids, status: s, note: note.trim() || undefined } });
       toast.success(`${label}: ${ids.length} orders updated`);
+      setNote("");
       await qc.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update orders"); }
     finally { setBusy(null); }
@@ -215,6 +217,7 @@ function GroupActions({ ids }: { ids: string[] }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs font-semibold text-risk-yellow">Same customer/address · {ids.length} orders — decide together:</span>
+      {withNote && <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Note for all linked orders (optional)" className="h-7 w-64 text-xs" />}
       {GROUP_ACTIONS.map((a) => (
         <Button key={a.s} size="sm" variant={a.variant} className="h-7 px-2.5 text-xs" disabled={!!busy} onClick={() => run(a.s, a.label)}>
           {busy === a.s ? "Saving…" : a.label}
@@ -342,25 +345,42 @@ function DecisionTabs({ rows }: { rows: any[] }) {
   );
 }
 
-function NoteCards({ rows }: { rows: any[] }) {
-  if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">No notes written on orders for the selected dates.</div>;
+const hasNote = (o: any) => !!(o.review_note ?? "").trim();
+
+function NoteCard({ o }: { o: any }) {
   return (
-    <div className="grid max-h-[560px] gap-3 overflow-auto p-4 sm:grid-cols-2 xl:grid-cols-3">
-      {rows.map((o) => (
-        <Link key={o.id} to="/orders/$id" params={{ id: o.id }} className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary hover:bg-muted/40">
-          <div className="flex items-center justify-between gap-2">
-            <RiskBadge level={o.risk_level} short />
-            <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
-          </div>
-          <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-            <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
-            <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
-            <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
-            <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
-          </dl>
-        </Link>
+    <Link to="/orders/$id" params={{ id: o.id }} className="flex flex-col rounded-lg border bg-card p-4 transition hover:border-primary hover:bg-muted/40">
+      <div className="flex items-center justify-between gap-2">
+        <RiskBadge level={o.risk_level} short />
+        <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium">{REVIEW_TEXT[o.review_status as keyof typeof REVIEW_TEXT] ?? o.review_status ?? "Pending"}</span>
+      </div>
+      {hasNote(o)
+        ? <p className="mt-3 whitespace-pre-wrap rounded-md bg-accent/60 p-3 text-sm text-accent-foreground">{o.review_note}</p>
+        : <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No note on this linked order</p>}
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-muted-foreground">Platform</dt><dd className="font-medium">{platformOf(o)}</dd>
+        <dt className="text-muted-foreground">Order number</dt><dd className="font-mono">{o.order_number}</dd>
+        <dt className="text-muted-foreground">Seller account</dt><dd>{o.firm || "—"}</dd>
+        <dt className="text-muted-foreground">SKU</dt><dd className="font-mono">{o.sku || "—"}</dd>
+      </dl>
+    </Link>
+  );
+}
+
+function NoteCards({ rows }: { rows: any[] }) {
+  const groups = groupRelated(rows).map((g) => g.map((x) => x.row)).filter((g) => g.some(hasNote));
+  if (!groups.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">No notes written on orders for the selected dates.</div>;
+  const linked = groups.filter((g) => g.length > 1);
+  const single = groups.filter((g) => g.length === 1).map((g) => g[0]!);
+  return (
+    <div className="max-h-[640px] space-y-4 overflow-auto p-4">
+      {linked.map((g) => (
+        <div key={g[0]!.id} className="rounded-lg border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30 p-3">
+          <div className="mb-3"><GroupActions ids={g.map((o) => o.id)} withNote /></div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{g.map((o) => <NoteCard key={o.id} o={o} />)}</div>
+        </div>
       ))}
+      {!!single.length && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{single.map((o) => <NoteCard key={o.id} o={o} />)}</div>}
     </div>
   );
 }
