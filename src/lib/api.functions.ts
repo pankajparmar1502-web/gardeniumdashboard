@@ -66,7 +66,7 @@ export const saveTicket = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), ticket_id: z.string().trim().max(100), ticket_status: z.enum(["OPEN", "RESOLVED"]).nullable() }).parse(d))
   .handler(async ({ data, context }) => {
     await requireStaff(context as Ctx);
-    const { error } = await context.supabase.from("orders").update({ ticket_id: data.ticket_id || null, ticket_status: data.ticket_id ? data.ticket_status ?? "OPEN" : null }).in("id", data.ids);
+    const { error } = await (context.supabase as any).from("orders").update({ ticket_id: data.ticket_id || null, ticket_status: data.ticket_id ? data.ticket_status ?? "OPEN" : null }).in("id", data.ids);
     if (error) throw new Error(error.message);
     await audit(context as Ctx, "save_ticket", "order", data.ids[0] ?? null, data);
     return { ok: true };
