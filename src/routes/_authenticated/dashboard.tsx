@@ -281,7 +281,7 @@ const DECISION_TABS = [
 
 function DecisionTabs({ rows }: { rows: any[] }) {
   const [tab, setTab] = useState<string>("PENDING");
-  const inTab = (s: string) => rows.filter((o) => s === "PENDING" ? isPending(o) : o.review_status === s);
+  const inTab = (s: string) => rows.filter((o) => s === "PENDING" ? isPending(o) && o.risk_level !== "GREEN" : o.review_status === s);
   return (
     <section className="mt-6 rounded-lg border bg-card">
       <div className="flex flex-wrap gap-2 border-b px-4 py-3">
