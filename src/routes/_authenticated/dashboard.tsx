@@ -41,7 +41,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, ticket_issue, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
