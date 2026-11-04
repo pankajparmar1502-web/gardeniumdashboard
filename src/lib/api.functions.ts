@@ -67,7 +67,7 @@ export const saveTicket = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireStaff(context as Ctx);
     const patch: Record<string, unknown> = { ticket_id: data.ticket_id || null, ticket_status: data.ticket_id ? data.ticket_status ?? "OPEN" : null };
-    if (data.ticket_issue !== undefined) patch.ticket_issue = data.ticket_id ? data.ticket_issue || null : null;
+    if (data.ticket_issue !== undefined) patch["ticket_issue"] = data.ticket_id ? data.ticket_issue || null : null;
     const { error } = await (context.supabase as any).from("orders").update(patch).in("id", data.ids);
     if (error) throw new Error(error.message);
     await audit(context as Ctx, "save_ticket", "order", data.ids[0] ?? null, data);
