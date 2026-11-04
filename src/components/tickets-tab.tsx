@@ -51,9 +51,9 @@ function TicketRow({ t }: { t: Ticket }) {
   return (
     <tr className="border-t">
       <td className="px-2 py-2 font-mono text-xs">{t.ticket_date}</td>
-      <td className="px-2 py-2 text-xs font-medium">{t.platform}</td>
-      <td className="px-2 py-2 text-xs">{t.seller}</td>
-      <td className="px-2 py-2 text-xs">{t.issue}</td>
+      <td className="px-2 py-2"><select value={t.platform} onChange={(e) => save({ platform: e.target.value })} className={sel} aria-label="Edit platform">{[...new Set([t.platform, ...PLATFORM_OPTS])].map((x) => <option key={x}>{x}</option>)}</select></td>
+      <td className="px-2 py-2"><select value={t.seller} onChange={(e) => save({ seller: e.target.value })} className={sel} aria-label="Edit seller">{[...new Set([t.seller, ...SELLER_OPTS])].map((x) => <option key={x}>{x}</option>)}</select></td>
+      <td className="px-2 py-2"><select value={t.issue} onChange={(e) => save({ issue: e.target.value })} className={sel} aria-label="Edit issue">{[...new Set([t.issue, ...TICKET_ISSUES])].map((x) => <option key={x}>{x}</option>)}</select></td>
       <td className="px-2 py-2 font-mono text-xs">{t.order_number}</td>
       <td className="px-2 py-2"><Input value={tid} maxLength={100} onChange={(e) => setTid(e.target.value)} placeholder="Ticket ID" className="h-8 w-36 text-xs" /></td>
       <td className="px-2 py-2">
@@ -135,7 +135,7 @@ export function TicketsTab({ orders }: { orders: any[] }) {
       <div className="max-h-[640px] overflow-auto rounded-md border">
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Platform", "Seller", "Issue", "Order ID", "Ticket ID", "Status", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
-          <tbody>{list.map((t) => <TicketRow key={`${t.id}-${t.ticket_id}-${t.status}`} t={t} />)}</tbody>
+          <tbody>{list.map((t) => <TicketRow key={`${t.id}-${t.ticket_id}-${t.status}-${t.issue}-${t.platform}-${t.seller}`} t={t} />)}</tbody>
         </table>
         {!list.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">{isLoading ? "Loading tickets…" : "No tickets yet. Fill the form above and press Add ticket."}</div>}
       </div>
