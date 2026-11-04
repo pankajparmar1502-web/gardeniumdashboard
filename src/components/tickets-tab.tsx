@@ -37,14 +37,14 @@ function TicketRow({ t }: { t: Ticket }) {
     setBusy(true);
     const { error } = await supabase.from("support_tickets").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", t.id);
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Ticket updated");
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
   };
   const remove = async () => {
     if (!confirm(`Delete ticket for order ${t.order_number}?`)) return;
     const { error } = await supabase.from("support_tickets").delete().eq("id", t.id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Ticket deleted");
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
   };
@@ -87,12 +87,12 @@ function AddTicket({ orders }: { orders: any[] }) {
     setF((p) => ({ ...p, platform: p.platform || matchPlatform(platformOf(o)), seller: p.seller || matchSeller(o.firm) }));
   };
   const submit = async () => {
-    if (!f.ticket_date || !f.platform || !f.seller || !f.issue || !f.order_number.trim()) return toast.error("Date, platform, seller, issue and Order ID are required");
+    if (!f.ticket_date || !f.platform || !f.seller || !f.issue || !f.order_number.trim()) { toast.error("Date, platform, seller, issue and Order ID are required"); return; }
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from("support_tickets").insert({ ...f, order_number: f.order_number.trim(), ticket_id: f.ticket_id.trim() || null, created_by: u.user?.id ?? null, created_by_email: u.user?.email ?? null });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Ticket added");
     setF({ ...blank, ticket_date: f.ticket_date, platform: f.platform, seller: f.seller });
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
