@@ -993,6 +993,54 @@ export type Database = {
         }
         Relationships: []
       }
+      support_tickets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_email: string | null
+          id: string
+          issue: string
+          note: string | null
+          order_number: string
+          platform: string
+          seller: string
+          status: string
+          ticket_date: string
+          ticket_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          id?: string
+          issue: string
+          note?: string | null
+          order_number: string
+          platform: string
+          seller: string
+          status?: string
+          ticket_date?: string
+          ticket_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          id?: string
+          issue?: string
+          note?: string | null
+          order_number?: string
+          platform?: string
+          seller?: string
+          status?: string
+          ticket_date?: string
+          ticket_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           assigned_to: string
