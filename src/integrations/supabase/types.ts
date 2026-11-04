@@ -995,6 +995,7 @@ export type Database = {
       }
       support_tickets: {
         Row: {
+          courier_partner: string | null
           created_at: string
           created_by: string | null
           created_by_email: string | null
@@ -1010,6 +1011,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          courier_partner?: string | null
           created_at?: string
           created_by?: string | null
           created_by_email?: string | null
@@ -1025,6 +1027,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          courier_partner?: string | null
           created_at?: string
           created_by?: string | null
           created_by_email?: string | null
