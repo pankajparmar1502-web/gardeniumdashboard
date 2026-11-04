@@ -629,6 +629,7 @@ export type Database = {
           tax_amount: number | null
           taxable_value: number | null
           ticket_id: string | null
+          ticket_issue: string | null
           ticket_status: string | null
           updated_at: string
         }
@@ -691,6 +692,7 @@ export type Database = {
           tax_amount?: number | null
           taxable_value?: number | null
           ticket_id?: string | null
+          ticket_issue?: string | null
           ticket_status?: string | null
           updated_at?: string
         }
@@ -753,6 +755,7 @@ export type Database = {
           tax_amount?: number | null
           taxable_value?: number | null
           ticket_id?: string | null
+          ticket_issue?: string | null
           ticket_status?: string | null
           updated_at?: string
         }
