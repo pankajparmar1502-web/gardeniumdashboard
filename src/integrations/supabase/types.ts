@@ -628,6 +628,9 @@ export type Database = {
           state: string | null
           tax_amount: number | null
           taxable_value: number | null
+          ticket_id: string | null
+          ticket_issue: string | null
+          ticket_status: string | null
           updated_at: string
         }
         Insert: {
@@ -688,6 +691,9 @@ export type Database = {
           state?: string | null
           tax_amount?: number | null
           taxable_value?: number | null
+          ticket_id?: string | null
+          ticket_issue?: string | null
+          ticket_status?: string | null
           updated_at?: string
         }
         Update: {
@@ -748,6 +754,9 @@ export type Database = {
           state?: string | null
           tax_amount?: number | null
           taxable_value?: number | null
+          ticket_id?: string | null
+          ticket_issue?: string | null
+          ticket_status?: string | null
           updated_at?: string
         }
         Relationships: []
