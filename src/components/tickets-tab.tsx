@@ -11,14 +11,17 @@ import { platformOf } from "@/lib/dispatch-report";
 export const TICKET_ISSUES = ["Order not process", "Remove Incorrect Breach", "NSZ", "Wrong product", "Missing QTY", "Rto wrong", "Unusual order", "Damaged return", "Not pickup", "Wrong return attempt", "Other"];
 const PLATFORM_OPTS = ["Meesho", "Flipkart", "Amazon"];
 const SELLER_OPTS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
+export const COURIERS: Record<string, string[]> = { Meesho: ["Valmo", "Xpress Bees", "Delhivery", "Shadowfax"], Flipkart: ["Ekart Large", "Ekart Non Large"] };
+const couriersFor = (pf: string) => COURIERS[pf] ?? [...COURIERS.Meesho!, ...COURIERS.Flipkart!];
+const isPickup = (i: string) => i === "Not pickup";
 const sel = "h-8 rounded-md border bg-background px-2 text-xs";
 
-type Ticket = { id: string; ticket_date: string; platform: string; seller: string; issue: string; order_number: string; ticket_id: string | null; status: string; created_by_email: string | null };
+type Ticket = { id: string; ticket_date: string; platform: string; seller: string; issue: string; order_number: string; ticket_id: string | null; status: string; courier_partner: string | null; created_by_email: string | null };
 
 export const ticketsQuery = {
   queryKey: ["support-tickets"],
   queryFn: async (): Promise<Ticket[]> => {
-    const { data, error } = await supabase.from("support_tickets").select("id, ticket_date, platform, seller, issue, order_number, ticket_id, status, created_by_email").order("ticket_date", { ascending: false }).order("created_at", { ascending: false }).limit(2000);
+    const { data, error } = await supabase.from("support_tickets").select("id, ticket_date, platform, seller, issue, order_number, ticket_id, status, courier_partner, created_by_email").order("ticket_date", { ascending: false }).order("created_at", { ascending: false }).limit(2000);
     if (error) throw error;
     return (data ?? []) as Ticket[];
   },
@@ -53,7 +56,8 @@ function TicketRow({ t }: { t: Ticket }) {
       <td className="px-2 py-2 font-mono text-xs">{t.ticket_date}</td>
       <td className="px-2 py-2"><select value={t.platform} onChange={(e) => save({ platform: e.target.value })} className={sel} aria-label="Edit platform">{[...new Set([t.platform, ...PLATFORM_OPTS])].map((x) => <option key={x}>{x}</option>)}</select></td>
       <td className="px-2 py-2"><select value={t.seller} onChange={(e) => save({ seller: e.target.value })} className={sel} aria-label="Edit seller">{[...new Set([t.seller, ...SELLER_OPTS])].map((x) => <option key={x}>{x}</option>)}</select></td>
-      <td className="px-2 py-2"><select value={t.issue} onChange={(e) => save({ issue: e.target.value })} className={sel} aria-label="Edit issue">{[...new Set([t.issue, ...TICKET_ISSUES])].map((x) => <option key={x}>{x}</option>)}</select></td>
+      <td className="px-2 py-2"><select value={t.issue} onChange={(e) => save({ issue: e.target.value, ...(isPickup(e.target.value) ? {} : { courier_partner: null }) })} className={sel} aria-label="Edit issue">{[...new Set([t.issue, ...TICKET_ISSUES])].map((x) => <option key={x}>{x}</option>)}</select>
+        {isPickup(t.issue) && <select value={t.courier_partner ?? ""} onChange={(e) => save({ courier_partner: e.target.value || null })} className={`${sel} ml-1`} aria-label="Edit courier"><option value="">Courier partner</option>{[...new Set([...(t.courier_partner ? [t.courier_partner] : []), ...couriersFor(t.platform)])].map((x) => <option key={x}>{x}</option>)}</select>}</td>
       <td className="px-2 py-2 font-mono text-xs">{t.order_number}</td>
       <td className="px-2 py-2"><Input value={tid} maxLength={100} onChange={(e) => setTid(e.target.value)} placeholder="Ticket ID" className="h-8 w-36 text-xs" /></td>
       <td className="px-2 py-2">
@@ -71,7 +75,7 @@ function TicketRow({ t }: { t: Ticket }) {
 
 function AddTicket({ orders }: { orders: any[] }) {
   const qc = useQueryClient();
-  const blank = { ticket_date: today(), platform: "", seller: "", issue: "", order_number: "", ticket_id: "", status: "OPEN" };
+  const blank = { ticket_date: today(), platform: "", seller: "", issue: "", order_number: "", ticket_id: "", status: "OPEN", courier_partner: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -87,10 +91,11 @@ function AddTicket({ orders }: { orders: any[] }) {
     setF((p) => ({ ...p, platform: p.platform || matchPlatform(platformOf(o)), seller: p.seller || matchSeller(o.firm) }));
   };
   const submit = async () => {
+    if (isPickup(f.issue) && !f.courier_partner) { toast.error("Select the courier partner for Not pickup"); return; }
     if (!f.ticket_date || !f.platform || !f.seller || !f.issue || !f.order_number.trim()) { toast.error("Date, platform, seller, issue and Order ID are required"); return; }
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("support_tickets").insert({ ...f, order_number: f.order_number.trim(), ticket_id: f.ticket_id.trim() || null, created_by: u.user?.id ?? null, created_by_email: u.user?.email ?? null });
+    const { error } = await supabase.from("support_tickets").insert({ ...f, order_number: f.order_number.trim(), ticket_id: f.ticket_id.trim() || null, courier_partner: isPickup(f.issue) ? f.courier_partner || null : null, created_by: u.user?.id ?? null, created_by_email: u.user?.email ?? null });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     toast.success("Ticket added");
@@ -106,6 +111,7 @@ function AddTicket({ orders }: { orders: any[] }) {
         <select value={f.platform} onChange={(e) => set("platform", e.target.value)} className={sel} aria-label="Platform"><option value="">Platform</option>{PLATFORM_OPTS.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={f.seller} onChange={(e) => set("seller", e.target.value)} className={sel} aria-label="Seller"><option value="">Seller</option>{SELLER_OPTS.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={f.issue} onChange={(e) => set("issue", e.target.value)} className={sel} aria-label="Issue"><option value="">Issue</option>{TICKET_ISSUES.map((x) => <option key={x}>{x}</option>)}</select>
+        {isPickup(f.issue) && <select value={f.courier_partner} onChange={(e) => set("courier_partner", e.target.value)} className={sel} aria-label="Courier partner"><option value="">Courier partner</option>{couriersFor(f.platform).map((x) => <option key={x}>{x}</option>)}</select>}
         <Input value={f.ticket_id} onChange={(e) => set("ticket_id", e.target.value)} placeholder="Ticket ID" maxLength={100} className="h-8 w-36 text-xs" />
         <select value={f.status} onChange={(e) => set("status", e.target.value)} className={sel} aria-label="Status"><option value="OPEN">Open</option><option value="RESOLVED">Resolved</option></select>
         <Button size="sm" className="h-8 text-xs" disabled={busy} onClick={submit}>Add ticket</Button>
@@ -135,7 +141,7 @@ export function TicketsTab({ orders }: { orders: any[] }) {
       <div className="max-h-[640px] overflow-auto rounded-md border">
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Platform", "Seller", "Issue", "Order ID", "Ticket ID", "Status", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
-          <tbody>{list.map((t) => <TicketRow key={`${t.id}-${t.ticket_id}-${t.status}-${t.issue}-${t.platform}-${t.seller}`} t={t} />)}</tbody>
+          <tbody>{list.map((t) => <TicketRow key={`${t.id}-${t.ticket_id}-${t.status}-${t.issue}-${t.platform}-${t.seller}-${t.courier_partner}`} t={t} />)}</tbody>
         </table>
         {!list.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">{isLoading ? "Loading tickets…" : "No tickets yet. Fill the form above and press Add ticket."}</div>}
       </div>
