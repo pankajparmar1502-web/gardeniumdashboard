@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Trash2, FileSpreadsheet, FileText } from "lucide-react";
+import { Pencil, Trash2, FileSpreadsheet, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ export function ShopSales() {
   const [from, setFrom] = useState(today.slice(0, 8) + "01"); const [to, setTo] = useState(today);
   const sales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Sale[]; } });
   const blank = { sale_date: today, customer: "", category: "", sku: "", qty: "1", amount: "", note: "" };
-  const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [cat, setCat] = useState(""); const [cust, setCust] = useState("");
+  const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [editId, setEditId] = useState<string | null>(null); const [cat, setCat] = useState(""); const [cust, setCust] = useState("");
   const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
   const catSkus = skus.filter((s) => !f.category || s.category === f.category);
   const add = async () => {
@@ -33,10 +33,11 @@ export function ShopSales() {
     if (!(qty > 0) || !(amount >= 0) || f.amount === "") { toast.error("Qty aur amount sahi daalo"); return; }
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("shop_sales").insert({ sale_date: f.sale_date, sku: m.code, category: m.category, qty, amount, note: f.note.trim() || null, customer_name: f.customer.trim() || null, created_by_email: u.user?.email ?? null });
+    const row = { sale_date: f.sale_date, sku: m.code, category: m.category, qty, amount, note: f.note.trim() || null, customer_name: f.customer.trim() || null };
+    const { error } = editId ? await supabase.from("shop_sales").update(row).eq("id", editId) : await supabase.from("shop_sales").insert({ ...row, created_by_email: u.user?.email ?? null });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("Sale saved");
+    toast.success(editId ? "Sale updated" : "Sale saved"); setEditId(null);
     setF({ ...blank, sale_date: f.sale_date, category: f.category, customer: f.customer });
     qc.invalidateQueries({ queryKey: ["shop-sales"] });
   };
@@ -57,7 +58,7 @@ export function ShopSales() {
   return (
     <div className="space-y-4">
       <div className="rounded-md border bg-muted/40 p-3">
-        <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add shop sale</div>
+        <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">{editId ? "Edit shop sale" : "Add shop sale"}</div>
         <div className="flex flex-wrap items-center gap-2">
           <Input type="date" value={f.sale_date} onChange={(e) => set("sale_date", e.target.value)} className="h-8 w-36 text-xs" aria-label="Sale date" />
           <Input value={f.customer} onChange={(e) => set("customer", e.target.value)} placeholder="Customer name" maxLength={120} className="h-8 w-40 text-xs" aria-label="Customer name" />
@@ -67,7 +68,8 @@ export function ShopSales() {
           <Input type="number" min={1} value={f.qty} onChange={(e) => set("qty", e.target.value)} placeholder="Qty" className="h-8 w-20 text-xs" aria-label="Qty" />
           <Input type="number" min={0} step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} placeholder="Amount ₹" className="h-8 w-28 text-xs" aria-label="Amount" />
           <Input value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Note (optional)" maxLength={300} className="h-8 w-44 text-xs" />
-          <Button size="sm" className="h-8 text-xs" disabled={busy} onClick={add}>Add sale</Button>
+          <Button size="sm" className="h-8 text-xs" disabled={busy} onClick={add}>{editId ? "Update sale" : "Add sale"}</Button>
+          {editId && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditId(null); setF(blank); }}>Cancel</Button>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +88,7 @@ export function ShopSales() {
       <div className="max-h-[560px] overflow-auto rounded-md border bg-card">
         <table className="w-full text-left text-xs">
           <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Customer", "Category", "SKU", "Qty", "Amount", "Note", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
-          <tbody>{rows.map((s) => <tr key={s.id} className="border-t"><td className="px-2 py-2 font-mono">{s.sale_date}</td><td className="px-2 py-2">{s.customer_name || "Walk-in"}</td><td className="px-2 py-2">{s.category}</td><td className="px-2 py-2 font-mono">{s.sku}</td><td className="px-2 py-2 font-mono">{s.qty}</td><td className="px-2 py-2 font-mono">{inr(s.amount)}</td><td className="px-2 py-2">{s.note ?? ""}</td><td className="px-2 py-2"><Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Delete sale" onClick={() => remove(s)}><Trash2 className="h-3.5 w-3.5" /></Button></td></tr>)}</tbody>
+          <tbody>{rows.map((s) => <tr key={s.id} className="border-t"><td className="px-2 py-2 font-mono">{s.sale_date}</td><td className="px-2 py-2">{s.customer_name || "Walk-in"}</td><td className="px-2 py-2">{s.category}</td><td className="px-2 py-2 font-mono">{s.sku}</td><td className="px-2 py-2 font-mono">{s.qty}</td><td className="px-2 py-2 font-mono">{inr(s.amount)}</td><td className="px-2 py-2">{s.note ?? ""}</td><td className="px-2 py-2 whitespace-nowrap"><Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Edit sale" onClick={() => { setEditId(s.id); setF({ sale_date: s.sale_date, customer: s.customer_name ?? "", category: s.category, sku: s.sku, qty: String(s.qty), amount: String(s.amount), note: s.note ?? "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Pencil className="h-3.5 w-3.5" /></Button><Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Delete sale" onClick={() => remove(s)}><Trash2 className="h-3.5 w-3.5" /></Button></td></tr>)}</tbody>
         </table>
         {!rows.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">{sales.isLoading ? "Loading…" : "No shop sales in these dates."}</div>}
       </div>
