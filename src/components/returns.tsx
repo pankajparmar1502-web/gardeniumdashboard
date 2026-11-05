@@ -35,7 +35,7 @@ export function ReturnDialog({ open, order, onClose }: { open: boolean; order: O
     if (!order && !list.length) { toast.error("Enter at least one order number or AWB"); return; }
     setBusy(true);
     try {
-      const r = await save({ data: { ids: order ? [order.id] : [], refs: order ? [] : list, return_type: category, reason, remark: remark || undefined, condition: condition || undefined } });
+      const r = await save({ data: { ids: order ? [order.id] : [], refs: order ? [] : list, return_type: category, reason, remark: remark || undefined, condition: category === "RTO" ? undefined : condition || undefined } });
       setResult(r);
       if (r.recorded) toast.success(`${r.recorded} return(s) recorded`);
       await refresh();
@@ -47,7 +47,7 @@ export function ReturnDialog({ open, order, onClose }: { open: boolean; order: O
     <label className="text-sm">Return category<select aria-label="Return category" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={category} onChange={(e) => { const v = e.target.value as "RTO" | "CUSTOMER_RETURN"; setCategory(v); }}><option value="RTO">RTO Return</option><option value="CUSTOMER_RETURN">Customer Return</option></select></label>
     {!order && <label className="text-sm">AWBs / Order numbers<Textarea aria-label="AWBs / Order numbers" value={refs} onChange={(e) => setRefs(e.target.value)} rows={5} className="mt-1 font-mono" /></label>}
     <label className="text-sm">Return reason<select aria-label="Return reason" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>{RETURN_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>
-    <label className="text-sm">Package condition (optional)<select aria-label="Package condition" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={condition} onChange={(e) => setCondition(e.target.value as typeof condition)}><option value="">Not recorded</option>{RETURN_CONDITIONS.map((c) => <option key={c}>{c}</option>)}</select></label>
+    {category === "CUSTOMER_RETURN" && <label className="text-sm">Package condition (optional)<select aria-label="Package condition" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={condition} onChange={(e) => setCondition(e.target.value as typeof condition)}><option value="">Not recorded</option>{RETURN_CONDITIONS.map((c) => <option key={c}>{c}</option>)}</select></label>}
     <label className="text-sm">Remark (optional)<Textarea aria-label="Return remark" value={remark} maxLength={500} onChange={(e) => setRemark(e.target.value)} className="mt-1" /></label>
     {result && <div role="status" className="rounded-md border bg-muted p-3 text-sm">{result.matched} matched · {result.recorded} recorded · {result.already} already returned · {result.excluded} already excluded · {result.unmatched.length} not found{result.unmatched.length > 0 && <div className="mt-2 break-all font-mono">Not found: {result.unmatched.join(", ")}</div>}</div>}
     <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Close</Button><Button disabled={busy} onClick={submit}><RotateCcw className="h-4 w-4" />{busy ? "Saving…" : "Record return"}</Button></DialogFooter>

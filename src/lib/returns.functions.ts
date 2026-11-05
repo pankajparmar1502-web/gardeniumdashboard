@@ -33,7 +33,7 @@ export const recordReturns = createServerFn({ method: "POST" })
       if (excluded.has(o.id)) { excludedCount++; continue; }
       const { error } = await supabase.from("order_returns").insert({
         order_id: o.id, order_number: o.order_number, awb: o.awb, return_type: data.return_type,
-        reason: data.reason, remark: data.remark || null, condition: data.condition ?? null,
+        reason: data.reason, remark: data.remark || null, condition: data.return_type === "RTO" ? null : data.condition ?? null,
         marked_by: userId, marked_by_email: typeof claims.email === "string" ? claims.email : null,
       });
       if (error?.code === "23505") { already++; continue; }

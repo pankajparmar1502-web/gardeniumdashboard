@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { istDate } from "@/lib/dashboard-stats";
 import { platformOf } from "@/lib/dispatch-report";
 
-export const TICKET_ISSUES = ["Order not process", "Remove Incorrect Breach", "NSZ", "Wrong product", "Missing QTY", "Rto wrong", "Unusual order", "Damaged return", "Not pickup", "Wrong return attempt", "Other"];
+export const TICKET_ISSUES = ["Order not process", "Remove Incorrect Breach", "NSZ", "Wrong product", "Missing QTY", "Missing product", "Rto wrong", "Unusual order", "Damaged return", "Not pickup", "Wrong return attempt", "Other"];
 const PLATFORM_OPTS = ["Meesho", "Flipkart", "Amazon"];
 const SELLER_OPTS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
 export const COURIERS: Record<string, string[]> = { Meesho: ["Valmo", "Xpress Bees", "Delhivery", "Shadowfax"], Flipkart: ["Ekart Large", "Ekart Non Large"] };
