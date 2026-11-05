@@ -133,7 +133,12 @@ function Reports() {
       (!t || [r.order_number, r.customer_name, r.sku, r.product, r.awb, r.pincode, r.city, r.invoice_number].some((v) => v && String(v).toLowerCase().includes(t))));
   }, [rows, sel, payment, q]);
 
+  const filteredOrders = filtered;
+  const shopSales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })); } });
+  const includeShop = !sel.platform && !sel.firm && (payment === "ALL" || payment === "PREPAID") && !q.trim();
+  const shopRows = useMemo(() => (includeShop ? shopSales.data ?? [] : []).map((s) => ({ id: s.id, quantity: s.qty, amount: s.amount, tax_amount: 0, payment: "PREPAID", sku: s.sku, product: s.sku, state: "Shop", drive_platform: "Shop", firm: "Shop", dispatch_date: s.sale_date, order_date: s.sale_date, created_at: s.sale_date, __shop: true }) as unknown as Row), [includeShop, shopSales.data]);
   const summary = useMemo(() => {
+    const filtered = [...filteredOrders, ...shopRows];
     const sum = (k: string) => filtered.reduce((a, r) => a + (Number(r[k]) || 0), 0);
     const group = (fn: (r: Row) => string) => {
       const m = new Map<string, { orders: number; qty: number; amount: number }>();
@@ -144,9 +149,10 @@ function Reports() {
       orders: filtered.length, units: sum("quantity"), revenue: sum("amount"), tax: sum("tax_amount"),
       cod: filtered.filter((r) => r.payment === "COD").length, prepaid: filtered.filter((r) => r.payment === "PREPAID").length,
       byPlatform: group(platOf), byFirm: group(firmOf), byProduct: group((r) => r.sku ?? r.product), byState: group((r) => r.state),
-      byDay: group((r) => isDispatch || dateMode === "dispatch" ? dispatchDate(r) ?? "Date missing" : (r.order_date ?? r.created_at)?.slice(0, 10)).sort((a, b) => a[0].localeCompare(b[0])),
+      byDay: group((r) => (r as any).__shop ? (r as any).dispatch_date : isDispatch || dateMode === "dispatch" ? dispatchDate(r) ?? "Date missing" : (r.order_date ?? r.created_at)?.slice(0, 10)).sort((a, b) => a[0].localeCompare(b[0])),
     };
-  }, [filtered, isDispatch, dateMode]);
+  }, [filteredOrders, shopRows, isDispatch, dateMode]);
+  const shopCount = shopRows.length;
 
   const doSync = async () => {
     setSyncing("Checking Google Drive…");
@@ -231,7 +237,7 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders}</div>
+            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><ReturnsPanel returns={returns.data ?? []} orders={allRows} grossCount={grossRows.length} scope={scope} /></TabsContent>
