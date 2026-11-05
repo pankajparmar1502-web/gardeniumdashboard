@@ -133,6 +133,7 @@ function Reports() {
       (!t || [r.order_number, r.customer_name, r.sku, r.product, r.awb, r.pincode, r.city, r.invoice_number].some((v) => v && String(v).toLowerCase().includes(t))));
   }, [rows, sel, payment, q]);
 
+  const filteredOrders = filtered;
   const shopSales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })); } });
   const includeShop = !sel.platform && !sel.firm && (payment === "ALL" || payment === "PREPAID") && !q.trim();
   const shopRows = useMemo(() => (includeShop ? shopSales.data ?? [] : []).map((s) => ({ id: s.id, quantity: s.qty, amount: s.amount, tax_amount: 0, payment: "PREPAID", sku: s.sku, product: s.sku, state: "Shop", drive_platform: "Shop", firm: "Shop", dispatch_date: s.sale_date, order_date: s.sale_date, created_at: s.sale_date, __shop: true }) as unknown as Row), [includeShop, shopSales.data]);
