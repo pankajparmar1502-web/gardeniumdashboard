@@ -902,6 +902,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           created_by_email: string | null
+          customer_name: string | null
           id: string
           note: string | null
           qty: number
@@ -914,6 +915,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_email?: string | null
+          customer_name?: string | null
           id?: string
           note?: string | null
           qty?: number
@@ -926,6 +928,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_email?: string | null
+          customer_name?: string | null
           id?: string
           note?: string | null
           qty?: number

@@ -1,0 +1,1 @@
+ALTER TABLE public.shop_sales ADD COLUMN customer_name text;
