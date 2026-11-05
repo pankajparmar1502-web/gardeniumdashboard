@@ -895,6 +895,45 @@ export type Database = {
           },
         ]
       }
+      shop_sales: {
+        Row: {
+          amount: number
+          category: string
+          created_at: string
+          created_by: string | null
+          created_by_email: string | null
+          id: string
+          note: string | null
+          qty: number
+          sale_date: string
+          sku: string
+        }
+        Insert: {
+          amount?: number
+          category: string
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          id?: string
+          note?: string | null
+          qty?: number
+          sale_date: string
+          sku: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          id?: string
+          note?: string | null
+          qty?: number
+          sale_date?: string
+          sku?: string
+        }
+        Relationships: []
+      }
       sku_mappings: {
         Row: {
           created_at: string

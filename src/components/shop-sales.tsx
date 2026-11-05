@@ -1,0 +1,90 @@
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Trash2, FileSpreadsheet, FileText } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { istDate } from "@/lib/dashboard-stats";
+import { exportSummaryTable } from "@/lib/order-export";
+
+export const PORTER = { code: "PORTER", category: "Porter" };
+const CATS = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Irrigation", "Porter"];
+const sel = "h-8 rounded-md border bg-background px-2 text-xs";
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+type Sale = { id: string; sale_date: string; sku: string; category: string; qty: number; amount: number; note: string | null };
+
+export function ShopSales() {
+  const qc = useQueryClient();
+  const today = istDate(new Date().toISOString())!;
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
+  const skus = useMemo(() => [...(masters.data ?? []).filter((m) => m.code !== PORTER.code), PORTER], [masters.data]);
+  const [from, setFrom] = useState(today.slice(0, 8) + "01"); const [to, setTo] = useState(today);
+  const sales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note").gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Sale[]; } });
+  const blank = { sale_date: today, category: "", sku: "", qty: "1", amount: "", note: "" };
+  const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [cat, setCat] = useState("");
+  const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const catSkus = skus.filter((s) => !f.category || s.category === f.category);
+  const add = async () => {
+    const m = skus.find((s) => s.code === f.sku);
+    const qty = parseInt(f.qty, 10), amount = Number(f.amount);
+    if (!f.sale_date || !m) { toast.error("Date aur SKU select karo"); return; }
+    if (!(qty > 0) || !(amount >= 0) || f.amount === "") { toast.error("Qty aur amount sahi daalo"); return; }
+    setBusy(true);
+    const { data: u } = await supabase.auth.getUser();
+    const { error } = await supabase.from("shop_sales").insert({ sale_date: f.sale_date, sku: m.code, category: m.category, qty, amount, note: f.note.trim() || null, created_by_email: u.user?.email ?? null });
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Sale saved");
+    setF({ ...blank, sale_date: f.sale_date, category: f.category });
+    qc.invalidateQueries({ queryKey: ["shop-sales"] });
+  };
+  const remove = async (s: Sale) => {
+    if (!confirm(`Delete sale ${s.sku}?`)) return;
+    const { error } = await supabase.from("shop_sales").delete().eq("id", s.id);
+    if (error) { toast.error(error.message); return; }
+    qc.invalidateQueries({ queryKey: ["shop-sales"] });
+  };
+  const rows = (sales.data ?? []).filter((s) => !cat || s.category === cat);
+  const total = rows.reduce((n, s) => n + s.amount, 0);
+  const byCat = CATS.map((c) => { const r = (sales.data ?? []).filter((s) => s.category === c); return { c, qty: r.reduce((n, s) => n + s.qty, 0), amount: r.reduce((n, s) => n + s.amount, 0), n: r.length }; }).filter((x) => x.n);
+  const exp = async (format: "xlsx" | "pdf") => {
+    if (!rows.length) { toast.error("No sales to export"); return; }
+    try { await exportSummaryTable(format, ["Date", "Category", "SKU", "Qty", "Amount", "Note"], rows.map((s) => [s.sale_date, s.category, s.sku, s.qty, s.amount, s.note ?? ""]), [["Dates", `${from} to ${to}`], ["Category", cat || "All"], ["Total", total]], "Shop Sales", "shop_sales"); } catch { toast.error("Export failed"); }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="rounded-md border bg-muted/40 p-3">
+        <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add shop sale</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="date" value={f.sale_date} onChange={(e) => set("sale_date", e.target.value)} className="h-8 w-36 text-xs" aria-label="Sale date" />
+          <select value={f.category} onChange={(e) => setF((p) => ({ ...p, category: e.target.value, sku: e.target.value === "Porter" ? PORTER.code : "" }))} className={sel} aria-label="Category"><option value="">All categories</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
+          <Input list="shop-sku-list" value={f.sku} onChange={(e) => set("sku", e.target.value)} placeholder="SKU" className="h-8 w-52 text-xs" aria-label="SKU" />
+          <datalist id="shop-sku-list">{catSkus.map((s) => <option key={s.code} value={s.code}>{s.category}</option>)}</datalist>
+          <Input type="number" min={1} value={f.qty} onChange={(e) => set("qty", e.target.value)} placeholder="Qty" className="h-8 w-20 text-xs" aria-label="Qty" />
+          <Input type="number" min={0} step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} placeholder="Amount ₹" className="h-8 w-28 text-xs" aria-label="Amount" />
+          <Input value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Note (optional)" maxLength={300} className="h-8 w-44 text-xs" />
+          <Button size="sm" className="h-8 text-xs" disabled={busy} onClick={add}>Add sale</Button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs text-muted-foreground">From <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="inline-block h-8 w-36 text-xs" /></label>
+        <label className="text-xs text-muted-foreground">To <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="inline-block h-8 w-36 text-xs" /></label>
+        <Button size="sm" variant="outline" onClick={() => exp("xlsx")}><FileSpreadsheet className="h-4 w-4" />Excel</Button>
+        <Button size="sm" variant="outline" onClick={() => exp("pdf")}><FileText className="h-4 w-4" />PDF</Button>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <button onClick={() => setCat("")} className={`rounded-lg border p-3 text-left ${!cat ? "bg-secondary" : "bg-card"}`}><div className="text-xs text-muted-foreground">All sales</div><div className="mt-1 text-lg font-semibold">{inr((sales.data ?? []).reduce((n, s) => n + s.amount, 0))}</div></button>
+        {byCat.map((x) => <button key={x.c} onClick={() => setCat(x.c)} className={`rounded-lg border p-3 text-left ${cat === x.c ? "bg-secondary" : "bg-card"}`}><div className="text-xs text-muted-foreground">{x.c} · {x.qty} qty</div><div className="mt-1 text-lg font-semibold">{inr(x.amount)}</div></button>)}
+      </div>
+      <div className="max-h-[560px] overflow-auto rounded-md border bg-card">
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Category", "SKU", "Qty", "Amount", "Note", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
+          <tbody>{rows.map((s) => <tr key={s.id} className="border-t"><td className="px-2 py-2 font-mono">{s.sale_date}</td><td className="px-2 py-2">{s.category}</td><td className="px-2 py-2 font-mono">{s.sku}</td><td className="px-2 py-2 font-mono">{s.qty}</td><td className="px-2 py-2 font-mono">{inr(s.amount)}</td><td className="px-2 py-2">{s.note ?? ""}</td><td className="px-2 py-2"><Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Delete sale" onClick={() => remove(s)}><Trash2 className="h-3.5 w-3.5" /></Button></td></tr>)}</tbody>
+        </table>
+        {!rows.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">{sales.isLoading ? "Loading…" : "No shop sales in these dates."}</div>}
+      </div>
+    </div>
+  );
+}
