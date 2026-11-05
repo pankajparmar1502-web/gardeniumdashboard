@@ -43,3 +43,4 @@
 
 - [x] Dashboard redesign: top date/sync strip, 5 number cards, risk % strip, firm/platform bars, 7-day trend; grouped sidebar with Review count; phone-friendly cards.
 - [x] SKU Mapping tab (manual merge only, user merges)
+- [x] Shop sales manual entry (category-wise, Porter SKU) in reports; Dashboard Quick Return tab; None reason/condition; Missing product issue
