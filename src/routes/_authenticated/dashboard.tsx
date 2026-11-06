@@ -10,14 +10,13 @@ import { Button } from "@/components/ui/button";
 import { syncDrive, reviewOrders } from "@/lib/api.functions";
 import { TicketsTab, ticketsQuery } from "@/components/tickets-tab";
 import { useAuth } from "@/hooks/use-auth";
-import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
+import { dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
-import { groupRelated, inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
+import { groupRelated, inRange, istDate, sharePercents, tally } from "@/lib/dashboard-stats";
 
 const todayIST = () => istDate(new Date().toISOString())!;
-const DASH_FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -61,16 +60,14 @@ function Dashboard() {
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
-      const perDay = tally(live, (o) => o.d as string);
       return {
         s: settings.data, rows, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
         top: topGroups(flagged, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
-        platforms: tally(rows, (o) => platformOf(o)), firms: tally(rows, (o) => companyOf(o)),
+        platforms: tally(rows, (o) => platformOf(o)),
         returns: returns.filter((r) => inRange(istDate(r.returned_at), day, dayTo)),
         cancels: (ex.data ?? []).filter((e) => inRange(istDate(e.created_at), day, dayTo)).length,
-        trend: lastDays(dayTo, 7).map((d) => ({ d, n: perDay[d] ?? 0 })),
         exReview: rows.filter((o) => o.extraction_status === "EXTRACTION_REVIEW_REQUIRED").length,
       };
     },
@@ -94,7 +91,6 @@ function Dashboard() {
 
   const s = data?.s;
   const rto = data?.returns.filter((r) => r.return_type === "RTO").length ?? 0;
-  const firmRows = data ? [...DASH_FIRMS, ...Object.keys(data.firms).filter((k) => !DASH_FIRMS.includes(k))].map((k) => [k, data.firms[k] ?? 0] as const) : [];
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-4 py-3">
@@ -136,25 +132,12 @@ function Dashboard() {
       <RiskSection rows={data?.rows ?? []} loading={!data} />
       <DecisionTabs rows={data?.rows ?? []} />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
-          {data && <OrderTable rows={data.top} empty="No flagged orders waiting for review." />}
-        </section>
+      <section className="mt-6 rounded-lg border bg-card">
+        <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
+        {data && <OrderTable rows={data.top} empty="No flagged orders waiting for review." />}
+      </section>
 
-        <section className="rounded-lg border bg-card">
-          <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
-          <Bars rows={firmRows} />
-          <div className="border-y px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
-          <Bars rows={Object.entries(data?.platforms ?? {}).sort((a, b) => b[1] - a[1])} empty="No orders" />
-        </section>
-      </div>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {dayTo}</div></div>
-          <Trend data={data?.trend ?? []} />
-        </section>
+      <div className="mt-6">
         <section className="rounded-lg border bg-card">
           <div className="flex items-center gap-2 border-b px-5 py-3"><Folder className="h-4 w-4" /><h2 className="font-semibold">Google Drive processing</h2></div>
           <dl className="divide-y text-sm">
