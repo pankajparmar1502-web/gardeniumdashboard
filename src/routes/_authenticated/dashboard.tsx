@@ -60,16 +60,14 @@ function Dashboard() {
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
-      const perDay = tally(live, (o) => o.d as string);
       return {
         s: settings.data, rows, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
         top: topGroups(flagged, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
-        platforms: tally(rows, (o) => platformOf(o)), firms: tally(rows, (o) => companyOf(o)),
+        platforms: tally(rows, (o) => platformOf(o)),
         returns: returns.filter((r) => inRange(istDate(r.returned_at), day, dayTo)),
         cancels: (ex.data ?? []).filter((e) => inRange(istDate(e.created_at), day, dayTo)).length,
-        trend: lastDays(dayTo, 7).map((d) => ({ d, n: perDay[d] ?? 0 })),
         exReview: rows.filter((o) => o.extraction_status === "EXTRACTION_REVIEW_REQUIRED").length,
       };
     },
@@ -93,7 +91,6 @@ function Dashboard() {
 
   const s = data?.s;
   const rto = data?.returns.filter((r) => r.return_type === "RTO").length ?? 0;
-  const firmRows = data ? [...DASH_FIRMS, ...Object.keys(data.firms).filter((k) => !DASH_FIRMS.includes(k))].map((k) => [k, data.firms[k] ?? 0] as const) : [];
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-4 py-3">
