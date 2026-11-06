@@ -13,7 +13,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
-import { QuickReturnTab } from "@/components/quick-return-tab";
 import { activeOrderIds } from "@/lib/returns";
 import { groupRelated, inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
 
@@ -342,9 +341,8 @@ function DecisionTabs({ rows }: { rows: any[] }) {
         <Button size="sm" variant={tab === "TICKETS" ? "default" : "outline"} onClick={() => setTab("TICKETS")}>
           Tickets<span className="ml-1 font-mono">({ticketCount} open)</span>
         </Button>
-        <Button size="sm" variant={tab === "RETURNS" ? "default" : "outline"} onClick={() => setTab("RETURNS")}>Quick Return</Button>
       </div>
-      {tab === "TICKETS" ? <TicketsTab orders={rows} /> : tab === "RETURNS" ? <QuickReturnTab orders={rows} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}
+      {tab === "TICKETS" ? <TicketsTab orders={rows} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}
     </section>
   );
 }

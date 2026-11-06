@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
-import { ReturnDialog, ReturnsPanel } from "@/components/returns";
+import { QuickReturnTab } from "@/components/quick-return-tab";
 import { ShopSales } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
@@ -63,8 +63,6 @@ function Reports() {
   const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
   const [excludeRow, setExcludeRow] = useState<Row | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
-  const [returnOpen, setReturnOpen] = useState(false);
-  const [returnRow, setReturnRow] = useState<Row | null>(null);
   const returns = useQuery(returnsQuery);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
@@ -223,7 +221,6 @@ function Reports() {
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
         <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Cancel / NSZ (order no / AWB)</Button>
-        <Button size="sm" variant="outline" onClick={() => { setReturnRow(null); setReturnOpen(true); }}>Quick Return (AWB / Order No)</Button>
       </div>
       {(returns.isError || exclusions.isError) && <div role="alert" className="mb-4 text-sm text-destructive">Unable to load returns or exclusions. Dispatch totals are unavailable. <Button variant="outline" size="sm" onClick={() => { returns.refetch(); exclusions.refetch(); }}>Retry</Button></div>}
 
@@ -240,7 +237,7 @@ function Reports() {
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
-            <TabsContent value="returns"><ReturnsPanel returns={returns.data ?? []} orders={allRows} grossCount={grossRows.length} scope={scope} /></TabsContent>
+            <TabsContent value="returns"><QuickReturnTab orders={allRows} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -280,7 +277,7 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
-                        <td className="px-2"><div className="flex gap-1"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button><Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setReturnRow(r); setReturnOpen(true); }}>Mark Return</Button></div></td>
+                        <td className="px-2"><div className="flex gap-1"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></div></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
@@ -311,7 +308,6 @@ function Reports() {
       </div>
 
       <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
-      <ReturnDialog key={returnOpen ? returnRow?.id ?? "quick-open" : "closed"} open={returnOpen} order={returnRow} onClose={() => { setReturnOpen(false); setReturnRow(null); }} />
       <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
   );
