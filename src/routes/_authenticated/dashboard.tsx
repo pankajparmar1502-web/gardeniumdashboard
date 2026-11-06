@@ -132,25 +132,12 @@ function Dashboard() {
       <RiskSection rows={data?.rows ?? []} loading={!data} />
       <DecisionTabs rows={data?.rows ?? []} />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
-          {data && <OrderTable rows={data.top} empty="No flagged orders waiting for review." />}
-        </section>
+      <section className="mt-6 rounded-lg border bg-card">
+        <div className="flex items-center justify-between border-b px-4 py-3 md:px-5"><h2 className="font-semibold">Review before dispatch {data && <span className="ml-1 rounded-full bg-risk-red-soft px-2 py-0.5 text-xs text-risk-red">{data.flaggedCount}</span>}</h2><Link to="/orders" search={{ level: "ALL", flagged: true, from: day, to: dayTo }} className="text-sm text-primary hover:underline">See all</Link></div>
+        {data && <OrderTable rows={data.top} empty="No flagged orders waiting for review." />}
+      </section>
 
-        <section className="rounded-lg border bg-card">
-          <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
-          <Bars rows={firmRows} />
-          <div className="border-y px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
-          <Bars rows={Object.entries(data?.platforms ?? {}).sort((a, b) => b[1] - a[1])} empty="No orders" />
-        </section>
-      </div>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <section className="rounded-lg border bg-card xl:col-span-2">
-          <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {dayTo}</div></div>
-          <Trend data={data?.trend ?? []} />
-        </section>
+      <div className="mt-6">
         <section className="rounded-lg border bg-card">
           <div className="flex items-center gap-2 border-b px-5 py-3"><Folder className="h-4 w-4" /><h2 className="font-semibold">Google Drive processing</h2></div>
           <dl className="divide-y text-sm">
