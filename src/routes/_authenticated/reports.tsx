@@ -295,10 +295,6 @@ function Reports() {
   );
 }
 
-
-  );
-}
-
 function Breakdown({ title, rows, bars }: { title: string; rows: [string, { orders: number; qty: number; amount: number }][]; bars?: boolean }) {
   const max = Math.max(1, ...rows.map(([, v]) => v.orders));
   return (
