@@ -10,14 +10,13 @@ import { Button } from "@/components/ui/button";
 import { syncDrive, reviewOrders } from "@/lib/api.functions";
 import { TicketsTab, ticketsQuery } from "@/components/tickets-tab";
 import { useAuth } from "@/hooks/use-auth";
-import { companyOf, dispatchDate, platformOf } from "@/lib/dispatch-report";
+import { dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
-import { groupRelated, inRange, istDate, lastDays, sharePercents, tally } from "@/lib/dashboard-stats";
+import { groupRelated, inRange, istDate, sharePercents, tally } from "@/lib/dashboard-stats";
 
 const todayIST = () => istDate(new Date().toISOString())!;
-const DASH_FIRMS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
