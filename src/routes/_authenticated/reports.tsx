@@ -10,15 +10,15 @@ import { fmtIST } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { syncDrive, logExport, excludeOrders, restoreExclusion } from "@/lib/api.functions";
+import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
 import { QuickReturnTab } from "@/components/quick-return-tab";
+import { ExclusionsTab } from "@/components/exclusions-tab";
+import { exclusionsQuery } from "@/lib/exclusions-query";
 import { ShopSales } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
@@ -61,8 +61,7 @@ function Reports() {
   const [tab, setTab] = useState("orders");
   const [skuView, setSkuView] = useState("company");
   const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
-  const [excludeRow, setExcludeRow] = useState<Row | null>(null);
-  const [quickOpen, setQuickOpen] = useState(false);
+
   const returns = useQuery(returnsQuery);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
@@ -81,18 +80,7 @@ function Reports() {
       return out;
     },
   });
-  const exclusions = useQuery({
-    queryKey: ["order-exclusions"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
-      if (error) throw error;
-      const rows = data ?? [];
-      const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
-      const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
-      const emailOf = new Map((profs ?? []).map((p) => [p.id, p.email]));
-      return rows.map((e) => ({ ...e, marker_email: e.marked_by ? emailOf.get(e.marked_by) ?? "—" : "—" }));
-    },
-  });
+  const exclusions = useQuery(exclusionsQuery);
   const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], returns.data ?? []), [exclusions.data, returns.data]);
 
   const rows = useMemo(() => allRows.filter((r) => {
@@ -220,7 +208,6 @@ function Reports() {
           <option value="ALL">Any payment</option><option value="COD">COD</option><option value="PREPAID">Prepaid</option><option value="UNKNOWN">Unknown</option>
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
-        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Cancel / NSZ (order no / AWB)</Button>
       </div>
       {(returns.isError || exclusions.isError) && <div role="alert" className="mb-4 text-sm text-destructive">Unable to load returns or exclusions. Dispatch totals are unavailable. <Button variant="outline" size="sm" onClick={() => { returns.refetch(); exclusions.refetch(); }}>Retry</Button></div>}
 
@@ -251,7 +238,7 @@ function Reports() {
               <div className="overflow-x-auto rounded-lg border bg-card">
                 <table className="w-full min-w-[1600px] text-xs">
                   <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source", ""].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
+                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
@@ -277,7 +264,6 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
-                        <td className="px-2"><div className="flex gap-1"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></div></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
@@ -291,9 +277,7 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
-            <TabsContent value="exceptions">
-              <ExceptionsPanel orders={allRows ?? []} exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
-            </TabsContent>
+            <TabsContent value="exceptions"><ExclusionsTab orders={allRows} /></TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
@@ -307,13 +291,10 @@ function Reports() {
         </div>
       </div>
 
-      <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
-      <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
   );
 }
 
-const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Out of stock"];
 
 function ExcludeDialog({ order, onClose, onDone }: { order: Row | null; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
