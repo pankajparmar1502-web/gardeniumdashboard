@@ -10,15 +10,15 @@ import { fmtIST } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { syncDrive, logExport, excludeOrders, restoreExclusion } from "@/lib/api.functions";
+import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
 import { QuickReturnTab } from "@/components/quick-return-tab";
+import { ExclusionsTab } from "@/components/exclusions-tab";
+import { exclusionsQuery } from "@/lib/exclusions-query";
 import { ShopSales } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
@@ -61,8 +61,7 @@ function Reports() {
   const [tab, setTab] = useState("orders");
   const [skuView, setSkuView] = useState("company");
   const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
-  const [excludeRow, setExcludeRow] = useState<Row | null>(null);
-  const [quickOpen, setQuickOpen] = useState(false);
+
   const returns = useQuery(returnsQuery);
   const isDispatch = tab === "dispatch" || tab === "sku";
 
@@ -81,18 +80,7 @@ function Reports() {
       return out;
     },
   });
-  const exclusions = useQuery({
-    queryKey: ["order-exclusions"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("order_exclusions").select("id, order_id, order_number, awb, reason, remark, created_at, marked_by").is("restored_at", null).order("created_at", { ascending: false });
-      if (error) throw error;
-      const rows = data ?? [];
-      const ids = [...new Set(rows.map((e) => e.marked_by).filter(Boolean))] as string[];
-      const { data: profs } = ids.length ? await supabase.from("profiles").select("id, email").in("id", ids) : { data: [] };
-      const emailOf = new Map((profs ?? []).map((p) => [p.id, p.email]));
-      return rows.map((e) => ({ ...e, marker_email: e.marked_by ? emailOf.get(e.marked_by) ?? "—" : "—" }));
-    },
-  });
+  const exclusions = useQuery(exclusionsQuery);
   const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], returns.data ?? []), [exclusions.data, returns.data]);
 
   const rows = useMemo(() => allRows.filter((r) => {
@@ -220,7 +208,6 @@ function Reports() {
           <option value="ALL">Any payment</option><option value="COD">COD</option><option value="PREPAID">Prepaid</option><option value="UNKNOWN">Unknown</option>
         </select>
         <Input placeholder="Search order, customer, SKU, AWB, pincode" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className="h-9 max-w-xs bg-card" />
-        <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)}>Cancel / NSZ (order no / AWB)</Button>
       </div>
       {(returns.isError || exclusions.isError) && <div role="alert" className="mb-4 text-sm text-destructive">Unable to load returns or exclusions. Dispatch totals are unavailable. <Button variant="outline" size="sm" onClick={() => { returns.refetch(); exclusions.refetch(); }}>Retry</Button></div>}
 
@@ -251,7 +238,7 @@ function Reports() {
               <div className="overflow-x-auto rounded-lg border bg-card">
                 <table className="w-full min-w-[1600px] text-xs">
                   <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source", ""].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
+                    <tr>{["Dispatch date", "Order date", "Platform", "Firm", "Order no.", "Customer", "Address", "City / State", "Pincode", "SKU", "Size / Colour", "Qty", "Taxable", "Tax", "Total", "Payment", "Courier / AWB", "Source"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
@@ -277,7 +264,6 @@ function Reports() {
                           {r.drive_file_id ? <a href={`https://drive.google.com/file/d/${r.drive_file_id}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{r.drive_path ?? r.source_pdf}<ExternalLink className="h-3 w-3" /></a> : (r.source_pdf ?? "—")}
                           {r.page_number ? ` · p${r.page_number}` : ""}
                         </td>
-                        <td className="px-2"><div className="flex gap-1"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => setExcludeRow(r)}>Exclude</Button></div></td>
                       </tr>
                     ))}
                     {!isLoading && !pageRows.length && <tr><td colSpan={18} className="py-12 text-center text-muted-foreground">No orders in this folder and date range. Try “Sync from Drive now” or widen the dates.</td></tr>}
@@ -291,9 +277,7 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
-            <TabsContent value="exceptions">
-              <ExceptionsPanel orders={allRows ?? []} exclusions={exclusions.data ?? []} onRestored={() => { exclusions.refetch(); qc.invalidateQueries({ queryKey: ["report-orders"] }); }} />
-            </TabsContent>
+            <TabsContent value="exceptions"><ExclusionsTab orders={allRows} /></TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
@@ -307,140 +291,7 @@ function Reports() {
         </div>
       </div>
 
-      <ExcludeDialog order={excludeRow} onClose={() => setExcludeRow(null)} onDone={() => { setExcludeRow(null); exclusions.refetch(); }} />
-      <QuickExcludeDialog open={quickOpen} onClose={() => setQuickOpen(false)} onDone={() => { setQuickOpen(false); exclusions.refetch(); }} />
     </>
-  );
-}
-
-const EXCLUDE_REASONS = ["Cancelled by customer / marketplace", "Non-serviceable zone", "Out of stock"];
-
-function ExcludeDialog({ order, onClose, onDone }: { order: Row | null; onClose: () => void; onDone: () => void }) {
-  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
-  const [remark, setRemark] = useState("");
-  const [busy, setBusy] = useState(false);
-  const exclude = useServerFn(excludeOrders);
-  const submit = async () => {
-    if (!order) return;
-    setBusy(true);
-    try {
-      await exclude({ data: { ids: [order.id], refs: [], reason: reason as any, remark: remark || undefined } });
-      toast.success(`Order ${order.order_number} excluded: ${reason}`);
-      onDone();
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
-    finally { setBusy(false); }
-  };
-  return (
-    <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Exclude order {order?.order_number}</DialogTitle></DialogHeader>
-        <label className="text-sm">Reason
-          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
-            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <label className="text-sm">Remark (optional)
-          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Why is this order being removed?" className="mt-1" />
-        </label>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude from dispatch</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function QuickExcludeDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
-  const [refs, setRefs] = useState("");
-  const [reason, setReason] = useState(EXCLUDE_REASONS[0]);
-  const [remark, setRemark] = useState("");
-  const [busy, setBusy] = useState(false);
-  const exclude = useServerFn(excludeOrders);
-  const submit = async () => {
-    const list = refs.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
-    if (!list.length) { toast.error("Enter at least one order number or AWB"); return; }
-    setBusy(true);
-    try {
-      const r = await exclude({ data: { ids: [], refs: list, reason: reason as any, remark: remark || undefined } });
-      toast.success(`${r.excluded} excluded${r.already ? `, ${r.already} already excluded` : ""}`);
-      if (r.excluded === 0 && !r.already) toast.warning("No matching orders found — check the numbers");
-      onDone();
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Exclude failed"); }
-    finally { setBusy(false); }
-  };
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Cancel / NSZ by order no / AWB</DialogTitle></DialogHeader>
-        <Textarea value={refs} onChange={(e) => setRefs(e.target.value)} placeholder={"Paste order numbers or AWBs — one per line or comma-separated"} rows={5} className="font-mono" />
-        <label className="text-sm">Reason
-          <select className="mt-1 h-9 w-full rounded-md border bg-card px-3 text-sm" value={reason} onChange={(e) => setReason(e.target.value)}>
-            {EXCLUDE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <label className="text-sm">Remark (optional)
-          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} className="mt-1" />
-        </label>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={busy} onClick={submit}>Exclude orders</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ExceptionsPanel({ exclusions, orders, onRestored }: { exclusions: any[]; orders: any[]; onRestored: () => void }) {
-  const restore = useServerFn(restoreExclusion);
-  const [busy, setBusy] = useState<string | null>(null);
-  const t0 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-  const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
-  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
-  const [from, setFrom] = useState(t0);
-  const [to, setTo] = useState(t0);
-  const istDay = (ts: string) => new Date(Date.parse(ts) + 5.5 * 3600e3).toISOString().slice(0, 10);
-  const all = exclusions;
-  const om = new Map(orders.map((o) => [o.id, o]));
-  exclusions = all.filter((e) => { const d = istDay(e.created_at); return d >= from && d <= to; });
-  const undo = async (id: string) => {
-    setBusy(id);
-    try { await restore({ data: { id } }); toast.success("Order restored to dispatch"); onRestored(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Restore failed"); }
-    finally { setBusy(null); }
-  };
-  return (
-    <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">Removed on</span>
-      {presets.map(([l, a, b]) => <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { setFrom(a); setTo(b); }}>{l}</Button>)}
-      <Input type="date" value={from} onChange={(e) => { const v = e.target.value || t0; setFrom(v); setTo(v); }} className="w-40" />
-      <span className="text-xs text-muted-foreground">{exclusions.length} of {all.length} exceptions</span>
-    </div>
-    <div className="overflow-x-auto rounded-lg border bg-card">
-      <table className="w-full text-xs">
-        <thead className="border-b bg-muted/50 text-left uppercase tracking-wide text-muted-foreground">
-          <tr>{["Order no.", "AWB", "Seller Account", "Platform", "Reason", "Remark", "Removed on", "Marked by", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2">{h}</th>)}</tr>
-        </thead>
-        <tbody>
-          {exclusions.map((e) => (
-            <tr key={e.id} className="border-b last:border-0 hover:bg-muted/40">
-              <td className="px-3 py-2 font-mono">{e.order_number ?? "—"}</td>
-              <td className="px-3 py-2 font-mono">{e.awb ?? "—"}</td>
-              <td className="px-3 py-2">{om.get(e.order_id)?.firm ?? "—"}</td>
-              <td className="px-3 py-2">{om.get(e.order_id)?.drive_platform ?? om.get(e.order_id)?.marketplace ?? "—"}</td>
-              <td className="px-3 py-2">{e.reason}</td>
-              <td className="max-w-[240px] px-3 py-2 text-muted-foreground">{e.remark ?? "—"}</td>
-              <td className="whitespace-nowrap px-3 py-2">{fmtIST(e.created_at)}</td>
-              <td className="px-3 py-2">{e.marker_email}</td>
-              <td className="px-3 py-2"><Button size="sm" variant="outline" disabled={busy === e.id} onClick={() => undo(e.id)}>Restore to dispatch</Button></td>
-            </tr>
-          ))}
-          {!exclusions.length && <tr><td colSpan={9} className="py-12 text-center text-muted-foreground">No excluded orders. Use “Exclude” on any order row, or “Cancel / NSZ” above.</td></tr>}
-        </tbody>
-      </table>
-    </div>
-    </div>
   );
 }
 
