@@ -14,6 +14,7 @@ import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
+import { lastDays } from "@/lib/dashboard-stats";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
 import { QuickReturnTab } from "@/components/quick-return-tab";
@@ -139,6 +140,22 @@ function Reports() {
     };
   }, [filteredOrders, shopRows, isDispatch, dateMode]);
   const shopCount = shopRows.length;
+
+  const chartFirms = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const k = firmOf(r); m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+  const chartPlatforms = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const k = platOf(r); m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+  const chartTrend = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const d = dispatchDate(r); if (d) m.set(d, (m.get(d) ?? 0) + 1); }
+    return lastDays(to, 7).map((d) => ({ d, n: m.get(d) ?? 0 }));
+  }, [filtered, to]);
 
   const doSync = async () => {
     setSyncing("Checking Google Drive…");
