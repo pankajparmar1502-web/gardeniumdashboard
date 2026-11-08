@@ -330,36 +330,6 @@ function DecisionTabs({ rows }: { rows: any[] }) {
   );
 }
 
-function Bars({ rows, empty = "—" }: { rows: (readonly [string, number])[]; empty?: string }) {
-  const max = Math.max(1, ...rows.map((r) => r[1]));
-  if (!rows.length) return <div className="px-5 py-4 text-sm text-muted-foreground">{empty}</div>;
-  return (
-    <div className="space-y-2.5 px-5 py-4">
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <div className="flex justify-between text-xs"><span className="truncate pr-2">{k}</span><span className="font-mono font-semibold">{v}</span></div>
-          <div className="mt-1 h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${(v / max) * 100}%` }} /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Trend({ data }: { data: { d: string; n: number }[] }) {
-  const max = Math.max(1, ...data.map((x) => x.n));
-  return (
-    <div className="flex h-48 items-end gap-2 px-5 pb-4 pt-6">
-      {data.map((x) => (
-        <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-          <span className="font-mono text-xs font-semibold">{x.n}</span>
-          <div className="flex w-full flex-1 items-end justify-center"><div className="w-full max-w-12 rounded-t bg-sidebar-primary" style={{ height: `${(x.n / max) * 100}%`, minHeight: 2 }} /></div>
-          <span className="text-[10px] text-muted-foreground">{new Date(x.d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" })}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return <div className="flex items-center justify-between px-5 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>;
 }

@@ -14,6 +14,7 @@ import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
+import { lastDays } from "@/lib/dashboard-stats";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
 import { QuickReturnTab } from "@/components/quick-return-tab";
@@ -140,6 +141,22 @@ function Reports() {
   }, [filteredOrders, shopRows, isDispatch, dateMode]);
   const shopCount = shopRows.length;
 
+  const chartFirms = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const k = firmOf(r); m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+  const chartPlatforms = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const k = platOf(r); m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+  const chartTrend = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of filtered) { const d = dispatchDate(r); if (d) m.set(d, (m.get(d) ?? 0) + 1); }
+    return lastDays(to, 7).map((d) => ({ d, n: m.get(d) ?? 0 }));
+  }, [filtered, to]);
+
   const doSync = async () => {
     setSyncing("Checking Google Drive…");
     let total = 0, files = 0;
@@ -222,7 +239,7 @@ function Reports() {
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={allRows} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
@@ -278,6 +295,22 @@ function Reports() {
               </div>
             </TabsContent>
             <TabsContent value="exceptions"><ExclusionsTab orders={allRows} /></TabsContent>
+            <TabsContent value="charts">
+              <div className="grid gap-4 xl:grid-cols-2">
+                <section className="rounded-lg border bg-card">
+                  <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
+                  <Bars rows={chartFirms} empty="No orders" />
+                </section>
+                <section className="rounded-lg border bg-card">
+                  <div className="border-b px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
+                  <Bars rows={chartPlatforms} empty="No orders" />
+                </section>
+              </div>
+              <section className="mt-4 rounded-lg border bg-card">
+                <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {to}</div></div>
+                <Trend data={chartTrend} />
+              </section>
+            </TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
@@ -312,6 +345,36 @@ function Breakdown({ title, rows, bars }: { title: string; rows: [string, { orde
           {!rows.length && <tr><td colSpan={4} className="py-4 text-center text-muted-foreground">No data</td></tr>}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function Bars({ rows, empty = "—" }: { rows: (readonly [string, number])[]; empty?: string }) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  if (!rows.length) return <div className="px-5 py-4 text-sm text-muted-foreground">{empty}</div>;
+  return (
+    <div className="space-y-2.5 px-5 py-4">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <div className="flex justify-between text-xs"><span className="truncate pr-2">{k}</span><span className="font-mono font-semibold">{v}</span></div>
+          <div className="mt-1 h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${(v / max) * 100}%` }} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Trend({ data }: { data: { d: string; n: number }[] }) {
+  const max = Math.max(1, ...data.map((x) => x.n));
+  return (
+    <div className="flex h-48 items-end gap-2 px-5 pb-4 pt-6">
+      {data.map((x) => (
+        <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <span className="font-mono text-xs font-semibold">{x.n}</span>
+          <div className="flex w-full flex-1 items-end justify-center"><div className="w-full max-w-12 rounded-t bg-sidebar-primary" style={{ height: `${(x.n / max) * 100}%`, minHeight: 2 }} /></div>
+          <span className="text-[10px] text-muted-foreground">{new Date(x.d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" })}</span>
+        </div>
+      ))}
     </div>
   );
 }
