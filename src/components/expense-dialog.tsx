@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FinanceDatePicker } from "./finance-date-picker";
-import { EXPENSE_FIRMS, EXPENSE_CATEGORIES, PAYMENT_MODES, STAFF_NAMES, VEHICLES, expenseInput, todayIST, type Expense, type ExpenseInput } from "@/lib/finance";
+import { EXPENSE_CATEGORIES, PAYMENT_MODES, STAFF_NAMES, VEHICLES, expenseInput, todayIST, type Expense, type ExpenseInput } from "@/lib/finance";
 import { saveExpense } from "@/lib/finance.functions";
 
 export function ExpenseSelect({ label, value, values, onChange }: { label: string; value: string; values: readonly string[]; onChange: (v: string) => void }) {
