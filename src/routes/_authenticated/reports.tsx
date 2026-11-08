@@ -239,7 +239,7 @@ function Reports() {
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={allRows} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
@@ -295,6 +295,22 @@ function Reports() {
               </div>
             </TabsContent>
             <TabsContent value="exceptions"><ExclusionsTab orders={allRows} /></TabsContent>
+            <TabsContent value="charts">
+              <div className="grid gap-4 xl:grid-cols-2">
+                <section className="rounded-lg border bg-card">
+                  <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
+                  <Bars rows={chartFirms} empty="No orders" />
+                </section>
+                <section className="rounded-lg border bg-card">
+                  <div className="border-b px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
+                  <Bars rows={chartPlatforms} empty="No orders" />
+                </section>
+              </div>
+              <section className="mt-4 rounded-lg border bg-card">
+                <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {to}</div></div>
+                <Trend data={chartTrend} />
+              </section>
+            </TabsContent>
             <TabsContent value="report">
               <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="By platform" rows={summary.byPlatform} />
