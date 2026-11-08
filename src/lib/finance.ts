@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export const EXPENSE_FIRMS = ["Krishivanta", "Vrikshaa", "Evergreen Agro And Gardening Mall", "Baghban Mart", "Vanyora"] as const;
-export const EXPENSE_CATEGORIES = ["One Time Capital Cost", "Fuel", "Packaging Material", "Staff Salary & Expenses", "Purchase", "Repayment", "Courier / Freight Charges", "Maintenance & Repairs", "Other Operations / Misc"] as const;
-export const PAYMENT_MODES = ["NEFT", "Credit Card", "GPay", "Other"] as const;
+export const EXPENSE_CATEGORIES = ["One Time Capital Cost", "Fuel", "Packaging Material", "Staff Salary & Expenses", "Purchase", "Repayment", "Courier / Freight Charges", "Maintenance & Repairs", "Personal"] as const;
+export const PAYMENT_MODES = ["NEFT", "Credit Card", "GPay", "Cash", "Other"] as const;
 const ALL_PAYMENT_MODES = [...PAYMENT_MODES, "UPI / GPay / PhonePe", "Net Banking (NEFT/RTGS/IMPS)", "Cash", "Debit/Credit Card", "Cheque"] as const;
 export const STAFF_NAMES = ["Shakil", "Ganpat", "Tisha", "Pritesh", "Komal"] as const;
 export const VEHICLES = ["Splendor", "Kwid", "Tata Mega XL", "Rider"] as const;

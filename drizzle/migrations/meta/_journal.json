@@ -169,6 +169,13 @@
       "when": 1793902995571,
       "tag": "0023_shop_sales_customer",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794149083900,
+      "tag": "0024_finance_personal_category_cash_mode",
+      "breakpoints": true
     }
   ]
 }

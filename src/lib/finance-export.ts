@@ -1,11 +1,11 @@
 import { csvCell, expenseSummary, type Expense } from "./finance";
-const columns = ["Date", "Paid By (Firm)", "Category", "Description", "Paid To", "Payment Mode", "Bill / Reference No", "Amount (INR)"];
+const columns = ["Date", "Paid By (Firm)", "Category", "Description", "Paid To", "Payment Mode", "Amount (INR)"];
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 export async function exportExpenses(format: "csv" | "xlsx" | "pdf", rows: Expense[], from: string, to: string, filters: string) {
   const summary = expenseSummary(rows, from, to);
-  const data = rows.map((r) => [r.expense_date, r.firm, r.category, r.remark, r.paid_to, r.payment_mode, r.bill_number, Number(r.amount)]);
+  const data = rows.map((r) => [r.expense_date, r.firm, r.category, r.remark, r.paid_to, r.payment_mode, Number(r.amount)]);
   const name = `expenses_${from}_${to}`;
   if (format === "csv") { download(new Blob(["\uFEFF" + [columns, ...data].map((r) => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }), `${name}.csv`); return; }
   if (format === "xlsx") {
