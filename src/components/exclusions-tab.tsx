@@ -63,7 +63,7 @@ export function ExclusionsTab({ orders }: { orders: any[] }) {
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = exclusions.map((e) => ({ ...e, day: istDate(e.created_at) ?? "", o: map.get(e.order_id) }));
   const dates = [...new Set(rows.map((r) => r.day))];
-  const list = rows.filter((r) => (!date || r.day === date) && (!reason || r.reason === reason) && (!q || `${r.order_number} ${r.awb ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const list = rows.filter((r) => (!date || r.day === date) && (!reason || r.reason === reason) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.o?.awb ?? ""} ${r.o?.purchase_order_number ?? ""} ${r.o?.invoice_number ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="p-4">
       <AddExclusion />
