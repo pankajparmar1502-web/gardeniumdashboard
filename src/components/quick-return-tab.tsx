@@ -62,7 +62,7 @@ export function QuickReturnTab({ orders }: { orders: any[] }) {
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = returns.map((r) => ({ ...r, day: istDate(r.returned_at) ?? "", o: map.get(r.order_id) }));
   const dates = [...new Set(rows.map((r) => r.day))];
-  const list = rows.filter((r) => (!date || r.day === date) && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const list = rows.filter((r) => (!date || r.day === date) && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="p-4">
       <AddReturn />
