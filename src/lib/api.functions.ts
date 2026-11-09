@@ -139,13 +139,15 @@ export const excludeOrders = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
       orders = rows ?? [];
     }
+    let notFoundRefs: string[] = [];
     if (data.refs.length) {
-      const { data: rows, error } = await context.supabase.from("orders").select("id, order_number, awb").or(`order_number.in.(${data.refs.map((r) => `"${r.replace(/"/g, "")}"`).join(",")}),awb.in.(${data.refs.map((r) => `"${r.replace(/"/g, "")}"`).join(",")})`);
-      if (error) throw new Error(error.message);
-      orders.push(...(rows ?? []));
+      const { findOrdersByRefs } = await import("./order-lookup");
+      const lookup = await findOrdersByRefs(context.supabase, data.refs);
+      orders.push(...lookup.orders);
+      notFoundRefs = lookup.unmatched;
     }
     const uniq = [...new Map(orders.map((o) => [o.id, o])).values()];
-    if (!uniq.length) throw new Error("No matching orders found for the given numbers/AWBs.");
+    if (!uniq.length) throw new Error(`Order not found: ${notFoundRefs.join(", ") || "given numbers"}`);
     const { data: existing } = await context.supabase.from("order_exclusions").select("order_id").in("order_id", uniq.map((o) => o.id)).is("restored_at", null);
     const already = new Set((existing ?? []).map((e: any) => e.order_id));
     const fresh = uniq.filter((o) => !already.has(o.id));
@@ -155,7 +157,7 @@ export const excludeOrders = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     }
     await audit(context as Ctx, "exclude_orders", "orders", null, { count: fresh.length, skipped: already.size, reason: data.reason, remark: data.remark });
-    return { excluded: fresh.length, already: already.size, notFound: data.refs.length ? data.refs.length - (orders.length - data.ids.length) : 0 };
+    return { excluded: fresh.length, already: already.size, notFound: notFoundRefs.length };
   });
 
 export const restoreExclusion = createServerFn({ method: "POST" })

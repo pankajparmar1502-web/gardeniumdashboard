@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { returnInput, unmatchedReturnRefs } from "./returns";
+import { returnInput } from "./returns";
+import { findOrdersByRefs } from "./order-lookup";
 
 export const recordReturns = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -11,13 +12,11 @@ export const recordReturns = createServerFn({ method: "POST" })
     const { data: staff, error: accessError } = await supabase.rpc("is_staff", { _user_id: userId });
     if (accessError || !staff) throw new Error("Only staff can record returns.");
     if (!data.ids.length && !data.refs.length) throw new Error("Enter an order number or AWB.");
-    const matches = await Promise.all([
-      ...(data.ids.length ? [supabase.from("orders").select("id, order_number, awb").in("id", data.ids)] : []),
-      ...(data.refs.length ? [supabase.from("orders").select("id, order_number, awb").in("order_number", data.refs), supabase.from("orders").select("id, order_number, awb").in("awb", data.refs)] : []),
-    ]);
-    for (const result of matches) if (result.error) throw new Error("Unable to match orders. Please retry.");
-    const orders = [...new Map(matches.flatMap((r) => r.data ?? []).map((o) => [o.id, o])).values()];
-    const unmatched = unmatchedReturnRefs(data.refs, orders);
+    const byId = data.ids.length ? await supabase.from("orders").select("id, order_number, awb").in("id", data.ids) : { data: [], error: null };
+    if (byId.error) throw new Error("Unable to match orders. Please retry.");
+    const lookup = await findOrdersByRefs(supabase, data.refs);
+    const orders = [...new Map([...(byId.data ?? []), ...lookup.orders].map((o) => [o.id, o])).values()];
+    const unmatched = lookup.unmatched;
     if (!orders.length) return { recorded: 0, already: 0, excluded: 0, matched: 0, unmatched };
     const ids = orders.map((o) => o.id);
     const [existing, exclusions] = await Promise.all([
