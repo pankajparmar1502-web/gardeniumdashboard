@@ -28,7 +28,10 @@ export const recordReturns = createServerFn({ method: "POST" })
     const excluded = new Set((exclusions.data ?? []).map((r) => r.order_id));
     let recorded = 0, already = 0, excludedCount = 0;
     for (const o of orders) {
-      if (returned.has(o.id)) { already++; continue; }
+      if (returned.has(o.id)) {
+        if (o.awb) await supabase.from("order_returns").update({ awb: o.awb }).eq("order_id", o.id).is("restored_at", null).is("awb", null);
+        already++; continue;
+      }
       if (excluded.has(o.id)) { excludedCount++; continue; }
       const { error } = await supabase.from("order_returns").insert({
         order_id: o.id, order_number: o.order_number, awb: o.awb, return_type: data.return_type,

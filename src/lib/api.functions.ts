@@ -150,6 +150,8 @@ export const excludeOrders = createServerFn({ method: "POST" })
     if (!uniq.length) throw new Error(`Order not found: ${notFoundRefs.join(", ") || "given numbers"}`);
     const { data: existing } = await context.supabase.from("order_exclusions").select("order_id").in("order_id", uniq.map((o) => o.id)).is("restored_at", null);
     const already = new Set((existing ?? []).map((e: any) => e.order_id));
+    for (const o of uniq.filter((x) => already.has(x.id) && x.awb))
+      await context.supabase.from("order_exclusions").update({ awb: o.awb }).eq("order_id", o.id).is("restored_at", null).is("awb", null);
     const fresh = uniq.filter((o) => !already.has(o.id));
     if (fresh.length) {
       const { error } = await context.supabase.from("order_exclusions").insert(
