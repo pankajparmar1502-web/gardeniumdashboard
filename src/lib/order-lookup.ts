@@ -11,7 +11,7 @@ export async function findOrdersByRefs(supabase: any, refs: string[]) {
   const results = await Promise.all(cols.map((c) => supabase.from("orders").select(`id, order_number, awb, ${c}`).in(c, clean)));
   results.forEach((res: any, i: number) => {
     if (res.error) throw new Error("Unable to match orders. Please retry.");
-    for (const o of res.data ?? []) { found.set(o.id, { id: o.id, order_number: o.order_number, awb: o.awb }); matchedRefs.add(String(o[cols[i]])); }
+    for (const o of res.data ?? []) { found.set(o.id, { id: o.id, order_number: o.order_number, awb: o.awb }); matchedRefs.add(String(o[cols[i] as string])); }
   });
   for (const ref of clean.filter((r) => !matchedRefs.has(r) && r.length >= 6)) {
     const { data, error } = await supabase.from("orders").select("id, order_number, awb").ilike("raw_pdf_text", `%${ref}%`).limit(20);
