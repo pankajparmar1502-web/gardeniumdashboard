@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
 import { groupRelated, inRange, istDate, sharePercents, tally } from "@/lib/dashboard-stats";
+import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
+import { DuplicateOrders } from "@/components/duplicate-orders";
 
 const todayIST = () => istDate(new Date().toISOString())!;
 
@@ -53,6 +55,13 @@ function Dashboard() {
       ]);
       if (ex.error) throw ex.error;
       const returns = await qc.fetchQuery(returnsQuery);
+      const labels: ParcelLabel[] = [];
+      for (let from = 0; ; from += 1000) {
+        const result = await supabase.from("order_parcel_labels").select("*").order("id").range(from, from + 999);
+        if (result.error) throw result.error;
+        labels.push(...(result.data ?? []));
+        if (!result.data || result.data.length < 1000) break;
+      }
       const excluded = activeOrderIds(ex.data ?? [], returns);
       const live = all.map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
       const rows = live.filter((o) => inRange(o.d, day, dayTo));
@@ -61,7 +70,7 @@ function Dashboard() {
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
       return {
-        s: settings.data, rows, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
+        s: settings.data, rows, duplicateGroups: duplicateGroups(labels, day, dayTo), red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
         top: topGroups(flagged, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
@@ -130,6 +139,7 @@ function Dashboard() {
       </div>
 
       <RiskSection rows={data?.rows ?? []} loading={!data} />
+      <DuplicateOrders groups={data?.duplicateGroups ?? []} loading={!data} />
       <DecisionTabs rows={data?.rows ?? []} />
 
       <section className="mt-6 rounded-lg border bg-card">

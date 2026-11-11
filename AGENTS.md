@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Store distinct PDF tracking labels separately before order-number deduplication; Dashboard duplicate groups use platform, dispatch date and order number with distinct AWBs, without altering existing dispatch counts or staff decisions.
 - Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.
 - Finance expenses use authenticated staff server functions with RLS; date/firm/category-scoped paginated reads feed one shared filtered dataset for entries, summaries and exports, with pure validation and integer-paise aggregation to keep reports consistent.
 - Dispatch reports derive dates solely from Drive folder provenance in the pure dispatch-report module; company reports preserve firm/GSTIN/platform boundaries, while master packing groups by exact SKU after applying staff-made sku_mappings (raw → Master SKU, category from master_skus) and retains account-aware distinct order identities to avoid cross-account undercounting.

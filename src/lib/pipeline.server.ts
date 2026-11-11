@@ -8,6 +8,7 @@ import { sendEmail } from "./gmail.server";
 import { firmForGstin } from "./firms";
 import { PROVENANCE_REVISION, shouldRefreshProvenance } from "./drive-provenance";
 import { dispatchDate, type DispatchOrder } from "./dispatch-report";
+import { parcelLabels } from "./duplicate-orders";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -80,6 +81,12 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     if (!parsed.length) {
       await db.from("source_files").update({ provenance_revision: PROVENANCE_REVISION, status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
       return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason ?? "No orders found" };
+    }
+    // Retain every distinct tracking label before legacy order-number deduplication.
+    const labels = parcelLabels(parsed, rec.id, meta.drive_path ? [...meta.drive_path, meta.filename].join(" / ") : null);
+    for (let i = 0; i < labels.length; i += 200) {
+      const { error } = await db.from("order_parcel_labels").upsert(labels.slice(i, i + 200), { onConflict: "source_file_id,order_number,awb" });
+      if (error) throw new Error(error.message);
     }
     // de-dupe within the same file, keep the most complete reading
     const uniq = new Map<string, (typeof parsed)[number]>();
