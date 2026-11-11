@@ -1,5 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Add date-filtered Dashboard Duplicate card, retain distinct PDF parcel labels, and verify today's two duplicate groups.
+
 - [x] Extend Meesho catalog fields, stock-based status, import preservation, staff edits and filters; verified 113 unchanged original rows, staff edit/reload/reimport and anonymous denial.
 - [x] Remove only Orders sidebar link; preserve its routes and functionality.
 
