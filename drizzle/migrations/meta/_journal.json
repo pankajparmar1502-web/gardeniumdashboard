@@ -176,6 +176,13 @@
       "when": 1794149083900,
       "tag": "0024_finance_personal_category_cash_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794372979055,
+      "tag": "0025_order_parcel_labels",
+      "breakpoints": true
     }
   ]
 }
