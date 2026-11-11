@@ -516,6 +516,53 @@ export type Database = {
           },
         ]
       }
+      order_parcel_labels: {
+        Row: {
+          awb: string
+          customer_name: string | null
+          drive_path: string | null
+          firm: string | null
+          id: string
+          order_number: string
+          page_number: number
+          platform: string
+          sku: string | null
+          source_file_id: string
+        }
+        Insert: {
+          awb: string
+          customer_name?: string | null
+          drive_path?: string | null
+          firm?: string | null
+          id?: string
+          order_number: string
+          page_number: number
+          platform: string
+          sku?: string | null
+          source_file_id: string
+        }
+        Update: {
+          awb?: string
+          customer_name?: string | null
+          drive_path?: string | null
+          firm?: string | null
+          id?: string
+          order_number?: string
+          page_number?: number
+          platform?: string
+          sku?: string | null
+          source_file_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_parcel_labels_source_file_id_fkey"
+            columns: ["source_file_id"]
+            isOneToOne: false
+            referencedRelation: "source_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_returns: {
         Row: {
           awb: string | null
