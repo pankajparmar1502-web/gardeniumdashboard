@@ -84,6 +84,11 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     }
     // Retain every distinct tracking label before legacy order-number deduplication.
     const labels = parcelLabels(parsed, rec.id, meta.drive_path ? [...meta.drive_path, meta.filename].join(" / ") : null);
+    if (labels.length) {
+      const currentAwbs = [...new Set(labels.map((label) => label.awb))];
+      const { error } = await db.from("order_parcel_labels").delete().eq("source_file_id", rec.id).not("awb", "in", `(${currentAwbs.join(",")})`);
+      if (error) throw new Error(error.message);
+    }
     for (let i = 0; i < labels.length; i += 200) {
       const { error } = await db.from("order_parcel_labels").upsert(labels.slice(i, i + 200), { onConflict: "source_file_id,order_number,awb" });
       if (error) throw new Error(error.message);
