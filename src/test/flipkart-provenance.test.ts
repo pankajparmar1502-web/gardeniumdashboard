@@ -58,7 +58,7 @@ beforeEach(() => {
   mocks.writes.length = 0;
   mocks.from.mockImplementation((table: string) => {
     const q: Record<string, any> = {};
-    for (const method of ["select", "eq", "in", "limit"]) q[method] = vi.fn(() => q);
+    for (const method of ["select", "eq", "in", "limit", "delete", "not"]) q[method] = vi.fn(() => q);
     for (const method of ["update", "insert"]) q[method] = vi.fn((value) => { mocks.writes.push({ table, value }); return q; });
     q["single"] = vi.fn(async () => ({ data: { id: "source1" }, error: null }));
     q["maybeSingle"] = vi.fn(async () => ({ data: { id: "source1" }, error: null }));
