@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Packaging keeps material rates separate from manual SKU recipes with staff-RLS browser writes; costs are derived from current rates, never auto-assigned or included in sales/finance totals.
 - Store distinct PDF tracking labels separately before order-number deduplication; Dashboard duplicate groups use platform, dispatch date and order number with distinct AWBs, without altering existing dispatch counts or staff decisions.
 - Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.
 - Finance expenses use authenticated staff server functions with RLS; date/firm/category-scoped paginated reads feed one shared filtered dataset for entries, summaries and exports, with pure validation and integer-paise aggregation to keep reports consistent.
