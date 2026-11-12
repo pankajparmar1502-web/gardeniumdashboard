@@ -808,6 +808,48 @@ export type Database = {
         }
         Relationships: []
       }
+      packaging_materials: {
+        Row: {
+          id: string
+          kind: string
+          rate: number
+          size: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          rate: number
+          size: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          rate?: number
+          size?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      packaging_recipes: {
+        Row: {
+          items: Json
+          sku: string
+          updated_at: string
+        }
+        Insert: {
+          items?: Json
+          sku: string
+          updated_at?: string
+        }
+        Update: {
+          items?: Json
+          sku?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string

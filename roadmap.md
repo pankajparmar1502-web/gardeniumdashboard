@@ -1,5 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [x] Add Packaging with 34 supplied editable material rates, manual SKU recipes and separate Meesho/Flipkart totals; verified signed-in save/reload, rate recalculation and mobile layout; temporary recipe removed and rate restored.
+
 - [x] Add date-filtered Dashboard Duplicate card, retain distinct PDF parcel labels, and verify real grouped tracking IDs in the signed-in dashboard.
 
 - [x] Extend Meesho catalog fields, stock-based status, import preservation, staff edits and filters; verified 113 unchanged original rows, staff edit/reload/reimport and anonymous denial.
