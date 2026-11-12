@@ -9,6 +9,10 @@ export type Material = z.infer<typeof materialSchema> & { id: string; updated_at
 export type RecipeItem = z.infer<typeof recipeSchema>['items'][number];
 export type Recipe = { sku: string; items: RecipeItem[] };
 
+export function packagingMasterList(masters: { code: string; category: string }[]) {
+  return masters.map(m => ({ sku: m.code, category: m.category })).sort((a, b) => a.sku.localeCompare(b.sku));
+}
+
 export function packagingCost(items: RecipeItem[], materials: Material[], platform: 'meesho' | 'flipkart') {
   let total = 0;
   for (const item of items) {

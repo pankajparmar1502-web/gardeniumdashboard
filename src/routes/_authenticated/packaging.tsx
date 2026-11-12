@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MATERIAL_KINDS, MATERIAL_LABELS, packagingCost, materialSchema, recipeSchema, type Material, type MaterialKind, type Recipe, type RecipeItem } from '@/lib/packaging';
+import { MATERIAL_KINDS, MATERIAL_LABELS, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material, type MaterialKind, type Recipe, type RecipeItem } from '@/lib/packaging';
 
 export const Route = createFileRoute('/_authenticated/packaging')({
   component: PackagingPage,
@@ -24,29 +24,24 @@ export const Route = createFileRoute('/_authenticated/packaging')({
 
 const money = (n: number | null) => n === null ? 'Unavailable' : `₹${n.toFixed(2)}`;
 async function getData() {
-  const read = async (table: 'master_skus' | 'orders' | 'meesho_catalog_items' | 'flipkart_catalog_items' | 'packaging_recipes') => {
+  const read = async (table: 'master_skus' | 'packaging_recipes') => {
     const rows: { sku?: string | null; code?: string; category?: string | null; items?: unknown }[] = [];
     for (let from = 0; ; from += 1000) {
-      const columns = table === 'master_skus' ? 'code,category' : table === 'packaging_recipes' ? 'sku,items' : table === 'meesho_catalog_items' ? 'sku,category' : 'sku';
-      const { data, error } = await supabase.from(table).select(columns).order(table === 'master_skus' ? 'code' : table === 'packaging_recipes' ? 'sku' : 'id').range(from, from + 999);
+      const columns = table === 'master_skus' ? 'code,category' : 'sku,items';
+      const { data, error } = await supabase.from(table).select(columns).order(table === 'master_skus' ? 'code' : 'sku').range(from, from + 999);
       if (error) throw error;
       rows.push(...(data as unknown as typeof rows));
       if (!data || data.length < 1000) break;
     }
     return rows;
   };
-  const [masters, orders, meesho, flipkart, recipes, rates] = await Promise.all([
-    read('master_skus'), read('orders'), read('meesho_catalog_items'), read('flipkart_catalog_items'), read('packaging_recipes'),
+  const [masters, recipes, rates] = await Promise.all([
+    read('master_skus'), read('packaging_recipes'),
     supabase.from('packaging_materials').select('*').order('kind').order('rate'),
   ]);
   if (rates.error) throw rates.error;
-  const skus = new Map<string, string>();
-  for (const r of [...masters, ...meesho, ...orders, ...flipkart, ...recipes]) {
-    const sku = (r.code ?? r.sku ?? '').trim();
-    if (sku && (!skus.has(sku) || r.category)) skus.set(sku, r.category || skus.get(sku) || 'Uncategorized');
-  }
   return {
-    skus: [...skus].map(([sku, category]) => ({ sku, category })).sort((a, b) => a.sku.localeCompare(b.sku)),
+    skus: packagingMasterList(masters.flatMap(r => r.code ? [{ code: r.code, category: r.category || 'Uncategorized' }] : [])),
     materials: rates.data as Material[],
     recipes: recipes.map(r => recipeSchema.parse({ sku: r.sku, items: r.items })),
   };
@@ -78,7 +73,7 @@ function PackagingPage() {
   return <div className="space-y-4">
     <PageHeader title="Packaging" actions={<Button variant="outline" onClick={() => { setTab('rates'); setRate('new'); }}><Plus className="mr-2 h-4 w-4" />Add material</Button>} />
     <div className="flex flex-wrap gap-2">
-      <Button variant={tab === 'sku' ? 'default' : 'outline'} onClick={() => setTab('sku')}>SKU Packaging ({data.data?.skus.length ?? 0})</Button>
+      <Button variant={tab === 'sku' ? 'default' : 'outline'} onClick={() => setTab('sku')}>Master SKU Packaging ({data.data?.skus.length ?? 0})</Button>
       <Button variant={tab === 'rates' ? 'default' : 'outline'} onClick={() => setTab('rates')}>Material Rates ({materials.length})</Button>
     </div>
     {data.isError && <div role="alert" className="text-destructive">{data.error.message}<Button variant="outline" className="ml-3" onClick={() => data.refetch()}>Retry</Button></div>}
