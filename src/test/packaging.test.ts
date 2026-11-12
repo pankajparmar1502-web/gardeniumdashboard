@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packagingCost, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
+import { packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
 
 const materials: Material[] = [
   { id: 'loose', kind: 'loose', size: '5*6', rate: 0.9174311927 },
@@ -9,6 +9,10 @@ const materials: Material[] = [
   { id: 'flipkart', kind: 'flipkart', size: 'F0', rate: 1 },
 ];
 describe('manual packaging costs', () => {
+  it('lists only master SKUs without introducing raw SKU variants', () => {
+    const masters = [{ code: '(T) SICKLE', category: 'Tools' }];
+    expect(packagingMasterList(masters)).toEqual([{ sku: '(T) SICKLE', category: 'Tools' }]);
+  });
   const items = materials.map(m => ({ material_id: m.id, quantity: 1 }));
   it('calculates Meesho with common materials and M1, not F0', () => {
     expect(packagingCost(items, materials, 'meesho')).toBe(4.5);
