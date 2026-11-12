@@ -113,7 +113,7 @@ function PackagingPage() {
   </div>;
 }
 
-function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: string; recipe?: Recipe; materials: Material[]; onClose: () => void; onSaved: () => void }) {
+function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: string; recipe: Recipe | undefined; materials: Material[]; onClose: () => void; onSaved: () => void }) {
   const [items, setItems] = useState<RecipeItem[]>(recipe?.items ?? []);
   const [busy, setBusy] = useState(false);
   const update = (kind: MaterialKind, id: string) => {
@@ -143,7 +143,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
   </DialogContent></Dialog>;
 }
 
-function RateDialog({ material, onClose, onSaved }: { material?: Material; onClose: () => void; onSaved: () => void }) {
+function RateDialog({ material, onClose, onSaved }: { material: Material | undefined; onClose: () => void; onSaved: () => void }) {
   const [kind, setKind] = useState<MaterialKind>(material?.kind ?? 'loose');
   const [size, setSize] = useState(material?.size ?? '');
   const [rate, setRate] = useState(material ? String(material.rate) : '');
