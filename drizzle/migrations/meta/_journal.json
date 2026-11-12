@@ -183,6 +183,13 @@
       "when": 1794372979055,
       "tag": "0025_order_parcel_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794497634137,
+      "tag": "0026_packaging_materials_and_recipes",
+      "breakpoints": true
     }
   ]
 }
