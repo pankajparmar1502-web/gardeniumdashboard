@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MATERIAL_KINDS, MATERIAL_LABELS, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material, type MaterialKind, type Recipe, type RecipeItem } from '@/lib/packaging';
+import { BUBBLE_VARIANTS, MATERIAL_KINDS, MATERIAL_LABELS, materialUnitRate, materialUsageCost, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material, type MaterialKind, type Recipe, type RecipeItem } from '@/lib/packaging';
 
 export const Route = createFileRoute('/_authenticated/packaging')({
   component: PackagingPage,
@@ -68,7 +68,7 @@ function PackagingPage() {
   const detail = (items: RecipeItem[], kind: MaterialKind) => {
     const material = materials.find(m => m.kind === kind && items.some(i => i.material_id === m.id));
     const item = items.find(i => i.material_id === material?.id);
-    return material && item ? `${material.size.replaceAll('*', ' × ')}${item.quantity !== 1 ? ` · ${item.quantity} units` : ''}` : '—';
+    return material && item ? `${material.size.replaceAll('*', ' × ')}${material.pricing_mode === 'roll' ? ` · ${item.width_cm ?? '?'} × ${item.length_cm ?? '?'} cm` : ''} · ${item.quantity} pcs` : '—';
   };
   return <div className="space-y-4">
     <PageHeader title="Packaging" actions={<Button variant="outline" onClick={() => { setTab('rates'); setRate('new'); }}><Plus className="mr-2 h-4 w-4" />Add material</Button>} />
@@ -101,7 +101,7 @@ function PackagingPage() {
     </>}
     {data.data && tab === 'rates' && <div className="grid gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">{MATERIAL_KINDS.map(kind => <section key={kind}>
       <h2 className="mb-3 text-base font-semibold">{MATERIAL_LABELS[kind]}</h2>
-      <table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2 font-medium">Size</th><th className="py-2 font-medium">₹ / unit</th><th /></tr></thead><tbody>{materials.filter(m => m.kind === kind).map(m => <tr key={m.id} className="border-b"><td className="py-2">{m.size.replaceAll('*', ' × ')}</td><td className="py-2 font-mono">{Number(m.rate)}</td><td className="py-2 text-right"><Button size="icon" variant="ghost" title="Edit rate" aria-label={`Edit rate ${m.size}`} onClick={() => setRate(m)}><Pencil className="h-4 w-4" /></Button></td></tr>)}</tbody></table>
+      <table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2 font-medium">Size</th><th className="py-2 font-medium">Purchase / Yield</th><th className="py-2 font-medium">Cost</th><th /></tr></thead><tbody>{materials.filter(m => m.kind === kind).map(m => <tr key={m.id} className="border-b"><td className="py-2">{m.size.replaceAll('*', ' × ')}</td><td className="py-2 text-xs text-muted-foreground">{m.pricing_mode === 'kg' ? `₹${m.purchase_price} / kg · ${m.pieces_per_kg} pcs` : m.pricing_mode === 'roll' ? `₹${m.purchase_price} / roll · ${m.roll_width_cm} cm × ${m.roll_length_m} m` : 'Per unit'}</td><td className="py-2 font-mono">{m.pricing_mode === 'roll' ? `${materialUnitRate(m)?.toFixed(6)} / cm²` : `${money(materialUnitRate(m))} / bag or unit`}</td><td className="py-2 text-right"><Button size="icon" variant="ghost" title="Edit rate" aria-label={`Edit rate ${m.size}`} onClick={() => setRate(m)}><Pencil className="h-4 w-4" /></Button></td></tr>)}</tbody></table>
     </section>)}</div>}
     {editing !== null && <RecipeDialog sku={editing} recipe={recipes.get(editing)} materials={materials} onClose={() => setEditing(null)} onSaved={refresh} />}
     {rate !== null && <RateDialog material={rate === 'new' ? undefined : rate} onClose={() => setRate(null)} onSaved={refresh} />}
@@ -115,6 +115,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
     setItems(prev => [...prev.filter(i => materials.find(m => m.id === i.material_id)?.kind !== kind), ...(id === 'none' ? [] : [{ material_id: id, quantity: 1 }])]);
   };
   async function save() {
+    if (items.some(i => { const m = materials.find(m => m.id === i.material_id); return m && materialUsageCost(i, m) === null; })) { toast.error('Bubble cut width aur length cm mein bharein'); return; }
     const result = recipeSchema.safeParse({ sku, items });
     if (!result.success) { toast.error('Material quantity sahi bharein'); return; }
     setBusy(true);
@@ -128,9 +129,11 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
     <div className="space-y-4">{MATERIAL_KINDS.map(kind => {
       const options = materials.filter(m => m.kind === kind);
       const item = items.find(i => options.some(m => m.id === i.material_id));
+      const selected = options.find(m => m.id === item?.material_id);
       return <div key={kind} className="grid grid-cols-[minmax(0,1fr)_90px] gap-3">
-        <label className="min-w-0 space-y-1 text-sm"><span>{MATERIAL_LABELS[kind]}</span><Select value={item?.material_id ?? 'none'} onValueChange={id => update(kind, id)}><SelectTrigger aria-label={MATERIAL_LABELS[kind]}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem>{options.map(m => <SelectItem key={m.id} value={m.id}>{m.size.replaceAll('*', ' × ')} · ₹{Number(m.rate)}</SelectItem>)}</SelectContent></Select></label>
-        <label className="space-y-1 text-sm"><span>Qty</span><Input aria-label={`${MATERIAL_LABELS[kind]} quantity`} type="number" min="0.001" max="1000" step="any" disabled={!item} value={item?.quantity ?? ''} onChange={e => { const quantity = Number(e.target.value); setItems(prev => prev.map(i => i.material_id === item?.material_id ? { ...i, quantity } : i)); }} /></label>
+        <label className="min-w-0 space-y-1 text-sm"><span>{MATERIAL_LABELS[kind]}</span><Select value={item?.material_id ?? 'none'} onValueChange={id => update(kind, id)}><SelectTrigger aria-label={MATERIAL_LABELS[kind]}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem>{options.map(m => <SelectItem key={m.id} value={m.id}>{m.size.replaceAll('*', ' × ')} · {m.pricing_mode === 'roll' ? 'Roll' : money(materialUnitRate(m))}</SelectItem>)}</SelectContent></Select></label>
+        <label className="space-y-1 text-sm"><span>{selected?.pricing_mode === 'roll' ? 'Cuts' : 'Qty'}</span><Input aria-label={`${MATERIAL_LABELS[kind]} quantity`} type="number" min="0.001" max="1000" step="any" disabled={!item} value={item?.quantity ?? ''} onChange={e => { const quantity = Number(e.target.value); setItems(prev => prev.map(i => i.material_id === item?.material_id ? { ...i, quantity } : i)); }} /></label>
+        {selected?.pricing_mode === 'roll' && item && <div className="col-span-2 grid grid-cols-2 gap-3 border-l-2 pl-3">{(['width_cm', 'length_cm'] as const).map(field => <label key={field} className="space-y-1 text-sm"><span>{field === 'width_cm' ? 'Cut width (cm)' : 'Cut length (cm)'}</span><Input aria-label={field === 'width_cm' ? 'Cut width (cm)' : 'Cut length (cm)'} type="number" min="0.001" step="any" value={item[field] ?? ''} onChange={e => setItems(prev => prev.map(i => i.material_id === item.material_id ? { ...i, [field]: Number(e.target.value) } : i))} /></label>)}<div className="col-span-2 text-sm text-muted-foreground">Bubble cost: {money(materialUsageCost(item, selected))}</div></div>}
       </div>;
     })}</div>
     <div className="grid grid-cols-2 gap-4 border-t pt-4 text-sm"><div>Meesho final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'meesho'))}</div></div><div>Flipkart final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'flipkart'))}</div></div></div>
@@ -141,22 +144,35 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
 function RateDialog({ material, onClose, onSaved }: { material: Material | undefined; onClose: () => void; onSaved: () => void }) {
   const [kind, setKind] = useState<MaterialKind>(material?.kind ?? 'loose');
   const [size, setSize] = useState(material?.size ?? '');
+  const [mode, setMode] = useState<'unit' | 'kg' | 'roll'>(material?.pricing_mode ?? (material?.kind === 'bubble' ? 'unit' : 'kg'));
   const [rate, setRate] = useState(material ? String(material.rate) : '');
+  const [purchase, setPurchase] = useState(String(material?.purchase_price ?? ''));
+  const [pieces, setPieces] = useState(String(material?.pieces_per_kg ?? ''));
+  const [width, setWidth] = useState(String(material?.roll_width_cm ?? ''));
+  const [length, setLength] = useState(String(material?.roll_length_m ?? ''));
   const [busy, setBusy] = useState(false);
+  const number = (v: string) => v.trim() === '' ? NaN : Number(v);
+  const values = { kind, size, rate: mode === 'unit' ? number(rate) : 0, pricing_mode: mode, purchase_price: mode === 'unit' ? null : number(purchase), pieces_per_kg: mode === 'kg' ? number(pieces) : null, roll_width_cm: mode === 'roll' ? number(width) : null, roll_length_m: mode === 'roll' ? number(length) : null };
+  const validated = materialSchema.safeParse(values);
+  const calculated = validated.success ? materialUnitRate({ ...validated.data, id: material?.id ?? 'preview' }) : null;
   async function save() {
-    const result = materialSchema.safeParse({ kind, size, rate: rate.trim() === '' ? NaN : rate });
-    if (!result.success) { toast.error('Size aur zero ya positive rate bharein'); return; }
+    if (!validated.success) { toast.error('Size, rate aur quantity sahi bharein'); return; }
     setBusy(true);
     try {
-      const response = material ? await supabase.from('packaging_materials').update({ rate: result.data.rate }).eq('id', material.id) : await supabase.from('packaging_materials').insert(result.data);
+      const response = material ? await supabase.from('packaging_materials').update(validated.data).eq('id', material.id) : await supabase.from('packaging_materials').insert(validated.data);
       if (response.error) throw response.error;
       toast.success('Material rate saved'); onSaved(); onClose();
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); } finally { setBusy(false); }
   }
-  return <Dialog open onOpenChange={v => !v && onClose()}><DialogContent><DialogHeader><DialogTitle>{material ? 'Edit material rate' : 'Add material'}</DialogTitle></DialogHeader>
-    <label className="space-y-1 text-sm">Material<Select disabled={!!material} value={kind} onValueChange={v => { if (MATERIAL_KINDS.includes(v as MaterialKind)) setKind(v as MaterialKind); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{MATERIAL_KINDS.map(k => <SelectItem key={k} value={k}>{MATERIAL_LABELS[k]}</SelectItem>)}</SelectContent></Select></label>
-    <label className="space-y-1 text-sm">Size<Input maxLength={80} disabled={!!material} value={size} onChange={e => setSize(e.target.value)} /></label>
-    <label className="space-y-1 text-sm">Rate (₹ / unit)<Input aria-label="Rate per unit" type="number" min="0" max="1000000" step="any" value={rate} onChange={e => setRate(e.target.value)} /></label>
+  return <Dialog open onOpenChange={v => !v && onClose()}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{material ? 'Edit material rate' : 'Add material'}</DialogTitle></DialogHeader>
+    <label className="space-y-1 text-sm">Material<Select disabled={!!material} value={kind} onValueChange={v => { if (MATERIAL_KINDS.includes(v as MaterialKind)) { setKind(v as MaterialKind); setMode(v === 'loose' ? 'kg' : v === 'bubble' ? 'roll' : 'unit'); setSize(''); } }}><SelectTrigger aria-label="Material type"><SelectValue /></SelectTrigger><SelectContent>{MATERIAL_KINDS.map(k => <SelectItem key={k} value={k}>{MATERIAL_LABELS[k]}</SelectItem>)}</SelectContent></Select></label>
+    {(kind === 'loose' || kind === 'bubble') && <label className="space-y-1 text-sm">Rate basis<Select value={mode} onValueChange={v => { if (v === 'unit' || v === 'kg' || v === 'roll') setMode(v); }}><SelectTrigger aria-label="Rate basis"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unit">Per unit</SelectItem><SelectItem value={kind === 'loose' ? 'kg' : 'roll'}>{kind === 'loose' ? 'Per KG' : 'Per roll'}</SelectItem></SelectContent></Select></label>}
+    {kind === 'bubble' && mode === 'roll' ? <label className="space-y-1 text-sm">Variant<Select value={size} onValueChange={setSize}><SelectTrigger aria-label="Bubble variant"><SelectValue placeholder="Select variant" /></SelectTrigger><SelectContent>{BUBBLE_VARIANTS.map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></label> : <label className="space-y-1 text-sm">Size<Input aria-label="Material size" maxLength={80} disabled={!!material} value={size} onChange={e => setSize(e.target.value)} /></label>}
+    {mode === 'unit' ? <label className="space-y-1 text-sm">Rate (₹ / unit)<Input aria-label="Rate per unit" type="number" min="0" step="any" value={rate} onChange={e => setRate(e.target.value)} /></label> : <>
+      <label className="space-y-1 text-sm">{mode === 'kg' ? 'Price per KG (₹)' : 'Roll price (₹)'}<Input aria-label="Purchase price" type="number" min="0" step="any" value={purchase} onChange={e => setPurchase(e.target.value)} /></label>
+      {mode === 'kg' ? <label className="space-y-1 text-sm">Pieces per KG<Input aria-label="Pieces per KG" type="number" min="1" step="1" value={pieces} onChange={e => setPieces(e.target.value)} /></label> : <div className="grid grid-cols-2 gap-3"><label className="space-y-1 text-sm">Roll width (cm)<Input aria-label="Roll width (cm)" type="number" min="0.001" step="any" value={width} onChange={e => setWidth(e.target.value)} /></label><label className="space-y-1 text-sm">Roll length (m)<Input aria-label="Roll length (m)" type="number" min="0.001" step="any" value={length} onChange={e => setLength(e.target.value)} /></label></div>}
+      <div className="border-t pt-3 text-sm font-semibold">{mode === 'kg' ? `Per bag cost: ${money(calculated)}` : `Per cm² cost: ${calculated === null ? 'Unavailable' : `₹${calculated.toFixed(6)}`}`}</div>
+    </>}
     <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save rate'}</Button></DialogFooter>
   </DialogContent></Dialog>;
 }
