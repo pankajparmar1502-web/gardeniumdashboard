@@ -1,6 +1,6 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Add supplied loose bag KG rates and manual bubble roll variants with cut-size costing; verify save/reload and calculations.
+- [x] Add supplied loose bag KG rates and manual bubble roll variants with cut-size costing; signed-in KG rate/roll recipe save and reload verified, 12 tests pass, temporary sample removed.
 
 - [x] Add Packaging with 34 supplied editable material rates, manual SKU recipes and separate Meesho/Flipkart totals; verified signed-in save/reload, rate recalculation and mobile layout; temporary recipe removed and rate restored.
 
