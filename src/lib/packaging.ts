@@ -3,11 +3,38 @@ import { z } from 'zod';
 export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart'] as const;
 export type MaterialKind = typeof MATERIAL_KINDS[number];
 export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag' };
-export const materialSchema = z.object({ kind: z.enum(MATERIAL_KINDS), size: z.string().trim().min(1).max(80), rate: z.coerce.number().finite().min(0).max(1000000) });
-export const recipeSchema = z.object({ sku: z.string().trim().min(1).max(300), items: z.array(z.object({ material_id: z.string().uuid(), quantity: z.number().finite().positive().max(1000) })).max(5) });
+export const BUBBLE_VARIANTS = ['3.5', '4.5', '6.5'] as const;
+export const materialSchema = z.object({
+  kind: z.enum(MATERIAL_KINDS), size: z.string().trim().min(1).max(80), rate: z.coerce.number().finite().min(0).max(1000000),
+  pricing_mode: z.enum(['unit', 'kg', 'roll']).optional(),
+  purchase_price: z.number().finite().min(0).max(1000000).nullable().optional(),
+  pieces_per_kg: z.number().int().positive().nullable().optional(),
+  roll_width_cm: z.number().finite().positive().nullable().optional(),
+  roll_length_m: z.number().finite().positive().nullable().optional(),
+}).superRefine((m, ctx) => {
+  if (m.pricing_mode === 'kg' && (m.kind !== 'loose' || m.purchase_price == null || !m.pieces_per_kg)) ctx.addIssue({ code: 'custom', message: 'Enter KG price and pieces per KG' });
+  if (m.pricing_mode === 'roll' && (m.kind !== 'bubble' || m.purchase_price == null || !m.roll_width_cm || !m.roll_length_m)) ctx.addIssue({ code: 'custom', message: 'Enter roll price, width and length' });
+});
+export const recipeSchema = z.object({ sku: z.string().trim().min(1).max(300), items: z.array(z.object({ material_id: z.string().uuid(), quantity: z.number().finite().positive().max(1000), width_cm: z.number().finite().positive().optional(), length_cm: z.number().finite().positive().optional() })).max(5) });
 export type Material = z.infer<typeof materialSchema> & { id: string; updated_at?: string };
 export type RecipeItem = z.infer<typeof recipeSchema>['items'][number];
 export type Recipe = { sku: string; items: RecipeItem[] };
+
+export function materialUnitRate(material: Material) {
+  if (material.pricing_mode === 'kg') return material.purchase_price != null && material.pieces_per_kg ? material.purchase_price / material.pieces_per_kg : null;
+  if (material.pricing_mode === 'roll') return material.purchase_price != null && material.roll_width_cm && material.roll_length_m ? material.purchase_price / (material.roll_width_cm * material.roll_length_m * 100) : null;
+  return Number(material.rate);
+}
+
+export function materialUsageCost(item: RecipeItem, material: Material) {
+  const rate = materialUnitRate(material);
+  if (rate === null) return null;
+  if (material.pricing_mode === 'roll') {
+    if (!item.width_cm || !item.length_cm) return null;
+    return rate * item.width_cm * item.length_cm * item.quantity;
+  }
+  return rate * item.quantity;
+}
 
 export function packagingMasterList(masters: { code: string; category: string }[]) {
   return masters.map(m => ({ sku: m.code, category: m.category })).sort((a, b) => a.sku.localeCompare(b.sku));
@@ -22,7 +49,9 @@ export function packagingCost(items: RecipeItem[], materials: Material[], platfo
       if (material.kind !== platform) continue;
     }
     // Preserve supplied rate precision until the final displayed total.
-    total += Number(material.rate) * item.quantity;
+    const cost = materialUsageCost(item, material);
+    if (cost === null) return null;
+    total += cost;
   }
   return Math.round((total + Number.EPSILON) * 100) / 100;
 }

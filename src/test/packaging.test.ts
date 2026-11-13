@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
+import { BUBBLE_VARIANTS, materialUnitRate, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
 
 const materials: Material[] = [
   { id: 'loose', kind: 'loose', size: '5*6', rate: 0.9174311927 },
@@ -9,6 +9,24 @@ const materials: Material[] = [
   { id: 'flipkart', kind: 'flipkart', size: 'F0', rate: 1 },
 ];
 describe('manual packaging costs', () => {
+  it('derives the supplied 5*6 bag cost from ₹200 and 218 pieces per KG', () => {
+    expect(materialUnitRate({ id: 'kg', kind: 'loose', size: '5*6', rate: 0, pricing_mode: 'kg', purchase_price: 200, pieces_per_kg: 218 })).toBeCloseTo(0.9174311927);
+  });
+  it('derives the supplied 4*5 bag cost from ₹220 and 393 pieces per KG', () => {
+    expect(materialUnitRate({ id: 'kg', kind: 'loose', size: '4*5', rate: 0, pricing_mode: 'kg', purchase_price: 220, pieces_per_kg: 393 })).toBeCloseTo(0.5597964377);
+  });
+  it('offers the three specified roll variants without assuming their units', () => {
+    expect(BUBBLE_VARIANTS).toEqual(['3.5', '4.5', '6.5']);
+  });
+  it('prorates bubble cuts by roll area and cut count', () => {
+    const roll: Material = { id: 'roll', kind: 'bubble', size: '3.5', rate: 0, pricing_mode: 'roll', purchase_price: 1000, roll_width_cm: 100, roll_length_m: 100 };
+    expect(packagingCost([{ material_id: 'roll', width_cm: 25, length_cm: 40, quantity: 2 }], [roll], 'meesho')).toBe(2);
+    expect(packagingCost([{ material_id: 'roll', width_cm: 25, length_cm: 40, quantity: 2 }], [{ ...roll, purchase_price: 1500 }], 'meesho')).toBe(3);
+  });
+  it('does not invent cut dimensions or accept zero KG count', () => {
+    expect(packagingCost([{ material_id: 'roll', quantity: 1 }], [{ id: 'roll', kind: 'bubble', size: '4.5', rate: 0, pricing_mode: 'roll', purchase_price: 500, roll_width_cm: 100, roll_length_m: 50 }], 'meesho')).toBeNull();
+    expect(materialSchema.safeParse({ kind: 'loose', size: '5*6', rate: 0, pricing_mode: 'kg', purchase_price: 200, pieces_per_kg: 0 }).success).toBe(false);
+  });
   it('lists only master SKUs without introducing raw SKU variants', () => {
     const masters = [{ code: '(T) SICKLE', category: 'Tools' }];
     expect(packagingMasterList(masters)).toEqual([{ sku: '(T) SICKLE', category: 'Tools' }]);
