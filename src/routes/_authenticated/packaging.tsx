@@ -144,7 +144,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
 function RateDialog({ material, onClose, onSaved }: { material: Material | undefined; onClose: () => void; onSaved: () => void }) {
   const [kind, setKind] = useState<MaterialKind>(material?.kind ?? 'loose');
   const [size, setSize] = useState(material?.size ?? '');
-  const [mode, setMode] = useState<'unit' | 'kg' | 'roll'>(material?.pricing_mode ?? (material?.kind === 'bubble' ? 'unit' : 'kg'));
+  const [mode, setMode] = useState<'unit' | 'kg' | 'roll'>(material?.pricing_mode ?? (material ? 'unit' : 'kg'));
   const [rate, setRate] = useState(material ? String(material.rate) : '');
   const [purchase, setPurchase] = useState(String(material?.purchase_price ?? ''));
   const [pieces, setPieces] = useState(String(material?.pieces_per_kg ?? ''));
@@ -159,7 +159,8 @@ function RateDialog({ material, onClose, onSaved }: { material: Material | undef
     if (!validated.success) { toast.error('Size, rate aur quantity sahi bharein'); return; }
     setBusy(true);
     try {
-      const response = material ? await supabase.from('packaging_materials').update(validated.data).eq('id', material.id) : await supabase.from('packaging_materials').insert(validated.data);
+      const payload = { ...validated.data, pricing_mode: validated.data.pricing_mode ?? 'unit', purchase_price: validated.data.purchase_price ?? null, pieces_per_kg: validated.data.pieces_per_kg ?? null, roll_width_cm: validated.data.roll_width_cm ?? null, roll_length_m: validated.data.roll_length_m ?? null };
+      const response = material ? await supabase.from('packaging_materials').update(payload).eq('id', material.id) : await supabase.from('packaging_materials').insert(payload);
       if (response.error) throw response.error;
       toast.success('Material rate saved'); onSaved(); onClose();
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); } finally { setBusy(false); }
