@@ -190,6 +190,13 @@
       "when": 1794497634137,
       "tag": "0026_packaging_materials_and_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794534133005,
+      "tag": "0027_packaging_bulk_rates",
+      "breakpoints": true
     }
   ]
 }

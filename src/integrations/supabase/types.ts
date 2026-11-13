@@ -812,21 +812,36 @@ export type Database = {
         Row: {
           id: string
           kind: string
+          pieces_per_kg: number | null
+          pricing_mode: string
+          purchase_price: number | null
           rate: number
+          roll_length_m: number | null
+          roll_width_cm: number | null
           size: string
           updated_at: string
         }
         Insert: {
           id?: string
           kind: string
+          pieces_per_kg?: number | null
+          pricing_mode?: string
+          purchase_price?: number | null
           rate: number
+          roll_length_m?: number | null
+          roll_width_cm?: number | null
           size: string
           updated_at?: string
         }
         Update: {
           id?: string
           kind?: string
+          pieces_per_kg?: number | null
+          pricing_mode?: string
+          purchase_price?: number | null
           rate?: number
+          roll_length_m?: number | null
+          roll_width_cm?: number | null
           size?: string
           updated_at?: string
         }
