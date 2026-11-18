@@ -9,7 +9,7 @@ import { dispatchDate } from "@/lib/dispatch-report";
 import { istDate } from "@/lib/dashboard-stats";
 import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
-type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/sku-mapping" | "/packaging" | "/inventory" | "/finance" | "/tasks" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
+type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/sku-mapping" | "/packaging" | "/inventory" | "/finance" | "/tasks" | "/attendance" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
 const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
   { title: "Orders", items: [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: "review" },
@@ -23,7 +23,7 @@ const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
     { to: "/inventory", label: "Inventory", icon: Boxes },
   ] },
   { title: "Accounts", items: [{ to: "/finance", label: "Finance", icon: Wallet }] },
-  { title: "Team", items: [{ to: "/tasks", label: "Tasks", icon: ListTodo }] },
+  { title: "Team", items: [{ to: "/tasks", label: "Tasks", icon: ListTodo }, { to: "/attendance", label: "Attendance & Salary", icon: ListTodo }] },
   { title: "Admin", admin: true, items: [{ to: "/settings", label: "Settings", icon: Settings }] },
 ];
 

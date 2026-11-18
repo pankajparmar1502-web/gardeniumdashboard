@@ -1243,6 +1243,56 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_attendance: {
+        Row: {
+          created_at: string
+          id: string
+          in_at: string | null
+          in_distance_m: number | null
+          manual: boolean
+          note: string | null
+          out_at: string | null
+          out_distance_m: number | null
+          staff_name: string
+          status: string
+          work_date: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          in_at?: string | null
+          in_distance_m?: number | null
+          manual?: boolean
+          note?: string | null
+          out_at?: string | null
+          out_distance_m?: number | null
+          staff_name: string
+          status?: string
+          work_date: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          in_at?: string | null
+          in_distance_m?: number | null
+          manual?: boolean
+          note?: string | null
+          out_at?: string | null
+          out_distance_m?: number | null
+          staff_name?: string
+          status?: string
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_attendance_staff_name_fkey"
+            columns: ["staff_name"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["name"]
+          },
+        ]
+      }
       support_tickets: {
         Row: {
           courier_partner: string | null
@@ -1345,14 +1395,23 @@ export type Database = {
         Row: {
           name: string
           phone: string
+          pin: string | null
+          salary_rate: number
+          salary_type: string
         }
         Insert: {
           name: string
           phone?: string
+          pin?: string | null
+          salary_rate?: number
+          salary_type?: string
         }
         Update: {
           name?: string
           phone?: string
+          pin?: string | null
+          salary_rate?: number
+          salary_type?: string
         }
         Relationships: []
       }
