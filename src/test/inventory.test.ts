@@ -3,7 +3,7 @@ import { computeStock, itemSchema, type InvItem } from "@/lib/inventory";
 const leca: InvItem = { id: "a", name: "Leca", unit: "kg", bag_size: 11.5, low_stock: 23, tracking_from: "2026-11-18" };
 const links = [{ sku: "L09", item_id: "a", qty_per_unit: 0.9 }, { sku: "L45", item_id: "a", qty_per_unit: 4.5 }];
 const moves = [{ item_id: "a", qty: 115, kind: "purchase" as const, movement_date: "2026-11-18" }];
-const u = (sku: string, quantity: number, extra = {}) => ({ sku, quantity, date: "2026-11-18", excluded: false, returnCondition: null, ...extra });
+const u = (sku: string, quantity: number, extra = {}) => ({ sku, quantity, date: "2026-11-18", excluded: false, returnCondition: null, returnedOn: null, ...extra });
 describe("inventory", () => {
   it("deducts 10x0.9 + 2x4.5 = 18 kg from 115", () => {
     const r = computeStock([leca], links, moves, [u("L09", 10), u("L45", 2)])[0]!;
@@ -16,6 +16,17 @@ describe("inventory", () => {
   it("ignores orders before tracking start", () => {
     const r = computeStock([leca], links, moves, [u("L45", 2, { date: "2026-11-17" })])[0]!;
     expect(r.stock).toBe(115);
+  });
+  it("restocks a resellable return of a pre-tracking order when the return arrives after tracking start", () => {
+    const r = computeStock([leca], links, moves, [u("L45", 1, { date: "2026-11-10", returnCondition: "Intact / Resellable", returnedOn: "2026-11-18" })])[0]!;
+    expect(r.restocked).toBe(4.5); expect(r.stock).toBe(119.5);
+  });
+  it("does not restock damaged returns or returns recorded before tracking start", () => {
+    const r = computeStock([leca], links, moves, [
+      u("L45", 1, { date: "2026-11-10", returnCondition: "Damaged", returnedOn: "2026-11-18" }),
+      u("L45", 1, { date: "2026-11-10", returnCondition: "Intact / Resellable", returnedOn: "2026-11-15" }),
+    ])[0]!;
+    expect(r.restocked).toBe(0); expect(r.stock).toBe(115);
   });
   it("accepts litre and box units, rejects anything else", () => {
     expect(itemSchema.safeParse({ name: "Nutrient", unit: "litre", bag_size: 20, low_stock: 5, tracking_from: "2026-11-18" }).success).toBe(true);

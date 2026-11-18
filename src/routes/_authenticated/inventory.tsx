@@ -46,15 +46,27 @@ async function load() {
   if (items.length && links.length) {
     const start = items.map(i => i.tracking_from).sort()[0]!;
     const since = new Date(Date.parse(start) - 2 * 864e5).toISOString();
+    type OrderRow = { id: string; order_number: string; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null };
     const [orders, excl, rets] = await Promise.all([
-      readAll<{ id: string; order_number: string; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null }>(f =>
+      readAll<OrderRow>(f =>
         supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').gte('updated_at', since).not('drive_path', 'is', null).range(f, f + 999)),
       readAll<{ order_id: string | null }>(f => supabase.from('order_exclusions').select('order_id').is('restored_at', null).range(f, f + 999)),
-      readAll<{ order_id: string; condition: string | null }>(f => supabase.from('order_returns').select('order_id,condition').is('restored_at', null).range(f, f + 999)),
+      readAll<{ order_id: string; condition: string | null; returned_at: string }>(f => supabase.from('order_returns').select('order_id,condition,returned_at').is('restored_at', null).range(f, f + 999)),
     ]);
-    const ex = new Set(excl.map(e => e.order_id)); const rt = new Map(rets.map(r => [r.order_id, r.condition ?? 'None']));
+    const ex = new Set(excl.map(e => e.order_id));
+    const rt = new Map(rets.map(r => [r.order_id, { condition: r.condition ?? 'None', returnedOn: r.returned_at.slice(0, 10) }]));
     const map = new Map(maps.map(m => [m.raw_sku.trim(), m.master_code]));
-    usage = orders.map(o => { const raw = (o.sku ?? '').trim(); return { sku: map.get(raw) ?? raw, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: rt.has(o.id) ? rt.get(o.id)! : null }; });
+    const toUsage = (o: OrderRow): InvUsage => { const raw = (o.sku ?? '').trim(); const r = rt.get(o.id); return { sku: map.get(raw) ?? raw, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: r ? r.condition : null, returnedOn: r ? r.returnedOn : null }; };
+    usage = orders.map(toUsage);
+    // Returns of older orders (dispatched before tracking started) are not in the recent-orders set above;
+    // load them too so their physical return still adds stock back.
+    const known = new Set(orders.map(o => o.id));
+    const missing = rets.map(r => r.order_id).filter(id => !known.has(id));
+    for (let i = 0; i < missing.length; i += 200) {
+      const { data, error } = await supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').in('id', missing.slice(i, i + 200));
+      if (error) throw error;
+      usage.push(...((data ?? []) as OrderRow[]).map(toUsage));
+    }
   }
   return { items, links, moves, masters, usage };
 }
@@ -83,7 +95,7 @@ function InventoryPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Inventory" subtitle="Stock aate hi add karein — dispatch hone par stock automatically minus hoga. Cancel / RTO / good return wapas judta hai, damaged return loss me rehta hai." />
+      <PageHeader title="Inventory" subtitle="Stock aate hi add karein — dispatch hone par stock automatically minus hoga. Cancel / RTO / good return wapas judta hai (purane order ka return bhi), damaged return loss me rehta hai." />
       <div className="flex flex-wrap gap-2">
         {(['stock', 'skus', 'history'] as const).map(t => <Button key={t} variant={tab === t ? 'default' : 'outline'} size="sm" onClick={() => setTab(t)}>{t === 'stock' ? 'Stock' : t === 'skus' ? 'Link Master SKUs' : 'Stock History'}</Button>)}
         <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setItemDlg('new')}>+ New stock item</Button>
@@ -93,13 +105,14 @@ function InventoryPage() {
 
       {tab === 'stock' && d && (rows.length === 0 ? <p className="rounded-md border p-6 text-sm text-muted-foreground">Abhi koi stock item nahi hai. "New stock item" se shuru karein (jaise Leca Balls Bulk — KG, bag 11.5; Nutrient Concentrate — Litre, can 20; Pot 5 inch — Box, carton 12).</p> :
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left"><tr>{['Item', 'Tracking from', 'Added', 'Dispatched', 'Damaged', 'Current stock', 'Bags / boxes', 'Linked SKUs', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
+          <thead className="bg-muted/50 text-left"><tr>{['Item', 'Tracking from', 'Added', 'Dispatched', 'Returned', 'Damaged', 'Current stock', 'Bags / boxes', 'Linked SKUs', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.map(r => (
             <tr key={r.id} className={`border-t ${r.low ? 'bg-destructive/10' : ''}`}>
               <td className="p-2 font-medium">{r.name}{r.low && <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">Low stock</span>}</td>
               <td className="p-2">{r.tracking_from}</td>
               <td className="p-2">{fmt(r.added, r.unit)}</td>
               <td className="p-2">{fmt(r.used, r.unit)}</td>
+              <td className="p-2">{fmt(r.restocked, r.unit)}</td>
               <td className="p-2">{fmt(r.damaged, r.unit)}</td>
               <td className="p-2 font-semibold">{fmt(r.stock, r.unit)}</td>
               <td className="p-2">{r.bags ?? '—'}</td>

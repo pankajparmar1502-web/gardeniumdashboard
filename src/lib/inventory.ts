@@ -4,8 +4,8 @@ export type InvUnit = "kg" | "litre" | "pcs" | "box";
 export type InvItem = { id: string; name: string; unit: InvUnit; bag_size: number | null; low_stock: number; tracking_from: string };
 export type InvLink = { sku: string; item_id: string; qty_per_unit: number };
 export type InvMovement = { item_id: string; qty: number; kind: "purchase" | "adjust" | "damage"; movement_date: string };
-/** One dispatched order line already mapped to its Master SKU. */
-export type InvUsage = { sku: string; quantity: number; date: string | null; excluded: boolean; returnCondition: string | null };
+/** One dispatched order line already mapped to its Master SKU. returnedOn = date the RTO/customer return was recorded. */
+export type InvUsage = { sku: string; quantity: number; date: string | null; excluded: boolean; returnCondition: string | null; returnedOn: string | null };
 
 export const DAMAGED_RETURN = ["Damaged", "Missing parts"];
 
@@ -29,23 +29,31 @@ export function consumes(u: InvUsage) {
   return DAMAGED_RETURN.includes(u.returnCondition);
 }
 
-export type StockRow = InvItem & { added: number; damaged: number; used: number; stock: number; bags: number | null; low: boolean };
+export type StockRow = InvItem & { added: number; damaged: number; used: number; restocked: number; stock: number; bags: number | null; low: boolean };
 
 export function computeStock(items: InvItem[], links: InvLink[], moves: InvMovement[], usage: InvUsage[]): StockRow[] {
   const linkBySku = new Map(links.map(l => [l.sku, l]));
   const itemById = new Map(items.map(i => [i.id, i]));
   const used = new Map<string, number>();
+  const restocked = new Map<string, number>();
   for (const u of usage) {
     const l = linkBySku.get(u.sku); const it = l && itemById.get(l.item_id);
-    if (!l || !it || !u.date || u.date < it.tracking_from || !consumes(u)) continue;
-    used.set(it.id, (used.get(it.id) ?? 0) + l.qty_per_unit * (u.quantity || 1));
+    if (!l || !it) continue;
+    const qty = l.qty_per_unit * (u.quantity || 1);
+    const beforeTracking = !u.date || u.date < it.tracking_from;
+    if (!beforeTracking && consumes(u)) { used.set(it.id, (used.get(it.id) ?? 0) + qty); continue; }
+    // Returns physically come back to the warehouse: a resellable return recorded on/after tracking start
+    // adds stock even when the original order predates tracking (its stock was never deducted).
+    if (beforeTracking && u.returnCondition !== null && !DAMAGED_RETURN.includes(u.returnCondition) && u.returnedOn && u.returnedOn >= it.tracking_from)
+      restocked.set(it.id, (restocked.get(it.id) ?? 0) + qty);
   }
   return items.map(it => {
     const mine = moves.filter(m => m.item_id === it.id);
     const added = mine.filter(m => m.kind !== "damage").reduce((s, m) => s + m.qty, 0);
     const damaged = mine.filter(m => m.kind === "damage").reduce((s, m) => s + Math.abs(m.qty), 0);
     const u = Math.round((used.get(it.id) ?? 0) * 1000) / 1000;
-    const stock = Math.round((added - damaged - u) * 1000) / 1000;
-    return { ...it, added, damaged, used: u, stock, bags: it.bag_size ? Math.round(stock / it.bag_size * 10) / 10 : null, low: stock <= it.low_stock };
+    const r = Math.round((restocked.get(it.id) ?? 0) * 1000) / 1000;
+    const stock = Math.round((added - damaged - u + r) * 1000) / 1000;
+    return { ...it, added, damaged, used: u, restocked: r, stock, bags: it.bag_size ? Math.round(stock / it.bag_size * 10) / 10 : null, low: stock <= it.low_stock };
   });
 }
