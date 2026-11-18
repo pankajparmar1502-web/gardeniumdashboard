@@ -116,7 +116,7 @@ function SkuMappingPage() {
       for (const k of ["All", plat]) { const c = r[k] ?? [0, 0]; c[0]++; c[1] += isRet; r[k] = c; }
       agg.set(key, r);
     }
-    return [...agg.entries()].map(([sku, r]) => ({ sku, r })).filter((x) => x.sku.toLowerCase().includes(ql)).sort((a, b) => (b.r.All?.[1] ?? 0) - (a.r.All?.[1] ?? 0));
+    return [...agg.entries()].map(([sku, r]) => ({ sku, r })).filter((x) => x.sku.toLowerCase().includes(ql)).sort((a, b) => (b.r["All"]?.[1] ?? 0) - (a.r["All"]?.[1] ?? 0));
   }, [retStats.data, maps.data, ql]);
   const pct = (c?: [number, number]) => c && c[0] ? `${((c[1] / c[0]) * 100).toFixed(1)}% (${c[1]}/${c[0]})` : "—";
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
@@ -160,7 +160,7 @@ function SkuMappingPage() {
           {returnRows.slice(page * 50, page * 50 + 50).map((x) => (
             <tr key={x.sku} className="border-t">
               <td className="p-2 font-mono">{x.sku}</td>
-              <td className="p-2 font-medium">{pct(x.r.All)}</td>
+              <td className="p-2 font-medium">{pct(x.r["All"])}</td>
               {PLATS.map((p) => <td key={p} className="p-2">{pct(x.r[p])}</td>)}
             </tr>
           ))}
