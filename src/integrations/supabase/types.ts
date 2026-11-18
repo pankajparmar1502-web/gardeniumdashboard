@@ -361,6 +361,110 @@ export type Database = {
           },
         ]
       }
+      inventory_items: {
+        Row: {
+          bag_size: number | null
+          created_at: string
+          id: string
+          low_stock: number
+          name: string
+          tracking_from: string
+          unit: string
+        }
+        Insert: {
+          bag_size?: number | null
+          created_at?: string
+          id?: string
+          low_stock?: number
+          name: string
+          tracking_from?: string
+          unit?: string
+        }
+        Update: {
+          bag_size?: number | null
+          created_at?: string
+          id?: string
+          low_stock?: number
+          name?: string
+          tracking_from?: string
+          unit?: string
+        }
+        Relationships: []
+      }
+      inventory_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          item_id: string
+          kind: string
+          movement_date: string
+          note: string | null
+          qty: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          item_id: string
+          kind: string
+          movement_date?: string
+          note?: string | null
+          qty: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          item_id?: string
+          kind?: string
+          movement_date?: string
+          note?: string | null
+          qty?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_sku_links: {
+        Row: {
+          item_id: string
+          qty_per_unit: number
+          sku: string
+        }
+        Insert: {
+          item_id: string
+          qty_per_unit: number
+          sku: string
+        }
+        Update: {
+          item_id?: string
+          qty_per_unit?: number
+          sku?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_sku_links_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_sku_links_sku_fkey"
+            columns: ["sku"]
+            isOneToOne: true
+            referencedRelation: "master_skus"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       job_locks: {
         Row: {
           locked_until: string

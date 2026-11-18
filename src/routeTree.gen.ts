@@ -18,6 +18,7 @@ import { Route as AuthenticatedExtractionRouteImport } from './routes/_authentic
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
 import { Route as AuthenticatedFlipkartCatalogRouteImport } from './routes/_authenticated/flipkart-catalog'
 import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
+import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedMeeshoCatalogRouteImport } from './routes/_authenticated/meesho-catalog'
 import { Route as AuthenticatedPackagingRouteImport } from './routes/_authenticated/packaging'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -75,6 +76,11 @@ const AuthenticatedFlipkartCatalogRoute =
 const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInventoryRoute = AuthenticatedInventoryRouteImport.update({
+  id: '/inventory',
+  path: '/inventory',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMeeshoCatalogRoute =
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/finance': typeof AuthenticatedFinanceRoute
   '/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/history': typeof AuthenticatedHistoryRoute
+  '/inventory': typeof AuthenticatedInventoryRoute
   '/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/packaging': typeof AuthenticatedPackagingRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -178,6 +185,7 @@ export interface FileRoutesByTo {
   '/finance': typeof AuthenticatedFinanceRoute
   '/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/history': typeof AuthenticatedHistoryRoute
+  '/inventory': typeof AuthenticatedInventoryRoute
   '/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/packaging': typeof AuthenticatedPackagingRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
   '/_authenticated/flipkart-catalog': typeof AuthenticatedFlipkartCatalogRoute
   '/_authenticated/history': typeof AuthenticatedHistoryRoute
+  '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/meesho-catalog': typeof AuthenticatedMeeshoCatalogRoute
   '/_authenticated/packaging': typeof AuthenticatedPackagingRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/flipkart-catalog'
     | '/history'
+    | '/inventory'
     | '/meesho-catalog'
     | '/packaging'
     | '/reports'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/flipkart-catalog'
     | '/history'
+    | '/inventory'
     | '/meesho-catalog'
     | '/packaging'
     | '/reports'
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | '/_authenticated/finance'
     | '/_authenticated/flipkart-catalog'
     | '/_authenticated/history'
+    | '/_authenticated/inventory'
     | '/_authenticated/meesho-catalog'
     | '/_authenticated/packaging'
     | '/_authenticated/reports'
@@ -361,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof AuthenticatedHistoryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/inventory': {
+      id: '/_authenticated/inventory'
+      path: '/inventory'
+      fullPath: '/inventory'
+      preLoaderRoute: typeof AuthenticatedInventoryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/meesho-catalog': {
@@ -464,6 +483,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
   AuthenticatedFlipkartCatalogRoute: typeof AuthenticatedFlipkartCatalogRoute
   AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
+  AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedMeeshoCatalogRoute: typeof AuthenticatedMeeshoCatalogRoute
   AuthenticatedPackagingRoute: typeof AuthenticatedPackagingRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
@@ -484,6 +504,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
   AuthenticatedFlipkartCatalogRoute: AuthenticatedFlipkartCatalogRoute,
   AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
+  AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedMeeshoCatalogRoute: AuthenticatedMeeshoCatalogRoute,
   AuthenticatedPackagingRoute: AuthenticatedPackagingRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
