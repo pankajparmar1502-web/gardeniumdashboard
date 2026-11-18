@@ -40,7 +40,7 @@ function AttendancePage() {
     const { error } = await supabase.from("team_members").update(patch).eq("name", m.name);
     if (error) toast.error(error.message); else { toast.success("Saved"); refresh(); }
   }
-  const punchUrl = typeof window !== "undefined" ? `${window.location.origin}/punch` : "/punch";
+  const punchUrl = "https://gardeniumdashboard.lovable.app/punch";
 
   return <div className="space-y-5">
     <PageHeader title="Staff Attendance" subtitle="Punch in/out, haaziri aur salary" actions={<Button variant="outline" onClick={() => { navigator.clipboard.writeText(punchUrl); toast.success("Punch link copied"); }}><Copy className="mr-1 h-4 w-4" />Copy staff punch link</Button>} />
