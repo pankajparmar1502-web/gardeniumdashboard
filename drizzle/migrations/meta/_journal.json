@@ -204,6 +204,13 @@
       "when": 1794987101948,
       "tag": "0028_create_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794994594511,
+      "tag": "0029_inventory_units_litre_box",
+      "breakpoints": true
     }
   ]
 }

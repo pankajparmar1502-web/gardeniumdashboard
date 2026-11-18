@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { dispatchDate } from '@/lib/dispatch-report';
 import { istDate } from '@/lib/dashboard-stats';
-import { computeStock, itemSchema, movementSchema, type InvItem, type InvLink, type InvMovement, type InvUsage } from '@/lib/inventory';
+import { computeStock, itemSchema, movementSchema, type InvItem, type InvLink, type InvMovement, type InvUnit, type InvUsage } from '@/lib/inventory';
 
 export const Route = createFileRoute('/_authenticated/inventory')({
   component: InventoryPage,
@@ -91,9 +91,9 @@ function InventoryPage() {
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{String((q.error as Error).message)}</p>}
 
-      {tab === 'stock' && d && (rows.length === 0 ? <p className="rounded-md border p-6 text-sm text-muted-foreground">Abhi koi stock item nahi hai. "New stock item" se shuru karein (jaise Leca Balls Bulk, KG, bag 11.5).</p> :
+      {tab === 'stock' && d && (rows.length === 0 ? <p className="rounded-md border p-6 text-sm text-muted-foreground">Abhi koi stock item nahi hai. "New stock item" se shuru karein (jaise Leca Balls Bulk — KG, bag 11.5; Nutrient Concentrate — Litre, can 20; Pot 5 inch — Box, carton 12).</p> :
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left"><tr>{['Item', 'Tracking from', 'Added', 'Dispatched', 'Damaged', 'Current stock', 'Bags', 'Linked SKUs', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
+          <thead className="bg-muted/50 text-left"><tr>{['Item', 'Tracking from', 'Added', 'Dispatched', 'Damaged', 'Current stock', 'Bags / boxes', 'Linked SKUs', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.map(r => (
             <tr key={r.id} className={`border-t ${r.low ? 'bg-destructive/10' : ''}`}>
               <td className="p-2 font-medium">{r.name}{r.low && <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">Low stock</span>}</td>
@@ -114,7 +114,7 @@ function InventoryPage() {
 
       {tab === 'skus' && d && (<div className="space-y-2">
         <Input placeholder="Search Master SKU" value={search} onChange={e => setSearch(e.target.value)} className="max-w-xs" />
-        <p className="text-xs text-muted-foreground">Har SKU ke liye chunein ki 1 pack me kitna stock lagta hai (jaise LECA 0.9 KG → Leca Balls Bulk, 0.9). Tools jaise items ke liye pcs item aur 1.</p>
+        <p className="text-xs text-muted-foreground">Har SKU ke liye chunein ki 1 pack me kitna stock lagta hai (jaise LECA 0.9 KG → Leca Balls Bulk, 0.9). Liquid ke liye litre item (jaise 0.5 L), box-wise item ke liye box item aur 1, tools jaise items ke liye pcs item aur 1.</p>
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
           <thead className="bg-muted/50 text-left"><tr>{['Master SKU', 'Category', 'Stock item', 'Per pack', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{d.masters.filter(m => m.code.toLowerCase().includes(search.toLowerCase())).slice(0, 200).map(m => <LinkRow key={m.code + (linkBySku.get(m.code)?.item_id ?? '')} sku={m.code} category={m.category} link={linkBySku.get(m.code)} items={d.items} onSave={saveLink} />)}</tbody>
@@ -140,7 +140,7 @@ function LinkRow({ sku, category, link, items, onSave }: { sku: string; category
   const [qty, setQty] = useState(link ? String(link.qty_per_unit) : '');
   const unit = items.find(i => i.id === item)?.unit;
   return (<tr className="border-t"><td className="p-2 font-medium">{sku}</td><td className="p-2">{category}</td>
-    <td className="p-2"><select className="h-9 rounded-md border bg-background px-2" value={item} onChange={e => { setItem(e.target.value); if (!qty && items.find(i => i.id === e.target.value)?.unit === 'pcs') setQty('1'); }}>
+    <td className="p-2"><select className="h-9 rounded-md border bg-background px-2" value={item} onChange={e => { setItem(e.target.value); const u = items.find(i => i.id === e.target.value)?.unit; if (!qty && (u === 'pcs' || u === 'box')) setQty('1'); }}>
       <option value="">— Not tracked —</option>{items.map(i => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}</select></td>
     <td className="p-2"><div className="flex items-center gap-1"><Input className="w-24" type="number" step="0.001" value={qty} onChange={e => setQty(e.target.value)} disabled={!item} /><span className="text-xs text-muted-foreground">{unit}</span></div></td>
     <td className="p-2"><Button size="sm" variant="outline" onClick={() => onSave(sku, item, qty)}>Save</Button></td></tr>);
@@ -157,9 +157,9 @@ function ItemDialog({ item, onClose, onSaved }: { item: InvItem | null; onClose:
   return (<Dialog open onOpenChange={o => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>{item ? 'Edit stock item' : 'New stock item'}</DialogTitle></DialogHeader>
     <div className="grid gap-3 text-sm">
       <label className="grid gap-1">Name<Input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Leca Balls Bulk" /></label>
-      <label className="grid gap-1">Unit<select className="h-9 rounded-md border bg-background px-2" value={f.unit} onChange={e => setF({ ...f, unit: e.target.value as 'kg' | 'pcs' })}><option value="kg">KG (bulk / bori)</option><option value="pcs">Pieces</option></select></label>
-      <label className="grid gap-1">Bag / bori size ({f.unit}) — optional<Input type="number" value={f.bag_size} onChange={e => setF({ ...f, bag_size: e.target.value })} placeholder="11.5" /></label>
-      <label className="grid gap-1">Low stock alert below ({f.unit})<Input type="number" value={f.low_stock} onChange={e => setF({ ...f, low_stock: e.target.value })} /></label>
+      <label className="grid gap-1">Unit<select className="h-9 rounded-md border bg-background px-2" value={f.unit} onChange={e => setF({ ...f, unit: e.target.value as InvUnit })}><option value="kg">KG (bulk / bori)</option><option value="litre">Litre (bulk can / drum)</option><option value="pcs">Pieces</option><option value="box">Box</option></select></label>
+      <label className="grid gap-1">Bag / bori / box size ({f.unit}) — optional<Input type="number" value={f.bag_size} onChange={e => setF({ ...f, bag_size: e.target.value })} placeholder={f.unit === 'litre' ? '20' : f.unit === 'box' ? '12' : '11.5'} /><span className="text-xs text-muted-foreground">{f.unit === 'box' ? '1 carton / bori me kitne box aate hain — jaise 12.' : `1 bag / bori / box me kitna ${f.unit} aata hai — jaise ${f.unit === 'litre' ? '20 litre can' : '11.5 kg bori'}.`}</span></label>
+      <label className="grid gap-1">Low stock alert below ({f.unit})<Input type="number" value={f.low_stock} onChange={e => setF({ ...f, low_stock: e.target.value })} /><span className="text-xs text-muted-foreground">Stock iske barabar ya kam hote hi laal "Low stock" dikhega — box items ke liye bhi {f.unit} me.</span></label>
       <label className="grid gap-1">Tracking from (is date se dispatch minus hoga)<Input type="date" value={f.tracking_from} onChange={e => setF({ ...f, tracking_from: e.target.value })} /></label>
     </div>
     <DialogFooter>{item && <Button variant="destructive" onClick={async () => { if (!confirm('Delete item, its links and history?')) return; const { error } = await supabase.from('inventory_items').delete().eq('id', item.id); if (error) toast.error(error.message); else { onSaved(); onClose(); } }}>Delete</Button>}<Button onClick={save}>Save</Button></DialogFooter>
@@ -177,7 +177,7 @@ function MoveDialog({ item, kind, onClose, onSaved }: { item: InvItem; kind: 'pu
   }
   return (<Dialog open onOpenChange={o => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>{kind === 'purchase' ? 'Add stock' : kind === 'damage' ? 'Record damage / loss' : 'Adjust stock (+ / −)'} — {item.name}</DialogTitle></DialogHeader>
     <div className="grid gap-3 text-sm">
-      {kind === 'purchase' && item.bag_size && <label className="grid gap-1">Number of bags (× {item.bag_size} {item.unit})<Input type="number" value={bags} onChange={e => setBags(e.target.value)} /></label>}
+      {kind === 'purchase' && item.bag_size && <label className="grid gap-1">Number of bags / boxes (× {item.bag_size} {item.unit})<Input type="number" value={bags} onChange={e => setBags(e.target.value)} /></label>}
       <label className="grid gap-1">{bags ? 'Total' : `Quantity (${item.unit})`}<Input type="number" step="0.001" value={bags ? String(total) : qty} disabled={!!bags} onChange={e => setQty(e.target.value)} placeholder={kind === 'adjust' ? 'e.g. -2.5 or 3' : ''} /></label>
       <label className="grid gap-1">Date<Input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="grid gap-1">Note<Input value={note} onChange={e => setNote(e.target.value)} /></label>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export type InvItem = { id: string; name: string; unit: "kg" | "pcs"; bag_size: number | null; low_stock: number; tracking_from: string };
+export type InvUnit = "kg" | "litre" | "pcs" | "box";
+export type InvItem = { id: string; name: string; unit: InvUnit; bag_size: number | null; low_stock: number; tracking_from: string };
 export type InvLink = { sku: string; item_id: string; qty_per_unit: number };
 export type InvMovement = { item_id: string; qty: number; kind: "purchase" | "adjust" | "damage"; movement_date: string };
 /** One dispatched order line already mapped to its Master SKU. */
@@ -10,7 +11,7 @@ export const DAMAGED_RETURN = ["Damaged", "Missing parts"];
 
 export const itemSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  unit: z.enum(["kg", "pcs"]),
+  unit: z.enum(["kg", "litre", "pcs", "box"]),
   bag_size: z.number().positive().max(100000).nullable(),
   low_stock: z.number().min(0).max(1000000),
   tracking_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
