@@ -32,7 +32,20 @@ function SkuMappingPage() {
     }
     return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
   }, staleTime: 10 * 60_000 });
-  const [tab, setTab] = useState<"unmatched" | "merged" | "master">("unmatched");
+  const retStats = useQuery({ queryKey: ["sku_customer_return_pct"], staleTime: 5 * 60_000, queryFn: async () => {
+    const orders: { id: string; sku: string | null; marketplace: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("orders").select("id, sku, marketplace").not("sku", "is", null).range(from, from + 999);
+      if (error) throw error; orders.push(...(data ?? [])); if (!data || data.length < 1000) break;
+    }
+    const ret = new Set<string>();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("order_returns").select("order_id").eq("return_type", "CUSTOMER_RETURN").is("restored_at", null).range(from, from + 999);
+      if (error) throw error; for (const r of data ?? []) ret.add(r.order_id); if (!data || data.length < 1000) break;
+    }
+    return { orders, ret };
+  } });
+  const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns">("unmatched");
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
   const [page, setPage] = useState(0);
   const [pick, setPick] = useState<Record<string, string>>({});
@@ -91,6 +104,21 @@ function SkuMappingPage() {
     <Input list="master-sku-list" className="h-8 w-64" placeholder="Master SKU type karein" value={pick[raw] ?? suggestions.get(raw) ?? ""} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [raw]: v })); }} />
   );
 
+  const PLATS = ["Meesho", "Flipkart", "Amazon"] as const;
+  const returnRows = useMemo(() => {
+    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
+    const agg = new Map<string, Record<string, [number, number]>>();
+    for (const o of retStats.data?.orders ?? []) {
+      const raw = (o.sku ?? "").trim(); if (!raw) continue;
+      const key = mapTo.get(raw) ?? raw;
+      const plat = PLATS.find((p) => p.toLowerCase() === (o.marketplace ?? "").toLowerCase()) ?? "Other";
+      const r = agg.get(key) ?? {}; const isRet = retStats.data!.ret.has(o.id) ? 1 : 0;
+      for (const k of ["All", plat]) { const c = r[k] ?? [0, 0]; c[0]++; c[1] += isRet; r[k] = c; }
+      agg.set(key, r);
+    }
+    return [...agg.entries()].map(([sku, r]) => ({ sku, r })).filter((x) => x.sku.toLowerCase().includes(ql)).sort((a, b) => (b.r.All?.[1] ?? 0) - (a.r.All?.[1] ?? 0));
+  }, [retStats.data, maps.data, ql]);
+  const pct = (c?: [number, number]) => c && c[0] ? `${((c[1] / c[0]) * 100).toFixed(1)}% (${c[1]}/${c[0]})` : "—";
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
 
@@ -99,8 +127,8 @@ function SkuMappingPage() {
       <datalist id="master-sku-list">{(masters.data ?? []).map((m) => <option key={m.code} value={m.code}>{m.category}</option>)}</datalist>
       <PageHeader title="SKU Mapping" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
       <div className="flex flex-wrap items-center gap-2">
-        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`]] as const).map(([k, l]) => (
-          <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
+        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`], ["returns", "Customer Return %"]] as const).map(([k, l]) => (
+          <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => { setTab(k); setPage(0); }}>{l}</Button>
         ))}
         <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
       </div>
@@ -123,6 +151,26 @@ function SkuMappingPage() {
           <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
           <span>Page {page + 1} / {Math.ceil(unmatched.length / 25)}</span>
           <Button size="sm" variant="outline" disabled={(page + 1) * 25 >= unmatched.length} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
+      )}
+
+      {tab === "returns" && (
+        <Table head={["SKU (Master)", "Overall", "Meesho", "Flipkart", "Amazon"]}>
+          {retStats.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={5}>Loading…</td></tr>}
+          {returnRows.slice(page * 50, page * 50 + 50).map((x) => (
+            <tr key={x.sku} className="border-t">
+              <td className="p-2 font-mono">{x.sku}</td>
+              <td className="p-2 font-medium">{pct(x.r.All)}</td>
+              {PLATS.map((p) => <td key={p} className="p-2">{pct(x.r[p])}</td>)}
+            </tr>
+          ))}
+        </Table>
+      )}
+      {tab === "returns" && returnRows.length > 50 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page + 1} / {Math.ceil(returnRows.length / 50)}</span>
+          <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= returnRows.length} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
 
