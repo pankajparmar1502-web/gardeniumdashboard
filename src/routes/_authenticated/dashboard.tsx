@@ -36,7 +36,7 @@ function Dashboard() {
   const [dayTo, setDayTo] = useState(todayIST);
   const t0 = todayIST();
   const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
-  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
+  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0], ["Till date", "2020-01-01", t0]];
   const { data, error } = useQuery({
     queryKey: ["dashboard", day, dayTo],
     queryFn: async () => {

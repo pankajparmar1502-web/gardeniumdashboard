@@ -63,7 +63,7 @@ export function ReturnsPanel({ returns, orders, grossCount, scope }: { returns: 
   const [busy, setBusy] = useState<string | null>(null);
   const t0 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
   const shift = (n: number) => new Date(Date.parse(t0) + n * 864e5).toISOString().slice(0, 10);
-  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0]];
+  const presets: [string, string, string][] = [["Today", t0, t0], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), t0], ["This month", t0.slice(0, 8) + "01", t0], ["Till date", "2020-01-01", t0]];
   const [from, setFrom] = useState(t0);
   const [to, setTo] = useState(t0);
   const istDay = (ts: string) => new Date(Date.parse(ts) + 5.5 * 3600e3).toISOString().slice(0, 10);

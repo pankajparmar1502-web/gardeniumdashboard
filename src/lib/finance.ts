@@ -17,7 +17,7 @@ export type Expense = ExpenseInput & { id: string; created_at: string; created_b
 export const todayIST = (now = new Date()) => new Date(now.getTime() + 19800000).toISOString().slice(0, 10);
 export function financePresets(today: string) {
   const shift = (n: number) => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10);
-  return [{ label: "Today", from: today, to: today }, { label: "Yesterday", from: shift(-1), to: shift(-1) }, { label: "Last 7 days", from: shift(-6), to: today }, { label: "This month", from: `${today.slice(0, 8)}01`, to: today }];
+  return [{ label: "Today", from: today, to: today }, { label: "Yesterday", from: shift(-1), to: shift(-1) }, { label: "Last 7 days", from: shift(-6), to: today }, { label: "This month", from: `${today.slice(0, 8)}01`, to: today }, { label: "Till date", from: "2020-01-01", to: today }];
 }
 export const inr = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
 export function expenseSummary(rows: ExpenseInput[], from: string, to: string) {

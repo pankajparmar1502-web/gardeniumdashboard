@@ -53,7 +53,7 @@ function SkuMappingPage() {
   const [dFrom, setDFrom] = useState(today); const [dTo, setDTo] = useState(today);
   const [sort, setSort] = useState<"high" | "low">("high"); const [rCat, setRCat] = useState("All");
   const shift = (n: number) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
-  const presets: [string, string, string][] = [["Today", today, today], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), today], ["This month", today.slice(0, 8) + "01", today]];
+  const presets: [string, string, string][] = [["Today", today, today], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), today], ["This month", today.slice(0, 8) + "01", today], ["Till date", "2020-01-01", today]];
   const inRange = (d: string | null) => !!d && d >= dFrom && d <= dTo;
   const DateBar = () => (
     <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3 text-sm">
