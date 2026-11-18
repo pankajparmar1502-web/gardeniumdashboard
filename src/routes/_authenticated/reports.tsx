@@ -1,3 +1,4 @@
+import { istDate } from "@/lib/dashboard-stats";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -239,9 +240,9 @@ function Reports() {
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(exclusions.data?.length ?? 0) > 0 ? ` (${exclusions.data?.length})` : ""}</TabsTrigger><TabsTrigger value="returns">Returns{scopedReturns.length ? ` (${scopedReturns.length})` : ""}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
-            <TabsContent value="returns"><QuickReturnTab orders={allRows} /></TabsContent>
+            <TabsContent value="returns"><QuickReturnTab orders={allRows} from={from} to={to} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -294,7 +295,7 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
-            <TabsContent value="exceptions"><ExclusionsTab orders={allRows} /></TabsContent>
+            <TabsContent value="exceptions"><ExclusionsTab orders={allRows} from={from} to={to} /></TabsContent>
             <TabsContent value="charts">
               <div className="grid gap-4 xl:grid-cols-2">
                 <section className="rounded-lg border bg-card">

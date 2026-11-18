@@ -54,20 +54,19 @@ function AddReturn() {
   );
 }
 
-export function QuickReturnTab({ orders }: { orders: any[] }) {
+export function QuickReturnTab({ orders, from, to }: { orders: any[]; from: string; to: string }) {
   const { data: returns = [], isLoading } = useQuery(returnsQuery);
   const undo = useServerFn(restoreReturn);
   const refresh = useRefreshReturns();
-  const [date, setDate] = useState(""); const [type, setType] = useState(""); const [q, setQ] = useState("");
+  const [type, setType] = useState(""); const [q, setQ] = useState("");
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = returns.map((r) => ({ ...r, day: istDate(r.returned_at) ?? "", o: map.get(r.order_id) }));
-  const dates = [...new Set(rows.map((r) => r.day))];
-  const list = rows.filter((r) => (!date || r.day === date) && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const list = rows.filter((r) => r.day >= from && r.day <= to && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="p-4">
       <AddReturn />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <select value={date} onChange={(e) => setDate(e.target.value)} className={sel}><option value="">All dates</option>{dates.map((d) => <option key={d}>{d}</option>)}</select>
+        <span className="text-xs text-muted-foreground">{from === to ? from : `${from} → ${to}`}</span>
         <select value={type} onChange={(e) => setType(e.target.value)} className={sel}><option value="">All types</option><option value="RTO">RTO</option><option value="CUSTOMER_RETURN">Customer Return</option></select>
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID / AWB" className="h-8 w-56 text-xs" />
         <span className="ml-auto text-xs text-muted-foreground">{list.length} returns</span>

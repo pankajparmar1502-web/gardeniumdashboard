@@ -55,20 +55,19 @@ function AddExclusion() {
   );
 }
 
-export function ExclusionsTab({ orders }: { orders: any[] }) {
+export function ExclusionsTab({ orders, from, to }: { orders: any[]; from: string; to: string }) {
   const { data: exclusions = [], isLoading } = useQuery(exclusionsQuery);
   const undo = useServerFn(restoreExclusion);
   const refresh = useRefreshExclusions();
-  const [date, setDate] = useState(""); const [reason, setReason] = useState(""); const [q, setQ] = useState("");
+  const [reason, setReason] = useState(""); const [q, setQ] = useState("");
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = exclusions.map((e) => ({ ...e, day: istDate(e.created_at) ?? "", o: map.get(e.order_id) }));
-  const dates = [...new Set(rows.map((r) => r.day))];
-  const list = rows.filter((r) => (!date || r.day === date) && (!reason || r.reason === reason) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.o?.awb ?? ""} ${r.o?.purchase_order_number ?? ""} ${r.o?.invoice_number ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const list = rows.filter((r) => r.day >= from && r.day <= to && (!reason || r.reason === reason) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.o?.awb ?? ""} ${r.o?.purchase_order_number ?? ""} ${r.o?.invoice_number ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="p-4">
       <AddExclusion />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <select value={date} onChange={(e) => setDate(e.target.value)} className={sel}><option value="">All dates</option>{dates.map((d) => <option key={d}>{d}</option>)}</select>
+        <span className="text-xs text-muted-foreground">{from === to ? from : `${from} → ${to}`}</span>
         <select value={reason} onChange={(e) => setReason(e.target.value)} className={sel}><option value="">All reasons</option>{EXCLUDE_REASONS.map((x) => <option key={x}>{x}</option>)}</select>
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID / AWB" className="h-8 w-56 text-xs" />
         <span className="ml-auto text-xs text-muted-foreground">{list.length} cancelled / NSZ</span>

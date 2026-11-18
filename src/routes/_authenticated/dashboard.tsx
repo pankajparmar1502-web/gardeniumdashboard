@@ -153,7 +153,7 @@ function Dashboard() {
           <dl className="divide-y text-sm">
             <Row k="Root folder" v={<span className="font-mono text-xs">{s?.drive_root_folder}</span>} />
             <Row k="Last Drive sync" v={fmtIST(s?.drive_last_sync_at)} />
-            <Row k="Daily Drive sync" v="11:30 AM & 2:00 PM IST" />
+            <Row k="Drive sync" v="Manual only" />
             <Row k="PDFs processed" v={<span className="font-mono text-risk-green">{data?.processed ?? "—"}</span>} />
             <Row k="PDFs failed" v={<span className="font-mono text-risk-red">{data?.failed ?? "—"}</span>} />
             <Row k="Duplicate PDFs ignored" v={<span className="font-mono">{data?.dup ?? "—"}</span>} />

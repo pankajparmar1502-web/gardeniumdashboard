@@ -41,7 +41,7 @@ function Settings() {
         <section className="space-y-4 rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Google Drive &amp; reports</h2>
           <div className="space-y-1.5"><Label htmlFor="drive-root">Drive root folder</Label><Input id="drive-root" value={label} onChange={(e) => setLabel(e.target.value)} className="font-mono" /></div>
-          <div className="space-y-1.5"><Label htmlFor="report-recipients">Report recipients</Label><Input id="report-recipients" value={rcpt} onChange={(e) => setRcpt(e.target.value)} placeholder="owner@example.com, ops@example.com" /><p className="text-xs text-muted-foreground">Google Drive auto sync runs daily at 11:30 AM and 2:00 PM IST. Separate recipients with commas.</p></div>
+          <div className="space-y-1.5"><Label htmlFor="report-recipients">Report recipients</Label><Input id="report-recipients" value={rcpt} onChange={(e) => setRcpt(e.target.value)} placeholder="owner@example.com, ops@example.com" /><p className="text-xs text-muted-foreground">Separate recipients with commas.</p></div>
         </section>
         <section className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between"><h2 className="font-semibold">Risk scoring rules</h2><Button variant="ghost" size="sm" onClick={() => setRules(DEFAULT_RULES)}>Reset defaults</Button></div>

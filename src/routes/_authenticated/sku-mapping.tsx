@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { dispatchDate } from "@/lib/dispatch-report";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/sku-mapping")({
@@ -33,10 +34,10 @@ function SkuMappingPage() {
     return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
   }, staleTime: 10 * 60_000 });
   const retStats = useQuery({ queryKey: ["sku_customer_return_pct"], staleTime: 5 * 60_000, queryFn: async () => {
-    const orders: { id: string; sku: string | null; marketplace: string }[] = [];
+    const orders: { id: string; sku: string | null; marketplace: string; day: string | null }[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from("orders").select("id, sku, marketplace").not("sku", "is", null).range(from, from + 999);
-      if (error) throw error; orders.push(...(data ?? [])); if (!data || data.length < 1000) break;
+      const { data, error } = await supabase.from("orders").select("id, order_number, sku, marketplace, drive_path, drive_year, drive_month").not("sku", "is", null).range(from, from + 999);
+      if (error) throw error; for (const o of data ?? []) orders.push({ id: o.id, sku: o.sku, marketplace: o.marketplace, day: dispatchDate(o as any) }); if (!data || data.length < 1000) break;
     }
     const ret = new Set<string>();
     for (let from = 0; ; from += 1000) {
@@ -48,6 +49,20 @@ function SkuMappingPage() {
   const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns">("unmatched");
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
   const [page, setPage] = useState(0);
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const [dFrom, setDFrom] = useState(today); const [dTo, setDTo] = useState(today);
+  const [sort, setSort] = useState<"high" | "low">("high"); const [rCat, setRCat] = useState("All");
+  const shift = (n: number) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
+  const presets: [string, string, string][] = [["Today", today, today], ["Yesterday", shift(-1), shift(-1)], ["Last 7 days", shift(-6), today], ["This month", today.slice(0, 8) + "01", today]];
+  const inRange = (d: string | null) => !!d && d >= dFrom && d <= dTo;
+  const DateBar = () => (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3 text-sm">
+      {presets.map(([l, a, b]) => <Button key={l} size="sm" variant={dFrom === a && dTo === b ? "default" : "outline"} onClick={() => { setDFrom(a); setDTo(b); setPage(0); }}>{l}</Button>)}
+      <Input type="date" className="h-8 w-40" value={dFrom} onChange={(e) => { setDFrom(e.target.value); setPage(0); }} />
+      <span>to</span>
+      <Input type="date" className="h-8 w-40" value={dTo} onChange={(e) => { setDTo(e.target.value); setPage(0); }} />
+    </div>
+  );
   const [pick, setPick] = useState<Record<string, string>>({});
   const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
 
@@ -105,10 +120,23 @@ function SkuMappingPage() {
   );
 
   const PLATS = ["Meesho", "Flipkart", "Amazon"] as const;
+  const catOf = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
+  const returnRowsAll = useMemo(() => {
+    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
+    const agg = new Map<string, Record<string, [number, number]>>();
+    for (const o of retStats.data?.orders ?? []) {
+      if (!inRange(o.day)) continue;
+      const raw = (o.sku ?? "").trim(); if (!raw) continue;
+      const key = mapTo.get(raw) ?? raw; const r = agg.get(key) ?? {}; const c = r["All"] ?? [0, 0];
+      c[0]++; c[1] += retStats.data!.ret.has(o.id) ? 1 : 0; r["All"] = c; agg.set(key, r);
+    }
+    return [...agg.entries()].map(([sku, r]) => ({ sku, r }));
+  }, [retStats.data, maps.data, dFrom, dTo]);
   const returnRows = useMemo(() => {
     const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
     const agg = new Map<string, Record<string, [number, number]>>();
     for (const o of retStats.data?.orders ?? []) {
+      if (!inRange(o.day)) continue;
       const raw = (o.sku ?? "").trim(); if (!raw) continue;
       const key = mapTo.get(raw) ?? raw;
       const plat = PLATS.find((p) => p.toLowerCase() === (o.marketplace ?? "").toLowerCase()) ?? "Other";
@@ -116,10 +144,21 @@ function SkuMappingPage() {
       for (const k of ["All", plat]) { const c = r[k] ?? [0, 0]; c[0]++; c[1] += isRet; r[k] = c; }
       agg.set(key, r);
     }
-    return [...agg.entries()].map(([sku, r]) => ({ sku, r })).filter((x) => x.sku.toLowerCase().includes(ql)).sort((a, b) => (b.r["All"]?.[1] ?? 0) - (a.r["All"]?.[1] ?? 0));
-  }, [retStats.data, maps.data, ql]);
+    return [...agg.entries()].map(([sku, r]) => ({ sku, r })).filter((x) => x.sku.toLowerCase().includes(ql) && (rCat === "All" || catOf.get(x.sku) === rCat)).sort((a, b) => { const p = (x: typeof a) => { const c = x.r["All"]; return c && c[0] ? c[1] / c[0] : 0; }; return sort === "high" ? p(b) - p(a) || (b.r["All"]?.[0] ?? 0) - (a.r["All"]?.[0] ?? 0) : p(a) - p(b) || (b.r["All"]?.[0] ?? 0) - (a.r["All"]?.[0] ?? 0); });
+  }, [retStats.data, maps.data, ql, dFrom, dTo, sort, rCat, catOf]);
+  const catSummary = useMemo(() => {
+    const out: Record<string, [number, number]> = {};
+    for (const x of returnRowsAll) { const c = catOf.get(x.sku) ?? "Other"; const v = x.r["All"]; if (!v) continue; const o = out[c] ?? [0, 0]; o[0] += v[0]; o[1] += v[1]; out[c] = o; }
+    return out;
+  }, [returnRowsAll, catOf]);
+  const masterOrders = useMemo(() => {
+    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
+    const n = new Map<string, number>();
+    for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day)) continue; const raw = (o.sku ?? "").trim(); const k = mapTo.get(raw) ?? raw; n.set(k, (n.get(k) ?? 0) + 1); }
+    return n;
+  }, [retStats.data, maps.data, dFrom, dTo]);
   const pct = (c?: [number, number]) => c && c[0] ? `${((c[1] / c[0]) * 100).toFixed(1)}% (${c[1]}/${c[0]})` : "—";
-  const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql));
+  const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql)).sort((a, b) => (masterOrders.get(b.code) ?? 0) - (masterOrders.get(a.code) ?? 0));
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
 
   return (
@@ -154,6 +193,20 @@ function SkuMappingPage() {
         </div>
       )}
 
+      {tab === "returns" && (
+        <div className="space-y-3">
+          <DateBar />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {["All", ...CATS].map((c) => { const v = c === "All" ? Object.values(catSummary).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]) : catSummary[c]; return (
+              <button key={c} onClick={() => { setRCat(c); setPage(0); }} className={`rounded-md border p-3 text-left ${rCat === c ? "border-primary bg-primary/10" : "bg-card"}`}>
+                <div className="text-xs text-muted-foreground">{c}</div>
+                <div className="text-lg font-semibold">{v && v[0] ? `${((v[1] / v[0]) * 100).toFixed(1)}%` : "—"}</div>
+                <div className="text-xs text-muted-foreground">{v ? `${v[1]} return / ${v[0]} orders` : "0 orders"}</div>
+              </button>); })}
+          </div>
+          <div className="flex gap-2"><Button size="sm" variant={sort === "high" ? "default" : "outline"} onClick={() => setSort("high")}>High → Low</Button><Button size="sm" variant={sort === "low" ? "default" : "outline"} onClick={() => setSort("low")}>Low → High</Button></div>
+        </div>
+      )}
       {tab === "returns" && (
         <Table head={["SKU (Master)", "Overall", "Meesho", "Flipkart", "Amazon"]}>
           {retStats.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={5}>Loading…</td></tr>}
@@ -190,19 +243,20 @@ function SkuMappingPage() {
       {tab === "master" && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            {["All", ...CATS].map((c) => <Button key={c} size="sm" variant={cat === c ? "secondary" : "ghost"} onClick={() => setCat(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : (masters.data ?? []).filter((m) => m.category === c).length})</Button>)}
+            {["All", ...CATS].map((c) => <Button key={c} size="sm" variant={cat === c ? "secondary" : "ghost"} onClick={() => setCat(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : (masters.data ?? []).filter((m) => m.category === c).length} SKU · {(masters.data ?? []).filter((m) => c === "All" || m.category === c).reduce((a, m) => a + (masterOrders.get(m.code) ?? 0), 0)} orders)</Button>)}
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3">
             <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
             <Button size="sm" onClick={addMaster}><Plus className="mr-1 h-4 w-4" />Add</Button>
           </div>
-          <Table head={["Master SKU", "Category", "Merged SKUs", ""]}>
+          <DateBar />
+          <Table head={["Master SKU", "Category", "Orders", "Merged SKUs", ""]}>
             {masterRows.map((m) => {
               const merged = (maps.data ?? []).filter((x) => x.master_code === m.code).length;
               return (
                 <tr key={m.code} className="border-t">
-                  <td className="p-2 font-mono">{m.code}</td><td className="p-2">{m.category}</td><td className="p-2">{merged}</td>
+                  <td className="p-2 font-mono">{m.code}</td><td className="p-2">{m.category}</td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
                   <td className="p-2">{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</td>
                 </tr>
               );
