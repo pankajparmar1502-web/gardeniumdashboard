@@ -2,6 +2,7 @@
 
 - [ ] Final administrator security plan only: isolated auth-deletion/login/staff tests and external role-writer inventory remain blocked pending isolated destination/access, inventory confirmation and explicit approval.
 - [x] Investigate managed migration atomicity: official docs/tool contract support transactional SQL and Drizzle source includes history rows; documented isolated rehearsal/recovery, not empirically tested.
+- [ ] Empirically rehearse complete admin security migration in a disposable isolated draft only: injected rollback/history, corrected retry, concurrency and owner protection; never accept or deploy draft changes.
 
 - [x] Fix settlement SKU matching for cosmetic whitespace differences; 4 tests pass and signed-in Evergreen PROGAN shows Chemicals, 67 units and ₹147.47 average.
 
