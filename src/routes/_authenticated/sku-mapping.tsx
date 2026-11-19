@@ -46,7 +46,16 @@ function SkuMappingPage() {
     }
     return { orders, ret };
   } });
-  const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns">("unmatched");
+  const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns" | "settle">("unmatched");
+  const settleData = useQuery({ queryKey: ["sku_settlement_lines"], enabled: tab === "settle", staleTime: 5 * 60_000, queryFn: async () => {
+    const out: { platform: string; firm: string; sku: string | null; payment_date: string | null; settlement: number }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("settlement_lines").select("platform, firm, sku, payment_date, settlement").eq("kind", "order").gt("settlement", 0).order("id").range(from, from + 999);
+      if (error) throw error; for (const r of data ?? []) out.push({ ...r, settlement: Number(r.settlement) }); if (!data || data.length < 1000) break;
+    }
+    return out;
+  } });
+  const [sFirm, setSFirm] = useState("All"); const [sPlat, setSPlat] = useState("All");
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
   const [page, setPage] = useState(0);
   const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -157,6 +166,20 @@ function SkuMappingPage() {
     for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day)) continue; const raw = (o.sku ?? "").trim(); const k = mapTo.get(raw) ?? raw; n.set(k, (n.get(k) ?? 0) + 1); }
     return n;
   }, [retStats.data, maps.data, dFrom, dTo]);
+  const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
+  const settleBase = useMemo(() => {
+    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
+    return (settleData.data ?? []).filter((l) => inRange(l.payment_date) && (l.sku ?? "").trim()).map((l) => ({ ...l, key: mapTo.get((l.sku ?? "").trim()) ?? (l.sku ?? "").trim() }));
+  }, [settleData.data, maps.data, dFrom, dTo]);
+  const sumOf = (rows: typeof settleBase) => { const n = rows.length; const t = rows.reduce((a, r) => a + r.settlement, 0); return { n, t }; };
+  const settleRows = useMemo(() => {
+    const rows = settleBase.filter((l) => (sFirm === "All" || l.firm === sFirm) && (sPlat === "All" || l.platform === sPlat));
+    const agg = new Map<string, Record<string, [number, number]>>();
+    for (const l of rows) { const r = agg.get(l.key) ?? {}; for (const k of ["All", l.platform]) { const c = r[k] ?? [0, 0]; c[0]++; c[1] += l.settlement; r[k] = c; } agg.set(l.key, r); }
+    return [...agg.entries()].map(([sku, r]) => ({ sku, r, all: r["All"] ?? [0, 0] as [number, number] })).filter((x) => x.sku.toLowerCase().includes(ql) && (rCat === "All" || catOf.get(x.sku) === rCat)).sort((a, b) => { const av = (x: typeof a) => x.all[1] / x.all[0]; return sort === "high" ? av(b) - av(a) : av(a) - av(b); });
+  }, [settleBase, sFirm, sPlat, ql, rCat, sort, catOf]);
+  const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const avg = (c?: [number, number]) => c && c[0] ? `${inr(c[1] / c[0])} (${c[0]})` : "—";
   const pct = (c?: [number, number]) => c && c[0] ? `${((c[1] / c[0]) * 100).toFixed(1)}% (${c[1]}/${c[0]})` : "—";
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql)).sort((a, b) => (masterOrders.get(b.code) ?? 0) - (masterOrders.get(a.code) ?? 0));
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
@@ -166,7 +189,7 @@ function SkuMappingPage() {
       <datalist id="master-sku-list">{(masters.data ?? []).map((m) => <option key={m.code} value={m.code}>{m.category}</option>)}</datalist>
       <PageHeader title="SKU Mapping" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
       <div className="flex flex-wrap items-center gap-2">
-        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`], ["returns", "Customer Return %"]] as const).map(([k, l]) => (
+        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`], ["returns", "Customer Return %"], ["settle", "Marketplace Settlement"]] as const).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => { setTab(k); setPage(0); }}>{l}</Button>
         ))}
         <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
@@ -224,6 +247,50 @@ function SkuMappingPage() {
           <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
           <span>Page {page + 1} / {Math.ceil(returnRows.length / 50)}</span>
           <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= returnRows.length} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
+      )}
+
+      {tab === "settle" && (
+        <div className="space-y-3">
+          <DateBar />
+          <p className="text-xs text-muted-foreground">Sirf delivered units (positive bank settlement) ka average. Return/RTO ke negative amounts minus nahi kiye gaye. Payment date ke hisaab se filter.</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {["All", ...FIRMS].map((f) => { const v = sumOf(settleBase.filter((l) => (f === "All" || l.firm === f) && (sPlat === "All" || l.platform === sPlat))); return (
+              <button key={f} onClick={() => { setSFirm(f); setPage(0); }} className={`rounded-md border p-3 text-left ${sFirm === f ? "border-primary bg-primary/10" : "bg-card"}`}>
+                <div className="truncate text-xs text-muted-foreground">{f === "Vanyora" ? "VANYORA HUB" : f}</div>
+                <div className="text-lg font-semibold">{v.n ? inr(v.t / v.n) : "—"}</div>
+                <div className="text-xs text-muted-foreground">{v.n} units · {inr(v.t)}</div>
+              </button>); })}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {["All", ...PLATS].map((pl) => { const v = sumOf(settleBase.filter((l) => (sFirm === "All" || l.firm === sFirm) && (pl === "All" || l.platform === pl))); return (
+              <button key={pl} onClick={() => { setSPlat(pl); setPage(0); }} className={`rounded-md border p-3 text-left ${sPlat === pl ? "border-primary bg-primary/10" : "bg-card"}`}>
+                <div className="text-xs text-muted-foreground">{pl}</div>
+                <div className="text-lg font-semibold">{v.n ? inr(v.t / v.n) : "—"}</div>
+                <div className="text-xs text-muted-foreground">{v.n} units · {inr(v.t)}</div>
+              </button>); })}
+          </div>
+          <div className="flex flex-wrap gap-2">{["All", ...CATS].map((c) => <Button key={c} size="sm" variant={rCat === c ? "secondary" : "ghost"} onClick={() => { setRCat(c); setPage(0); }}>{c}</Button>)}</div>
+          <div className="flex gap-2"><Button size="sm" variant={sort === "high" ? "default" : "outline"} onClick={() => setSort("high")}>High → Low</Button><Button size="sm" variant={sort === "low" ? "default" : "outline"} onClick={() => setSort("low")}>Low → High</Button></div>
+          <Table head={["Master SKU", "Category", "Delivered Units", "Total Settlement", "Avg / Unit", "Meesho Avg", "Flipkart Avg", "Amazon Avg"]}>
+            {settleData.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={8}>Loading…</td></tr>}
+            {settleRows.slice(page * 50, page * 50 + 50).map((x) => (
+              <tr key={x.sku} className="border-t">
+                <td className="p-2 font-mono">{x.sku}</td><td className="p-2">{catOf.get(x.sku) ?? "—"}</td>
+                <td className="p-2">{x.all[0]}</td><td className="p-2">{inr(x.all[1])}</td>
+                <td className="p-2 font-semibold">{inr(x.all[1] / x.all[0])}</td>
+                {PLATS.map((p) => <td key={p} className="p-2">{avg(x.r[p])}</td>)}
+              </tr>
+            ))}
+            {!settleData.isLoading && !settleRows.length && <tr><td className="p-3 text-muted-foreground" colSpan={8}>Is filter me koi settlement nahi</td></tr>}
+          </Table>
+          {settleRows.length > 50 && (
+            <div className="flex items-center justify-end gap-2 text-sm">
+              <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+              <span>Page {page + 1} / {Math.ceil(settleRows.length / 50)}</span>
+              <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= settleRows.length} onClick={() => setPage(page + 1)}>Next</Button>
+            </div>
+          )}
         </div>
       )}
 
