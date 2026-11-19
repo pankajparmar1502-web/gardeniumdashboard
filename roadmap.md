@@ -1,5 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
+- [ ] Final administrator security plan only: resolve runner atomicity evidence, isolated auth-deletion/login/staff tests and external role-writer inventory; implementation blocked pending these gates and explicit approval.
+
 - [x] Fix settlement SKU matching for cosmetic whitespace differences; 4 tests pass and signed-in Evergreen PROGAN shows Chemicals, 67 units and ₹147.47 average.
 
 - [x] Add supplied loose bag KG rates and manual bubble roll variants with cut-size costing; signed-in KG rate/roll recipe save and reload verified, 12 tests pass, temporary sample removed.

@@ -16,6 +16,14 @@ The owner reports that daily backups were reviewed, a full database export was d
 
 Current source confirms automatic `claim_first_admin()` calls during sign-in and nontransactional delete-then-insert role changes. The schema inspection confirms role reads use the existing “own roles or admin” policy.
 
+### Revised decision: implementation BLOCKED
+
+- **Atomicity not confirmed:** local Drizzle code uses `session.transaction`, but this does not prove the managed migration tool's execution path. Available platform instructions do not explicitly guarantee a single transaction. Stop until authoritative evidence establishes atomic security statements and migration bookkeeping, including full rollback. Approval does not waive this gate.
+- **Login dependency verified only in source:** claiming returns no login data and its result is ignored. Removing just that call leaves `getSession`, `onAuthStateChange`, profile upsert, role SELECT and loading completion intact. Email/Google login remain unchanged. Initial login, token refresh and legacy-client behavior require isolated runtime tests; they are not confirmed here.
+- **Role writers found:** `claim_first_admin()` and `setUserRole` are the only writers found in source and supplied function/trigger inventory. The first is deliberately disabled; the second moves to authenticated atomic RPC. `listUsers`, `has_role`, `is_staff` and login only read roles. No role writes found in Drive/pipeline, Gmail reports, Flipkart, settlements, Finance or attendance. External scripts, hosted automation and deployed-code parity remain unverified: inventory them before narrowing grants, rather than claiming exhaustive compatibility.
+- **Managed authentication deletion unverified:** PostgreSQL hard-delete cascades should invoke the role guard, but this must pass through the real managed Auth API on an isolated database. Soft deletion, banning and provider changes may not invoke a cascade. No account-deletion endpoint is added; if full owner protection cannot be established within platform boundaries, stop and return the unresolved design requirement.
+- **Business continuity not yet runtime-confirmed:** unchanged staff helpers/business policies support compatibility, but isolated regression tests and production read-only checks are mandatory.
+
 ## A. Exact migration plan
 
 Use **one new, additive migration** through the managed migration tool. Never edit `drizzle/migrations/0000_migration.sql` or any other historical migration. The tool assigns the new numbered filename; inventing its number before generation would be inaccurate.
@@ -57,6 +65,7 @@ Owner-bound initialization is the privileged, UUID-validated transaction above�
 - Create `public.guard_user_roles()` and triggers for role writes. Lock the singleton ownership row; require sealed state; reject deleting the owner's admin row or changing its role/UUID. Reject role mutations without a verified current administrator caller. Do not trust a supplied actor UUID or a client flag.
 - Add a separate statement-level TRUNCATE guard for `user_roles`; revoke TRUNCATE and direct role-write grants from application/service roles. Keep authenticated SELECT and the existing role-read policy.
 - The owner-role DELETE guard also blocks authentication-account deletion through the new cascading foreign key: the cascade attempts to delete the protected admin row and the transaction must fail. Test this specifically in isolation. No trigger or column is added directly to managed authentication tables.
+- Treat that hard-delete behavior as a proposed control, not a verified result. A blanket caller check could also block legitimate non-owner managed cascades: test both paths and resolve the trusted mutation design before implementing. Never introduce a caller-supplied bypass flag.
 - Keep `public.has_role()` and `public.is_staff()` signatures and staff authorization semantics unchanged. Ownership must not substitute for an admin role in general business access checks.
 
 ### 5. Transactional role-management function
@@ -80,12 +89,13 @@ All legitimate role writes share the ownership-row lock. Unauthorized direct Dat
 |---|---|
 | New tool-generated `drizzle/migrations/<next-number>_*.sql` | Complete additive security migration above; exact generated path reported after approval |
 | `src/hooks/use-auth.tsx` | Remove automatic `claim_first_admin` call; retain existing session/profile/role loading |
+| `src/routes/auth.tsx` | Remove only the obsolete first-account-admin statement; keep login/signup/providers unchanged |
 | `src/lib/api.functions.ts` | Replace `setUserRole` privileged delete/insert with one authenticated `set_user_role` RPC; propagate errors; keep middleware and other business functions; include safe owner status in administrator user listing |
 | `src/routes/_authenticated/users.tsx` | Mark the original owner; prevent demotion/removal controls for that row; preserve eligible staff role controls and show failures accurately |
 | New `src/test/admin-security.test.ts` | Focused role/owner/server-function tests with explicit UUID and denial/failure assertions |
 | New `tests/security/admin-security.sql` | Transaction/concurrency/privilege integration assertions for a disposable database only; never a production seed/test script |
 | `AGENTS.md` | One concise architectural rule for sealed ownership and database-atomic role management |
-| `roadmap.md` | Lean implementation/testing checklist, created only after approval if absent |
+| `roadmap.md` | Planning checklist now; implementation progress only after approval |
 | `src/integrations/supabase/types.ts` | Tool-generated schema update only; no manual editing |
 
 Database objects: new `app_ownership`; new `guard_app_ownership()`, `guard_user_roles()`, `guard_user_roles_truncate()`, `set_user_role(uuid,text)` and their protection triggers; new `user_roles` authentication foreign key; replacement/grants for `claim_first_admin()`; narrowed direct write grants for `user_roles`.
@@ -117,6 +127,20 @@ In isolation, use an explicitly authorized representative reviewer account to ve
 
 After migration/publication, verify real owner access and existing staff read paths in production. Use reversible, approved representative actions for write checks; do not alter real financial entries for testing.
 
+**Correction: production acceptance is read-only, not reversible-write testing.** No role changes, profile test writes, punches, reviews, expense edits, imports or syncs in production. Use an existing authorized session. Fresh login itself updates authentication bookkeeping and the current hook upserts profiles; get explicit permission for that normal behavior later, or report fresh-login verification as isolated-only.
+
+| Area | Isolated synthetic-data tests | Production existing-data checks |
+|---|---|---|
+| Orders | Read/review/return/exclusion/undo | Read details/counts/statuses |
+| SKU Mapping | Map/unmap/category resolution | Read mappings/category totals |
+| Inventory | Movement/link/stock calculation | Read stock/history |
+| Marketplace Settlement | Positive-only averages/mappings | Read filtered firm/SKU totals |
+| Finance | Expense create/edit/delete/report | Read entries/summaries |
+| Attendance | Synthetic punch/manual attendance | Read lists; never expose PINs |
+| Staff | Roles/tasks/admin-only actions | Read authorized staff/tasks |
+
+Run existing focused tests for routing, attendance, dashboard statistics, dispatch/date filters, inventory, SKU resolution, settlements, finance, returns and tasks, plus new admin-security tests. Run real concurrent-connection, rollback, deletion and privilege tests only on an explicitly isolated destination. A remix is not a populated/auth-configured clone. No tests have been executed during this planning review.
+
 ## F. Security test cases
 
 **Before implementation:** capture owner/role baseline; inspect live function definitions, grants and dependencies using approved read-only queries; establish existing owner/staff behavior. Reproduce the zero-admin exploit only on an isolated copy.
@@ -135,6 +159,22 @@ After migration/publication, verify real owner access and existing staff read pa
 10. Owner and existing staff remain authenticated with unchanged access to business functions; signed-out protected pages still deny access.
 
 Production acceptance: exact owner UUID/role preserved; setup permanently sealed; no public initializer; role RPC authorization and grants verified; business regression checks pass; no new application/runtime errors. Report tests not executed rather than treating source review as a pass.
+
+### Secure owner recovery procedure
+
+1. Independently verify the original owner and read the sealed UUID; distinguish lost credentials, missing role and missing authentication account. Never choose a replacement account by email.
+2. If the account exists, recover its original mailbox/Google access or use a supported hosted password-reset process for the **same UUID**, with separately approved identity-verified account maintenance where necessary. No password-reset UI currently exists in the app; hosted recovery availability has not been verified here. If no supported recovery path exists, stop—not public claiming.
+3. If only the admin row was lost through out-of-band damage, separately approve a privileged corrective migration that validates the existing sealed UUID/account and atomically repairs only that owner's role. Preserve the seal and reinstall/verify guards; no general recovery RPC or service bypass.
+4. If the authentication account is absent, restore the original UUID through a verified supported recovery path. Daily restore is whole-database, in-place and loses later data—not automatic account-only recovery. If the original account cannot be recovered, stop and request a separately reviewed identity-verified transfer design; never silently change ownership.
+5. Verify same-UUID owner access, staff roles and setup seal; audit without secrets, reset links or tokens. Recovery never reopens claiming.
+
+### Exact recovery order without reopening claiming
+
+1. Stop role-management actions; diagnose with reads while preserving the seal, disabled claim function and business data.
+2. For code failure, release corrected code retaining removal of claiming and the atomic role RPC. Do not wholesale restore `5acac86`, whose Users action depends on now-denied direct writes.
+3. For RPC/guard failure, apply a reviewed atomic corrective migration preserving the approved UUID, original owner row, setup lock and non-writing/non-public claim function. Failed corrections roll back; verify before resuming role changes.
+4. If the first migration fails before commit, confirm no partial security state persisted and report the vulnerability as **not fixed**. Do not imply failed implementation is a secure rollback.
+5. Full pre-security restore is last resort only: separately approve, export current state, reconcile post-snapshot data, establish a **verified complete block on app/Data API access and writes**, restore, immediately reapply reviewed protection to the restored schema, and test before reopening access. If that block and re-protection cannot be guaranteed, stop and do not use this procedure. No maintenance block is implemented here; a pre-security restore alone reintroduces the vulnerability.
 
 ## G. Remaining risks and boundaries
 
