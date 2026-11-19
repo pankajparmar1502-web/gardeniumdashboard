@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Settlement SKU grouping resolves cosmetic whitespace/case differences against existing masters and staff mappings via the pure SKU resolver; suffixes/sizes are never auto-merged, and categories come from the resolved master.
 - Packaging keeps rates separate from manual Master-SKU recipes with staff-RLS browser writes; loose bags derive unit cost from KG price/pieces and bubble rolls derive cut-area cost from roll price/width/length, retaining legacy unit rates; costs never enter sales/finance totals.
 - Store distinct PDF tracking labels separately before order-number deduplication; Dashboard duplicate groups use platform, dispatch date and order number with distinct AWBs, without altering existing dispatch counts or staff decisions.
 - Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.

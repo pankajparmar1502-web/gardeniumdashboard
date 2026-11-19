@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dispatchDate } from "@/lib/dispatch-report";
+import { createSkuResolver } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/sku-mapping")({
@@ -167,10 +168,10 @@ function SkuMappingPage() {
     return n;
   }, [retStats.data, maps.data, dFrom, dTo]);
   const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
+  const resolveSku = useMemo(() => createSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
   const settleBase = useMemo(() => {
-    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
-    return (settleData.data ?? []).filter((l) => inRange(l.payment_date) && (l.sku ?? "").trim()).map((l) => ({ ...l, key: mapTo.get((l.sku ?? "").trim()) ?? (l.sku ?? "").trim() }));
-  }, [settleData.data, maps.data, dFrom, dTo]);
+    return (settleData.data ?? []).filter((l) => inRange(l.payment_date) && (l.sku ?? "").trim()).map((l) => ({ ...l, key: resolveSku(l.sku ?? "").code }));
+  }, [settleData.data, resolveSku, dFrom, dTo]);
   const sumOf = (rows: typeof settleBase) => { const n = rows.length; const t = rows.reduce((a, r) => a + r.settlement, 0); return { n, t }; };
   const settleRows = useMemo(() => {
     const rows = settleBase.filter((l) => (sFirm === "All" || l.firm === sFirm) && (sPlat === "All" || l.platform === sPlat));
