@@ -1,6 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
-- [ ] Final administrator security plan only: resolve runner atomicity evidence, isolated auth-deletion/login/staff tests and external role-writer inventory; implementation blocked pending these gates and explicit approval.
+- [ ] Final administrator security plan only: isolated auth-deletion/login/staff tests and external role-writer inventory remain blocked pending isolated destination/access, inventory confirmation and explicit approval.
+- [x] Investigate managed migration atomicity: official docs/tool contract support transactional SQL and Drizzle source includes history rows; documented isolated rehearsal/recovery, not empirically tested.
 
 - [x] Fix settlement SKU matching for cosmetic whitespace differences; 4 tests pass and signed-in Evergreen PROGAN shows Chemicals, 67 units and ₹147.47 average.
 
