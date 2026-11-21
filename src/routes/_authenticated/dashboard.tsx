@@ -14,7 +14,7 @@ import { dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
-import { groupRelated, inRange, istDate, sharePercents, tally } from "@/lib/dashboard-stats";
+import { groupRelated, inRange, istDate, riskRows, sharePercents, tally } from "@/lib/dashboard-stats";
 import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
 import { DuplicateOrders } from "@/components/duplicate-orders";
 
@@ -243,12 +243,11 @@ const RISK_PARTS = [
 ] as const;
 
 const isPending = (o: any) => !o.review_status || o.review_status === "PENDING";
-const DONE_PART = { level: "DONE", label: "DECISION DONE", bar: "bg-primary", tone: "text-primary", ring: "border-primary" } as const;
 
 function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  const parts = [...RISK_PARTS, DONE_PART];
-  const pick = (level: string) => level === "DONE" ? rows.filter((o) => !isPending(o)) : rows.filter((o) => isPending(o) && o.risk_level === level);
+  const parts = RISK_PARTS;
+  const pick = (level: string) => riskRows(rows, level);
   const counts = parts.map((x) => pick(x.level).length);
   const pcts = sharePercents(counts);
   const sel = parts.find((x) => x.level === open);
@@ -258,13 +257,13 @@ function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
       <div className="flex h-4 overflow-hidden rounded-full bg-muted">
         {!loading && parts.map((x, i) => (counts[i] ?? 0) > 0 && <div key={x.level} className={x.bar} style={{ width: `${pcts[i] ?? 0}%` }} />)}
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {parts.map((x, i) => (
-          <button key={x.level} type="button" onClick={() => setOpen(open === x.level ? null : x.level)} className={`rounded-lg border-2 bg-card p-4 text-left transition hover:bg-muted/50 ${open === x.level ? x.ring : "border-border"}`}>
+          <Button key={x.level} type="button" variant="outline" aria-expanded={open === x.level} onClick={() => setOpen(open === x.level ? null : x.level)} className={`block h-auto whitespace-normal rounded-lg border-2 bg-card p-4 text-left transition hover:bg-muted/50 ${open === x.level ? x.ring : "border-border"}`}>
             <div className={`flex items-center gap-2 text-xs font-semibold ${x.tone}`}><span className={`h-2.5 w-2.5 rounded-full ${x.bar}`} />{x.label}</div>
             <div className="mt-2 font-mono text-3xl font-semibold">{loading ? "—" : counts[i]}</div>
             <div className="mt-1 text-xs text-muted-foreground">{loading ? "" : `${pcts[i]}% · click to ${open === x.level ? "hide" : "view"} orders`}</div>
-          </button>
+          </Button>
         ))}
       </div>
       {sel && (

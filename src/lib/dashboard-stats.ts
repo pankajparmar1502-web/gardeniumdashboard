@@ -11,6 +11,11 @@ export function inRange(d: string | null, from: string, to: string) {
   return !!d && d >= from && d <= to;
 }
 
+/** Risk classification is independent of historical staff decisions. Pass active, date-filtered rows. */
+export function riskRows<T extends { risk_level: string | null }>(rows: T[], level: string): T[] {
+  return rows.filter((row) => row.risk_level === level);
+}
+
 /** The `n` calendar days ending on `end` (inclusive), oldest first. */
 export function lastDays(end: string, n: number): string[] {
   const base = Date.parse(end + "T00:00:00Z");
