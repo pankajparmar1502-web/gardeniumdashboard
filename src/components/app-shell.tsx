@@ -18,7 +18,7 @@ const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
   { title: "Catalog", items: [
     { to: "/flipkart-catalog", label: "Flipkart Catalog", icon: Store },
     { to: "/meesho-catalog", label: "Meesho Catalog", icon: Store },
-    { to: "/sku-mapping", label: "SKU Mapping", icon: Link2 },
+    { to: "/sku-mapping", label: "SKU's", icon: Link2 },
     { to: "/packaging", label: "Packaging", icon: Package },
     { to: "/inventory", label: "Inventory", icon: Boxes },
   ] },

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { returnInput } from "./returns";
 import { findOrdersByRefs } from "./order-lookup";
+import { receiptTimestamp } from "./return-receipts";
 
 export const recordReturns = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -18,6 +19,7 @@ export const recordReturns = createServerFn({ method: "POST" })
     const orders = [...new Map([...(byId.data ?? []), ...lookup.orders].map((o) => [o.id, o])).values()];
     const unmatched = lookup.unmatched;
     if (!orders.length) return { recorded: 0, already: 0, excluded: 0, matched: 0, unmatched };
+    const returnedAt = data.received_date ? receiptTimestamp(data.received_date) : new Date().toISOString();
     const ids = orders.map((o) => o.id);
     const [existing, exclusions] = await Promise.all([
       supabase.from("order_returns").select("order_id").in("order_id", ids).is("restored_at", null),
@@ -34,7 +36,7 @@ export const recordReturns = createServerFn({ method: "POST" })
       }
       if (excluded.has(o.id)) { excludedCount++; continue; }
       const { error } = await supabase.from("order_returns").insert({
-        order_id: o.id, order_number: o.order_number, awb: o.awb, return_type: data.return_type,
+        returned_at: returnedAt, order_id: o.id, order_number: o.order_number, awb: o.awb, return_type: data.return_type,
         reason: data.reason, remark: data.remark || null, condition: data.return_type === "RTO" ? null : data.condition ?? null,
         marked_by: userId, marked_by_email: typeof claims.email === "string" ? claims.email : null,
       });

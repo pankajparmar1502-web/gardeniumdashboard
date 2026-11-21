@@ -40,11 +40,11 @@ export function computeStock(items: InvItem[], links: InvLink[], moves: InvMovem
     const l = linkBySku.get(u.sku); const it = l && itemById.get(l.item_id);
     if (!l || !it) continue;
     const qty = l.qty_per_unit * (u.quantity || 1);
-    const beforeTracking = !u.date || u.date < it.tracking_from;
-    if (!beforeTracking && consumes(u)) { used.set(it.id, (used.get(it.id) ?? 0) + qty); continue; }
-    // Returns physically come back to the warehouse: a resellable return recorded on/after tracking start
-    // adds stock even when the original order predates tracking (its stock was never deducted).
-    if (beforeTracking && u.returnCondition !== null && !DAMAGED_RETURN.includes(u.returnCondition) && u.returnedOn && u.returnedOn >= it.tracking_from)
+    if (u.excluded) continue;
+    // Keep dispatch debit and physical receipt credit as distinct dated events.
+    if (u.date && u.date >= it.tracking_from)
+      used.set(it.id, (used.get(it.id) ?? 0) + qty);
+    if (u.returnCondition !== null && !DAMAGED_RETURN.includes(u.returnCondition) && u.returnedOn && u.returnedOn >= it.tracking_from)
       restocked.set(it.id, (restocked.get(it.id) ?? 0) + qty);
   }
   return items.map(it => {

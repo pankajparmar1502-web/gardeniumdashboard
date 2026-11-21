@@ -19,6 +19,7 @@ function AddReturn() {
   const save = useServerFn(recordReturns);
   const refresh = useRefreshReturns();
   const [refs, setRefs] = useState("");
+  const [receivedDate, setReceivedDate] = useState(() => istDate(new Date().toISOString()) ?? "");
   const [cat, setCat] = useState<Cat>("RTO");
   const [reason, setReason] = useState<(typeof RETURN_REASONS)[number]>("None");
   const [cond, setCond] = useState<(typeof RETURN_CONDITIONS)[number]>("None");
@@ -29,7 +30,7 @@ function AddReturn() {
     if (!list.length) { toast.error("Enter Order ID or AWB"); return; }
     setBusy(true);
     try {
-      const r = await save({ data: { ids: [], refs: list, return_type: cat, reason, remark: remark || undefined, condition: cat === "RTO" ? undefined : cond } });
+      const r = await save({ data: { received_date: receivedDate, ids: [], refs: list, return_type: cat, reason, remark: remark || undefined, condition: cat === "RTO" ? undefined : cond } });
       if (r.recorded) toast.success(`${r.recorded} return(s) added`);
       if (r.already) toast.info(`${r.already} already returned`);
       if (r.excluded) toast.info(`${r.excluded} already cancelled/excluded`);
@@ -43,6 +44,7 @@ function AddReturn() {
     <div className="mb-4 rounded-md border bg-muted/40 p-3">
       <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add new return</div>
       <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs">Parcel received date (IST)<Input type="date" aria-label="Parcel received date" value={receivedDate} max={istDate(new Date().toISOString()) ?? ""} onChange={e => setReceivedDate(e.target.value)} className="h-8 w-36 text-xs" /></label>
         <Input value={refs} onChange={(e) => setRefs(e.target.value)} placeholder="Order ID / AWB (many: comma se)" className="h-8 w-64 text-xs" />
         <select value={cat} onChange={(e) => setCat(e.target.value as Cat)} className={sel} aria-label="Return type"><option value="RTO">RTO Return</option><option value="CUSTOMER_RETURN">Customer Return</option></select>
         <select value={reason} onChange={(e) => setReason(e.target.value as typeof reason)} className={sel} aria-label="Reason">{RETURN_REASONS.map((x) => <option key={x}>{x}</option>)}</select>

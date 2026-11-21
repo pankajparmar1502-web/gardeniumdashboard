@@ -1,0 +1,32 @@
+import { inRange, istDate } from './dashboard-stats';
+export function receivedInRange(r: { returned_at: string; restored_at?: string | null }, from: string, to: string) {
+  return !r.restored_at && inRange(istDate(r.returned_at), from, to);
+}
+export function receiptTimestamp(day: string, now = new Date()) {
+  const today = istDate(now.toISOString());
+  const timestamp = Date.parse(`${day}T12:00:00+05:30`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(timestamp) || istDate(new Date(timestamp).toISOString()) !== day || !today || day > today) throw new Error('Choose a valid parcel received date, not a future date.');
+  return day === today ? now.toISOString() : new Date(timestamp).toISOString();
+}
+
+export type ReceiptOrder = { id: string; sku: string | null; marketplace: string; day: string | null };
+export function receiptSkuStats(orders: ReceiptOrder[], returns: { order_id: string; returned_at: string; restored_at?: string | null }[], resolve: (sku: string) => string, from: string, to: string) {
+  const received = new Set(returns.filter(r => receivedInRange(r, from, to)).map(r => r.order_id));
+  const agg = new Map<string, Record<string, [number, number]>>();
+  for (const order of orders) {
+    const raw = order.sku?.trim();
+    if (!raw) continue;
+    const dispatched = inRange(order.day, from, to) ? 1 : 0;
+    const returned = received.has(order.id) ? 1 : 0;
+    if (!dispatched && !returned) continue;
+    const sku = resolve(raw);
+    const platform = ['Meesho','Flipkart','Amazon'].find(p => p.toLowerCase() === order.marketplace.toLowerCase()) ?? 'Other';
+    const row = agg.get(sku) ?? {};
+    for (const key of ['All', platform]) {
+      const counts = row[key] ?? [0, 0];
+      counts[0] += dispatched; counts[1] += returned; row[key] = counts;
+    }
+    agg.set(sku, row);
+  }
+  return [...agg].map(([sku, r]) => ({ sku, r }));
+}

@@ -9,6 +9,7 @@ export const returnInput = z.object({
   reason: z.enum(RETURN_REASONS),
   remark: z.string().trim().max(500).optional(),
   condition: z.enum(RETURN_CONDITIONS).optional(),
+  received_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export const splitReturnRefs = (text: string) => [...new Set(text.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
 export function unmatchedReturnRefs(refs: string[], orders: { order_number: string; awb: string | null }[]) {

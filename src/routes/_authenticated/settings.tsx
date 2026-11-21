@@ -37,6 +37,17 @@ function Settings() {
   return (
     <>
       <PageHeader title="Settings & Risk Rules" actions={<Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>} />
+      <section className="mb-6 border-y py-5" aria-labelledby="sku-rules-title">
+        <h2 id="sku-rules-title" className="font-semibold">SKU Listing &amp; Suffix Rules</h2>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="font-medium">Single listing — Exact Master SKU</dt><dd className="text-muted-foreground">Jaise (I) 16 MM HOLD 100. Spelling, spaces aur case Master SKU jaisa hi rakhein.</dd></div>
+          <div><dt className="font-medium">* — Dusri listing, same account</dt><dd className="text-muted-foreground">Jaise (S) Zade*. Ek hi SKU same account mein dobara listed hai.</dd></div>
+          <div><dt className="font-medium">V — Variation listing</dt><dd className="text-muted-foreground">Jaise (I) 16 MM HOLD 100V. Har listing ek baar count hogi.</dd></div>
+          <div><dt className="font-medium">V* — Dusri variation listing</dt><dd className="text-muted-foreground">Jaise (I) 16 MM HOLD 100V*. Same account mein variation dobara listed hai.</dd></div>
+          <div><dt className="font-medium">Pending</dt><dd className="text-muted-foreground">Selected account mein jis Master SKU ki listing nahi hai. All Accounts mein kisi bhi account mein listed nahi.</dd></div>
+          <div><dt className="font-medium">SKU mismatch</dt><dd className="text-muted-foreground">Exact Master SKU ya allowed suffix match na ho to warning. Seller SKU ko sahi karein.</dd></div>
+        </dl>
+      </section>
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Google Drive &amp; reports</h2>

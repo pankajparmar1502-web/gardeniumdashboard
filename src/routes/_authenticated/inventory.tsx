@@ -44,17 +44,15 @@ async function load() {
   ]);
   let usage: InvUsage[] = [];
   if (items.length && links.length) {
-    const start = items.map(i => i.tracking_from).sort()[0]!;
-    const since = new Date(Date.parse(start) - 2 * 864e5).toISOString();
     type OrderRow = { id: string; order_number: string; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null };
     const [orders, excl, rets] = await Promise.all([
       readAll<OrderRow>(f =>
-        supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').gte('updated_at', since).not('drive_path', 'is', null).range(f, f + 999)),
+        supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').not('drive_path', 'is', null).range(f, f + 999)),
       readAll<{ order_id: string | null }>(f => supabase.from('order_exclusions').select('order_id').is('restored_at', null).range(f, f + 999)),
       readAll<{ order_id: string; condition: string | null; returned_at: string }>(f => supabase.from('order_returns').select('order_id,condition,returned_at').is('restored_at', null).range(f, f + 999)),
     ]);
     const ex = new Set(excl.map(e => e.order_id));
-    const rt = new Map(rets.map(r => [r.order_id, { condition: r.condition ?? 'None', returnedOn: r.returned_at.slice(0, 10) }]));
+    const rt = new Map(rets.map(r => [r.order_id, { condition: r.condition ?? 'None', returnedOn: istDate(r.returned_at) }]));
     const map = new Map(maps.map(m => [m.raw_sku.trim(), m.master_code]));
     const toUsage = (o: OrderRow): InvUsage => { const raw = (o.sku ?? '').trim(); const r = rt.get(o.id); return { sku: map.get(raw) ?? raw, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: r ? r.condition : null, returnedOn: r ? r.returnedOn : null }; };
     usage = orders.map(toUsage);

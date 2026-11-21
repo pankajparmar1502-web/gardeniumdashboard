@@ -15,7 +15,7 @@ export const materialSchema = z.object({
   if (m.pricing_mode === 'kg' && (m.kind !== 'loose' || m.purchase_price == null || !m.pieces_per_kg)) ctx.addIssue({ code: 'custom', message: 'Enter KG price and pieces per KG' });
   if (m.pricing_mode === 'roll' && (m.kind !== 'bubble' || m.purchase_price == null || !m.roll_width_cm || !m.roll_length_m)) ctx.addIssue({ code: 'custom', message: 'Enter roll price, width and length' });
 });
-export const recipeSchema = z.object({ sku: z.string().trim().min(1).max(300), items: z.array(z.object({ material_id: z.string().uuid(), quantity: z.number().finite().positive().max(1000), width_cm: z.number().finite().positive().optional(), length_cm: z.number().finite().positive().optional() })).max(5) });
+export const recipeSchema = z.object({ sku: z.string().trim().min(1).max(300), items: z.array(z.object({ material_id: z.string().uuid(), quantity: z.number().finite().positive().max(1000), width_cm: z.number().finite().positive().optional(), length_cm: z.number().finite().positive().optional() })) });
 export type Material = z.infer<typeof materialSchema> & { id: string; updated_at?: string };
 export type RecipeItem = z.infer<typeof recipeSchema>['items'][number];
 export type Recipe = { sku: string; items: RecipeItem[] };

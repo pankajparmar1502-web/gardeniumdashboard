@@ -1308,6 +1308,7 @@ export type Database = {
           status: string
           ticket_date: string
           ticket_id: string | null
+          ticket_kind: string
           updated_at: string
         }
         Insert: {
@@ -1324,6 +1325,7 @@ export type Database = {
           status?: string
           ticket_date?: string
           ticket_id?: string | null
+          ticket_kind?: string
           updated_at?: string
         }
         Update: {
@@ -1340,6 +1342,7 @@ export type Database = {
           status?: string
           ticket_date?: string
           ticket_id?: string | null
+          ticket_kind?: string
           updated_at?: string
         }
         Relationships: []

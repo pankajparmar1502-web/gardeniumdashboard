@@ -23,6 +23,7 @@ import { ExclusionsTab } from "@/components/exclusions-tab";
 import { exclusionsQuery } from "@/lib/exclusions-query";
 import { ShopSales } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
+import { receivedInRange } from "@/lib/return-receipts";
 import { activeOrderIds } from "@/lib/returns";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -95,8 +96,8 @@ function Reports() {
   }), [allRows, isDispatch, dateMode, excludedIds, from, to, exclusions.isPending, returns.isPending, exclusions.isError, returns.isError]);
 
   const grossRows = allRows.filter((r) => inDispatchRange(r, from, to) && (!sel.year || r.drive_year === sel.year) && (!sel.month || r.drive_month === sel.month) && (!sel.platform || (r.drive_platform ?? r.marketplace) === sel.platform) && (!sel.firm || r.firm === sel.firm) && (payment === "ALL" || r.payment === payment) && (!q.trim() || [r.order_number, r.awb, r.sku, r.customer_name, r.city, r.pincode].some((v) => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase()))));
-  const grossIds = new Set(grossRows.map((r) => r.id));
-  const scopedReturns = (returns.data ?? []).filter((r) => grossIds.has(r.order_id));
+  const returnScope = new Map(allRows.filter(r => (!sel.platform || (r.drive_platform ?? r.marketplace) === sel.platform) && (!sel.firm || r.firm === sel.firm) && (payment === "ALL" || r.payment === payment) && (!q.trim() || [r.order_number,r.awb,r.sku,r.customer_name,r.city,r.pincode].some(v => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase())))).map(r => [r.id, r]));
+  const scopedReturns = (returns.data ?? []).filter(r => receivedInRange(r, from, to) && returnScope.has(r.order_id));
 
   const yearOf = (r: Row) => r.drive_year ?? (r.order_date ?? r.created_at)?.slice(0, 4) ?? "—";
   const monthOf = (r: Row) => r.drive_month ?? MONTHS[new Date(r.order_date ?? r.created_at).getMonth()] ?? "—";
@@ -239,7 +240,7 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
+            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={allRows} from={from} to={to} /></TabsContent>

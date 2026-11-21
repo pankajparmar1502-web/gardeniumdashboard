@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { istDate } from "@/lib/dashboard-stats";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtIST } from "@/components/risk";
 import { recordReturns, restoreReturn } from "@/lib/returns.functions";
@@ -17,13 +19,14 @@ type Order = { id: string; order_number: string; awb?: string | null; firm?: str
 export type ReturnRow = Tables<"order_returns">;
 export function useRefreshReturns() {
   const qc = useQueryClient();
-  return async () => { await Promise.all(["order-returns", "report-orders", "orders", "dashboard", "order-exclusions"].map((key) => qc.invalidateQueries({ queryKey: [key] }))); };
+  return async () => { await Promise.all(["order-returns", "report-orders", "orders", "dashboard", "order-exclusions", "sku_customer_return_pct", "inventory", "nav-review-count"].map((key) => qc.invalidateQueries({ queryKey: [key] }))); };
 }
 
 export function ReturnDialog({ open, order, onClose }: { open: boolean; order: Order | null; onClose: () => void }) {
   const save = useServerFn(recordReturns);
   const refresh = useRefreshReturns();
   const [refs, setRefs] = useState("");
+  const [receivedDate, setReceivedDate] = useState(() => istDate(new Date().toISOString()) ?? "");
   const [category, setCategory] = useState<"RTO" | "CUSTOMER_RETURN">("RTO");
   const [reason, setReason] = useState<(typeof RETURN_REASONS)[number]>("Missing");
   const [remark, setRemark] = useState("");
@@ -35,7 +38,7 @@ export function ReturnDialog({ open, order, onClose }: { open: boolean; order: O
     if (!order && !list.length) { toast.error("Enter at least one order number or AWB"); return; }
     setBusy(true);
     try {
-      const r = await save({ data: { ids: order ? [order.id] : [], refs: order ? [] : list, return_type: category, reason, remark: remark || undefined, condition: category === "RTO" ? undefined : condition || undefined } });
+      const r = await save({ data: { received_date: receivedDate, ids: order ? [order.id] : [], refs: order ? [] : list, return_type: category, reason, remark: remark || undefined, condition: category === "RTO" ? undefined : condition || undefined } });
       setResult(r);
       if (r.recorded) toast.success(`${r.recorded} return(s) recorded`);
       await refresh();
@@ -44,6 +47,7 @@ export function ReturnDialog({ open, order, onClose }: { open: boolean; order: O
   };
   return <Dialog open={open} onOpenChange={(v) => !v && !busy && onClose()}><DialogContent>
     <DialogHeader><DialogTitle>{order ? `Mark Return — ${order.order_number}` : "Quick Return (AWB / Order No)"}</DialogTitle></DialogHeader>
+    <label className="text-sm">Parcel received date (IST)<Input type="date" aria-label="Parcel received date" value={receivedDate} max={istDate(new Date().toISOString()) ?? ""} onChange={e => setReceivedDate(e.target.value)} /></label>
     <label className="text-sm">Return category<select aria-label="Return category" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={category} onChange={(e) => { const v = e.target.value as "RTO" | "CUSTOMER_RETURN"; setCategory(v); }}><option value="RTO">RTO Return</option><option value="CUSTOMER_RETURN">Customer Return</option></select></label>
     {!order && <label className="text-sm">AWBs / Order numbers<Textarea aria-label="AWBs / Order numbers" value={refs} onChange={(e) => setRefs(e.target.value)} rows={5} className="mt-1 font-mono" /></label>}
     <label className="text-sm">Return reason<select aria-label="Return reason" className="mt-1 h-9 w-full rounded-md border bg-card px-3" value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>{RETURN_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>

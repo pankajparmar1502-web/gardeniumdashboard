@@ -10,6 +10,9 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Catalog naming resolution is separate from dispatch/settlement resolution: exact master first, then listing suffixes only; pending is derived, never stored.
+- Return counts filter receipt dates independently of dispatch cohorts; inventory records dispatch debits and receipt credits separately to avoid date shifts.
+- Suspicious tickets use a scoped kind on existing staff-RLS tickets; preserve general history. Referenced packaging materials cannot be deleted; loose recipes allow multiple sizes.
 - Settlement SKU grouping resolves cosmetic whitespace/case differences against existing masters and staff mappings via the pure SKU resolver; suffixes/sizes are never auto-merged, and categories come from the resolved master.
 - Packaging keeps rates separate from manual Master-SKU recipes with staff-RLS browser writes; loose bags derive unit cost from KG price/pieces and bubble rolls derive cut-area cost from roll price/width/length, retaining legacy unit rates; costs never enter sales/finance totals.
 - Store distinct PDF tracking labels separately before order-number deduplication; Dashboard duplicate groups use platform, dispatch date and order number with distinct AWBs, without altering existing dispatch counts or staff decisions.
