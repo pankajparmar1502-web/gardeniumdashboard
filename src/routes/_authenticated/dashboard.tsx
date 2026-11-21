@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Folder, RefreshCw, Undo2, Ban } from "lucide-react";
+import { AlertTriangle, Folder, RefreshCw, Undo2, Ban, TicketPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
 import { syncDrive } from "@/lib/api.functions";
-import { TicketsTab, ticketsQuery } from "@/components/tickets-tab";
+import { OrderTicketDialog, TicketsTab, ticketsQuery } from "@/components/tickets-tab";
 import { useAuth } from "@/hooks/use-auth";
 import { dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
@@ -194,6 +194,7 @@ function topGroups(rows: any[], limit: number) {
 }
 
 function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
+  const [ticketOrder, setTicketOrder] = useState<any | null>(null);
   if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</div>;
   const groups = groupRelated(rows);
   const items = groups.flat();
@@ -202,10 +203,10 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
     <>
       <div className="hidden max-h-[480px] overflow-auto md:block">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
+          <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score", "Ticket"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
           <tbody>
             {items.map((x) => { const o = x.row; return (<Fragment key={o.id}>
-              {x.size > 1 && x.first && <tr className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60"><td colSpan={9} className="px-5 py-1.5"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></td></tr>}
+              {x.size > 1 && x.first && <tr className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60"><td colSpan={10} className="px-5 py-1.5"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></td></tr>}
               <tr className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} border-b last:border-b-0`}>
                 <td className="whitespace-nowrap px-5 py-2.5"><RiskBadge level={o.risk_level} short />{tag(x)}</td>
                 <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
@@ -216,6 +217,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
                 <td className="px-2 py-2.5 text-muted-foreground">{o.city} {o.pincode}</td>
                 <td className="px-2 py-2.5 text-xs">{o.payment}</td>
                 <td className="px-5 py-2.5 text-right font-mono">{o.risk_score}</td>
+                <td className="px-2 py-2.5"><Button size="sm" variant="outline" aria-label={`Ticket for ${o.order_number}`} onClick={() => setTicketOrder(o)}><TicketPlus className="h-4 w-4" />Ticket</Button></td>
               </tr>
             </Fragment>); })}
           </tbody>
@@ -230,8 +232,10 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
             <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span className="text-accent-foreground">{o.firm || "—"}</span><span className="font-medium text-foreground">{platformOf(o)}</span><span className="font-mono">{o.order_number}</span><span>{o.payment}</span></div>
             <div className="mt-1 text-xs">{o.customer_name ?? "—"} · <span className="text-muted-foreground">{o.city} {o.pincode}</span></div>
           </Link>
+          <div className="px-4 pb-3"><Button size="sm" variant="outline" aria-label={`Ticket for ${o.order_number}`} onClick={() => setTicketOrder(o)}><TicketPlus className="h-4 w-4" />Ticket</Button></div>
         </Fragment>); })}
       </div>
+      <OrderTicketDialog order={ticketOrder} onClose={() => setTicketOrder(null)} />
     </>
   );
 }

@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { istDate } from "@/lib/dashboard-stats";
 import { platformOf } from "@/lib/dispatch-report";
 
@@ -33,7 +34,7 @@ export const ticketsQuery = {
   },
 };
 
-const today = () => istDate(new Date().toISOString())!;
+const today = () => istDate(new Date().toISOString()) ?? "";
 const matchSeller = (firm?: string | null) => SELLER_OPTS.find((s) => (firm ?? "").toLowerCase().startsWith(s.toLowerCase().slice(0, 6))) ?? "";
 const matchPlatform = (p: string) => PLATFORM_OPTS.find((x) => p.toLowerCase().includes(x.toLowerCase())) ?? "";
 
@@ -79,9 +80,11 @@ function TicketRow({ t }: { t: Ticket }) {
   );
 }
 
-function AddTicket({ orders }: { orders: any[] }) {
+type TicketOrder = { order_number: string; firm?: string | null; marketplace?: string | null; drive_platform?: string | null; id: string };
+
+function AddTicket({ orders, initialOrder }: { orders: any[]; initialOrder?: TicketOrder }) {
   const qc = useQueryClient();
-  const blank = { ticket_date: today(), platform: "", seller: "", issue: "", order_number: "", ticket_id: "", status: "OPEN", courier_partner: "" };
+  const blank = { ticket_date: today(), platform: initialOrder ? matchPlatform(platformOf(initialOrder)) : "", seller: initialOrder ? matchSeller(initialOrder.firm) : "", issue: "", order_number: initialOrder?.order_number ?? "", ticket_id: "", status: "OPEN", courier_partner: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -113,17 +116,34 @@ function AddTicket({ orders }: { orders: any[] }) {
       <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add suspicious order ticket</div>
       <div className="flex flex-wrap items-center gap-2">
         <Input type="date" value={f.ticket_date} onChange={(e) => set("ticket_date", e.target.value)} className="h-8 w-36 text-xs" aria-label="Date" />
-        <Input value={f.order_number} onChange={(e) => set("order_number", e.target.value)} onBlur={fillFromOrder} placeholder="Order ID" maxLength={100} className="h-8 w-48 text-xs" />
+        <Input value={f.order_number} readOnly={!!initialOrder} aria-label="Order ID" onChange={(e) => set("order_number", e.target.value)} onBlur={fillFromOrder} placeholder="Order ID" maxLength={100} className="h-8 w-48 text-xs" />
         <select value={f.platform} onChange={(e) => set("platform", e.target.value)} className={sel} aria-label="Platform"><option value="">Platform</option>{PLATFORM_OPTS.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={f.seller} onChange={(e) => set("seller", e.target.value)} className={sel} aria-label="Seller"><option value="">Seller</option>{SELLER_OPTS.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={f.issue} onChange={(e) => set("issue", e.target.value)} className={sel} aria-label="Issue"><option value="">Issue</option>{TICKET_ISSUES.map((x) => <option key={x}>{x}</option>)}</select>
         {isPickup(f.issue) && <select value={f.courier_partner} onChange={(e) => set("courier_partner", e.target.value)} className={sel} aria-label="Courier partner"><option value="">Courier partner</option>{couriersFor(f.platform).map((x) => <option key={x}>{x}</option>)}</select>}
-        <Input value={f.ticket_id} onChange={(e) => set("ticket_id", e.target.value)} placeholder="Ticket ID" maxLength={100} className="h-8 w-36 text-xs" />
+        <Input value={f.ticket_id} aria-label="Ticket ID" onChange={(e) => set("ticket_id", e.target.value)} placeholder="Ticket ID" maxLength={100} className="h-8 w-36 text-xs" />
         <select value={f.status} onChange={(e) => set("status", e.target.value)} className={sel} aria-label="Status"><option value="OPEN">Open</option><option value="RESOLVED">Resolved</option></select>
         <Button size="sm" className="h-8 text-xs" disabled={busy} onClick={submit}>Add ticket</Button>
       </div>
     </div>
   );
+}
+
+export function OrderTicketDialog({ order, onClose }: { order: TicketOrder | null; onClose: () => void }) {
+  const { data: tickets = [], isLoading, error } = useQuery({ ...ticketsQuery, enabled: !!order });
+  const existing = order ? tickets.filter((t) => t.order_number === order.order_number && t.platform === matchPlatform(platformOf(order)) && t.seller === matchSeller(order.firm)) : [];
+  return <Dialog open={!!order} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+      <DialogHeader><DialogTitle>Suspicious Order Ticket</DialogTitle></DialogHeader>
+      {order && <AddTicket key={order.id} orders={[order]} initialOrder={order} />}
+      {error && <div role="alert" className="text-sm text-destructive">Previous tickets could not be loaded.</div>}
+      {isLoading && <div className="text-sm text-muted-foreground">Loading tickets…</div>}
+      {!!existing.length && <div className="overflow-x-auto">
+        <h3 className="mb-2 text-sm font-semibold">Saved tickets ({existing.length})</h3>
+        <table className="w-full text-left"><thead className="bg-muted text-xs text-muted-foreground"><tr>{["Date", "Platform", "Seller", "Issue", "Order ID", "Ticket ID", "Status", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead><tbody>{existing.map((t) => <TicketRow key={`${t.id}-${t.ticket_id}-${t.status}-${t.issue}-${t.platform}-${t.seller}`} t={t} />)}</tbody></table>
+      </div>}
+    </DialogContent>
+  </Dialog>;
 }
 
 export function TicketsTab({ orders }: { orders: any[] }) {
