@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## SKU's filters and editing
+- [x] Add category-style firm/platform filters to Master SKUs; signed-in combined filter verified 7528 → 320 orders.
+- [x] Add atomic staff-only Master SKU name/category editing; signed-in rename/reload preserved mapping, inventory link and old-code alias; duplicate rejected; recipe rename included in transaction.
+- [x] 44 focused tests pass; desktop/mobile filters and edit dialog verified, temporary rows removed; admin security and publishing unchanged.
+
 ## Approved dashboard batch
 - [x] Remove the ten named Master SKUs, preserving historical orders; zero named masters remain.
 - [x] Packaging: safe material deletion and multiple loose-bag recipe entries; signed-in save/reload, referenced delete denial and unused delete verified; original recipe restored.

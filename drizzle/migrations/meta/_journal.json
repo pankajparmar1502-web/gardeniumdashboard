@@ -225,6 +225,13 @@
       "when": 1795233974516,
       "tag": "0031_suspicious_tickets_and_combo_packaging",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795237915674,
+      "tag": "0032_safe_master_sku_edit",
+      "breakpoints": true
     }
   ]
 }

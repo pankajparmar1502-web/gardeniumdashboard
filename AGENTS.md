@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Master edits use staff-RLS edit_master_sku RPC: atomic link/recipe rename plus old-code alias preserves historical attribution.
 - Catalog naming resolution is separate from dispatch/settlement resolution: exact master first, then listing suffixes only; pending is derived, never stored.
 - Return counts filter receipt dates independently of dispatch cohorts; inventory records dispatch debits and receipt credits separately to avoid date shifts.
 - Suspicious tickets use a scoped kind on existing staff-RLS tickets; preserve general history. Referenced packaging materials cannot be deleted; loose recipes allow multiple sizes.

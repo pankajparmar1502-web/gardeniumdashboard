@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Link2, Unlink } from "lucide-react";
+import { Plus, Link2, Unlink, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,15 @@ import { receiptSkuStats } from "@/lib/return-receipts";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { createSkuResolver } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { matchesSkuAccount, SKU_CATEGORIES, validateMasterEdit } from "@/lib/master-sku-edit";
 
 export const Route = createFileRoute("/_authenticated/sku-mapping")({
   component: SkuMappingPage,
   head: () => ({ meta: [{ title: "SKU's — Gardenium" }, { name: "description", content: "Master SKU list and manual merging of unmatched order SKUs." }, { property: "og:title", content: "SKU's — Gardenium" }, { property: "og:description", content: "Merge unmatched SKUs into master SKUs." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 });
 
-const CATS = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Irrigation"];
+const CATS = SKU_CATEGORIES;
 type Master = { code: string; category: string };
 type Mapping = { raw_sku: string; master_code: string };
 
@@ -36,10 +38,10 @@ function SkuMappingPage() {
     return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
   }, staleTime: 10 * 60_000 });
   const retStats = useQuery({ queryKey: ["sku_customer_return_pct"], staleTime: 5 * 60_000, queryFn: async () => {
-    const orders: { id: string; sku: string | null; marketplace: string; day: string | null }[] = [];
+    const orders: { id: string; sku: string | null; marketplace: string; firm: string | null; day: string | null }[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from("orders").select("id, order_number, sku, marketplace, drive_path, drive_year, drive_month").not("sku", "is", null).range(from, from + 999);
-      if (error) throw error; for (const o of data ?? []) orders.push({ id: o.id, sku: o.sku, marketplace: o.marketplace, day: dispatchDate(o as any) }); if (!data || data.length < 1000) break;
+      const { data, error } = await supabase.from("orders").select("id, order_number, sku, marketplace, firm, drive_path, drive_year, drive_month").not("sku", "is", null).range(from, from + 999);
+      if (error) throw error; for (const o of data ?? []) orders.push({ id: o.id, sku: o.sku, marketplace: o.marketplace, firm: o.firm, day: dispatchDate(o as any) }); if (!data || data.length < 1000) break;
     }
     const ret: { order_id: string; returned_at: string }[] = [];
     for (let from = 0; ; from += 1000) {
@@ -76,6 +78,9 @@ function SkuMappingPage() {
   );
   const [pick, setPick] = useState<Record<string, string>>({});
   const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
+  const [masterFirm, setMasterFirm] = useState("All"); const [masterPlatform, setMasterPlatform] = useState("All");
+  const [editing, setEditing] = useState<Master | null>(null);
+  const [editCode, setEditCode] = useState(""); const [editCat, setEditCat] = useState("Seeds"); const [saving, setSaving] = useState(false);
 
   const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => m.code.toUpperCase())), [masters.data]);
   const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => m.raw_sku)), [maps.data]);
@@ -105,6 +110,20 @@ function SkuMappingPage() {
     const { error } = await supabase.from("master_skus").delete().eq("code", code);
     if (error) { toast.error(error.message.includes("foreign") ? "Is SKU se merged SKUs hain, pehle unmerge karein" : error.message); return; }
     refresh();
+  }
+
+  async function saveMaster() {
+    if (!editing || saving) return;
+    try {
+      const values = validateMasterEdit(editCode, editCat, editing.code, masters.data ?? []);
+      setSaving(true);
+      const { error } = await supabase.rpc("edit_master_sku", { original_code: editing.code, new_code: values.code, new_category: values.category });
+      if (error) throw error;
+      setEditing(null);
+      await qc.invalidateQueries();
+      toast.success("Master SKU updated");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "SKU save nahi hua"); }
+    finally { setSaving(false); }
   }
 
   const suggestions = useMemo(() => {
@@ -145,9 +164,9 @@ function SkuMappingPage() {
   const masterOrders = useMemo(() => {
     const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
     const n = new Map<string, number>();
-    for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day)) continue; const raw = (o.sku ?? "").trim(); const k = mapTo.get(raw) ?? raw; n.set(k, (n.get(k) ?? 0) + 1); }
+    for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day) || !matchesSkuAccount(o, masterFirm, masterPlatform)) continue; const raw = (o.sku ?? "").trim(); const k = mapTo.get(raw) ?? raw; n.set(k, (n.get(k) ?? 0) + 1); }
     return n;
-  }, [retStats.data, maps.data, dFrom, dTo]);
+  }, [retStats.data, maps.data, dFrom, dTo, masterFirm, masterPlatform]);
   const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
   const resolveSku = useMemo(() => createSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
   const settleBase = useMemo(() => {
@@ -293,6 +312,12 @@ function SkuMappingPage() {
 
       {tab === "master" && (
         <div className="space-y-3">
+          <div role="group" aria-label="Firm filters" className="flex flex-wrap gap-2">
+            {["All", ...FIRMS].map(f => <Button key={f} size="sm" className="h-auto min-h-8 whitespace-normal text-left" variant={masterFirm === f ? "secondary" : "ghost"} onClick={() => setMasterFirm(f)}>{f === "Vanyora" ? "VANYORA HUB" : f}</Button>)}
+          </div>
+          <div role="group" aria-label="Platform filters" className="flex flex-wrap gap-2">
+            {["All", ...PLATS].map(p => <Button key={p} size="sm" variant={masterPlatform === p ? "secondary" : "ghost"} onClick={() => setMasterPlatform(p)}>{p}</Button>)}
+          </div>
           <div className="flex flex-wrap gap-2">
             {["All", ...CATS].map((c) => <Button key={c} size="sm" variant={cat === c ? "secondary" : "ghost"} onClick={() => setCat(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : (masters.data ?? []).filter((m) => m.category === c).length} SKU · {(masters.data ?? []).filter((m) => c === "All" || m.category === c).reduce((a, m) => a + (masterOrders.get(m.code) ?? 0), 0)} orders)</Button>)}
           </div>
@@ -308,13 +333,23 @@ function SkuMappingPage() {
               return (
                 <tr key={m.code} className="border-t">
                   <td className="p-2 font-mono">{m.code}</td><td className="p-2">{m.category}</td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
-                  <td className="p-2">{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</td>
+                  <td className="p-2"><div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${m.code}`} title="Edit Master SKU" onClick={() => { setEditing(m); setEditCode(m.code); setEditCat(m.category); }}><Pencil className="h-4 w-4" /></Button>{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</div></td>
                 </tr>
               );
             })}
           </Table>
         </div>
       )}
+      <Dialog open={!!editing} onOpenChange={open => { if (!open && !saving) setEditing(null); }}>
+        <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-lg">
+          <DialogHeader><DialogTitle>Edit Master SKU</DialogTitle><DialogDescription>{editing?.code}</DialogDescription></DialogHeader>
+          <form className="space-y-4" onSubmit={e => { e.preventDefault(); void saveMaster(); }}>
+            <label className="block space-y-2 text-sm font-medium">Master SKU<Input aria-label="Master SKU name" value={editCode} maxLength={300} disabled={saving} onChange={e => setEditCode(e.target.value)} /></label>
+            <div className="space-y-2 text-sm font-medium"><span>Category</span><Select value={editCat} onValueChange={setEditCat} disabled={saving}><SelectTrigger aria-label="SKU category"><SelectValue /></SelectTrigger><SelectContent>{CATS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+            <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={saving || !editCode.trim()}>{saving ? "Saving…" : "Save"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
