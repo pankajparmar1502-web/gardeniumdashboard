@@ -9,6 +9,11 @@ const materials: Material[] = [
   { id: 'flipkart', kind: 'flipkart', size: 'F0', rate: 1 },
 ];
 describe('manual packaging costs', () => {
+  it('adds multiple loose bag sizes and quantities to combo packaging', () => {
+    const bags: Material[] = [{ id: 'a', kind: 'loose', size: '5*6', rate: 1 }, { id: 'b', kind: 'loose', size: '7*10', rate: 2 }];
+    expect(packagingCost([{ material_id: 'a', quantity: 2 }, { material_id: 'b', quantity: 3 }], bags, 'meesho')).toBe(8);
+    expect(recipeSchema.safeParse({ sku: 'COMBO', items: Array.from({ length: 6 }, (_, i) => ({ material_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, quantity: 1 })) }).success).toBe(true);
+  });
   it('derives the supplied 5*6 bag cost from ₹200 and 218 pieces per KG', () => {
     expect(materialUnitRate({ id: 'kg', kind: 'loose', size: '5*6', rate: 0, pricing_mode: 'kg', purchase_price: 200, pieces_per_kg: 218 })).toBeCloseTo(0.9174311927);
   });

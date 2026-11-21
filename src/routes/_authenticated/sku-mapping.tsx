@@ -203,11 +203,11 @@ function SkuMappingPage() {
           <DateBar />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {["All", ...CATS].map((c) => { const v = c === "All" ? Object.values(catSummary).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]) : catSummary[c]; return (
-              <button key={c} onClick={() => { setRCat(c); setPage(0); }} className={`rounded-md border p-3 text-left ${rCat === c ? "border-primary bg-primary/10" : "bg-card"}`}>
+              <Button variant="outline" key={c} onClick={() => { setRCat(c); setPage(0); }} className={`h-auto flex-col items-start whitespace-normal rounded-md border p-3 text-left ${rCat === c ? "border-primary bg-primary/10" : "bg-card"}`}>
                 <div className="text-xs text-muted-foreground">{c}</div>
                 <div className="text-lg font-semibold">{v ? `${v[1]} received` : "—"}</div>
                 <div className="text-xs text-muted-foreground">{v ? `${v[0]} dispatched` : "0 orders"}</div>
-              </button>); })}
+              </Button>); })}
           </div>
           <div className="flex gap-2"><Button size="sm" variant={sort === "high" ? "default" : "outline"} onClick={() => setSort("high")}>High → Low</Button><Button size="sm" variant={sort === "low" ? "default" : "outline"} onClick={() => setSort("low")}>Low → High</Button></div>
         </div>
@@ -215,6 +215,8 @@ function SkuMappingPage() {
       {tab === "returns" && (
         <Table head={["SKU (Master)", "Received / Dispatched", "Meesho", "Flipkart", "Amazon"]}>
           {retStats.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={5}>Loading…</td></tr>}
+          {retStats.isError && <tr><td className="p-3 text-destructive" colSpan={5}>Returns could not be loaded. <Button variant="outline" size="sm" onClick={() => retStats.refetch()}>Retry</Button></td></tr>}
+          {!retStats.isLoading && !retStats.isError && !returnRows.length && <tr><td className="p-3 text-muted-foreground" colSpan={5}>No customer returns or dispatches in this period.</td></tr>}
           {returnRows.slice(page * 50, page * 50 + 50).map((x) => (
             <tr key={x.sku} className="border-t">
               <td className="p-2 font-mono">{x.sku}</td>

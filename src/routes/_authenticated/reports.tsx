@@ -216,7 +216,7 @@ function Reports() {
         <select className="h-9 rounded-md border bg-card px-3 text-sm font-medium" value={dateMode} onChange={(e) => { setDateMode(e.target.value as "dispatch" | "order"); setPage(0); }}>
           <option value="dispatch">Dispatch date (Drive folders)</option><option value="order">Order date (PDF)</option>
         </select>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[["Today", iso(today), iso(today)], ["Yesterday", iso(new Date(today.getTime() - 864e5)), iso(new Date(today.getTime() - 864e5))], ["Last 7 days", iso(new Date(Date.now() - 6 * 864e5)), iso(today)], ["This month", iso(monthStart), iso(today)], ["Till date", "2020-01-01", iso(today)]].map(([l, a, b]) => (
             <Button key={l} size="sm" variant={from === a && to === b ? "default" : "outline"} onClick={() => { if (a && b) { setFrom(a); setTo(b); setPage(0); } }}>{l}</Button>
           ))}
@@ -243,7 +243,7 @@ function Reports() {
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
-            <TabsContent value="returns"><QuickReturnTab orders={allRows} from={from} to={to} /></TabsContent>
+            <TabsContent value="returns"><QuickReturnTab orders={allRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>

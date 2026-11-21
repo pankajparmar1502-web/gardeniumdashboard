@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { pendingMasters, resolveListingSku, listingCount } from "@/lib/catalog-listing";
 import { useMemo, useState } from "react";
 import { Upload, Pencil, FileSpreadsheet, FileText } from "lucide-react";
 import { exportSummaryTable } from "@/lib/order-export";
@@ -44,13 +45,19 @@ function MeeshoCatalog() {
     }
     return all;
   } });
+  const masters = useQuery({ queryKey: ["master_skus"], queryFn: async () => {
+    const all: { code: string; category: string }[] = [];
+    for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+    return all;
+  } });
+  const pending = useMemo(() => pendingMasters(masters.data ?? [], items.data ?? [], firm === ALL_ACCOUNTS ? null : firm).filter(m => (cat === "ALL" || m.category === cat) && (!q.trim() || m.code.toLowerCase().includes(q.trim().toLowerCase()))), [masters.data, items.data, firm, cat, q]);
   const inCat = useMemo(() => (items.data ?? []).filter(r => cat === "ALL" || categoryOf(r) === cat), [items.data, cat]);
   const summary = useMemo(() => catalogSummary(inCat), [inCat]);
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
     return inCat.filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [inCat, q, status]);
   const exportCat = async (format: "xlsx" | "pdf") => {
-    if (!rows.length) { toast.error("No catalog items to export"); return; }
-    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)"], rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.settlement_price ?? "", r.catalog_id ?? "", r.customer_return_percent ?? "", r.purchase_price ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
+    if (status === "Pending" ? !pending.length : !rows.length) { toast.error("No catalog items to export"); return; }
+    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], status === "Pending" ? pending.map(m => [firm, m.code, m.category, "Pending", ""]) : rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.catalog_id ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
   };
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -59,37 +66,36 @@ function MeeshoCatalog() {
     <>
       <PageHeader title="Meesho Catalog" actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => exportCat("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button><Button variant="outline" onClick={() => exportCat("pdf")}><FileText className="mr-2 h-4 w-4" />Export PDF</Button>{isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>}</div>} />
       <div className="space-y-4">
-        <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Read-only. Meesho API access is not connected; data comes from Supplier Panel file imports. Nothing is changed on Meesho.</p>
+        {(items.isError || masters.isError) && <div role="alert" className="text-sm text-destructive">Catalog or Master SKUs could not be loaded. <Button variant="outline" size="sm" onClick={() => { items.refetch(); masters.refetch(); }}>Retry</Button></div>}
         <div className="grid grid-cols-3 gap-2 md:grid-cols-7">
-          <div className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">Total SKUs</div><div className="text-xl font-semibold">{inCat.length}</div></div>
+          <div className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">Total SKUs</div><div className="text-xl font-semibold">{listingCount(inCat)}</div></div>
           {(["Total", "Active", "Blocked", "Out of Stock", "Review Required", "Mixed"] as const).map(k => <div key={k} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{k === "Total" ? "Total Catalogs" : k}</div><div className="text-xl font-semibold">{summary[k] ?? 0}</div></div>)}
         </div>
+        <Button variant={status === "Pending" ? "default" : "outline"} onClick={() => setStatus(status === "Pending" ? "ALL" : "Pending")}>Pending ({pending.length})</Button>
         <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
-        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
+        <div className="flex flex-wrap items-end gap-3 border-y py-4">
           <div className="space-y-1.5"><Label>Seller account</Label>
             <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value={ALL_ACCOUNTS}>{ALL_ACCOUNTS}</SelectItem>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
-          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem><SelectItem value="Pending">Pending — not listed</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
         </div>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground"><tr>
-              {["Seller account", "SKU", "Status", "Settlement Price (₹)", "Catalog ID", "Customer Return (%)", "Purchase Price (₹)", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+              {["Seller account", "SKU", "Status", "Catalog ID", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {status === "Pending" && pending.map(m => <tr key={m.code} className="border-b"><td className="px-3 py-2">{firm}</td><td className="px-3 py-2 font-mono">{m.code}</td><td className="px-3 py-2"><Badge variant="secondary">Pending</Badge></td><td className="px-3 py-2">—</td><td /></tr>)}
+              {status !== "Pending" && rows.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
-                  <td className="px-3 py-2">{r.firm_name}</td><td className="px-3 py-2 font-mono whitespace-nowrap">{r.sku}</td>
+                  <td className="px-3 py-2">{r.firm_name}</td><td className={`px-3 py-2 font-mono ${masters.data && !resolveListingSku(r.sku, masters.data).valid ? "bg-risk-yellow-soft text-risk-yellow" : ""}`}>{r.sku}{masters.data && !resolveListingSku(r.sku, masters.data).valid && <Badge variant="outline" className="ml-2">SKU mismatch</Badge>}</td>
                   <td className="px-3 py-2"><Badge variant={r.catalog_status === "Active" || r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge>
                     {r.catalog_status === "Review Required" && <div className="mt-1 text-xs text-muted-foreground">{r.your_stock_count == null && r.system_stock_count == null ? "Reason: no valid stock count in file" : "Reason: status needs checking"} — use Edit to set status</div>}</td>
-                  <td className="px-3 py-2">{r.settlement_price != null ? `₹${r.settlement_price}` : "N/A"}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.catalog_id ?? "N/A"}</td>
-                  <td className="px-3 py-2">{r.customer_return_percent != null ? `${r.customer_return_percent}%` : "N/A"}</td>
-                  <td className="px-3 py-2">{r.purchase_price != null ? `₹${r.purchase_price}` : "N/A"}</td>
                   <td className="px-3 py-2">{isStaff && <Button variant="ghost" size="icon" title="Edit item" aria-label={`Edit ${r.sku}`} onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>}</td>
                 </tr>))}
-              {!rows.length && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">{items.isLoading ? "Loading…" : items.isError ? "Catalog could not be loaded." : "No matching catalog rows."}</td></tr>}
+              {(status === "Pending" ? !pending.length : !rows.length) && <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">{(items.isLoading || masters.isLoading) ? "Loading…" : (items.isError || masters.isError) ? "Catalog could not be loaded." : "No matching catalog rows."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -195,7 +201,8 @@ function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_i
   const save = async () => {
     if (!isStaff) { toast.error("Staff access required."); return; }
     try {
-      const patch = validateManual(values);
+      const validated = validateManual(values);
+      const patch = { catalog_status: validated.catalog_status, is_manual_status: validated.is_manual_status, ...('category' in validated ? { category: validated.category, is_manual_category: validated.is_manual_category } : {}) };
       setBusy(true);
       const { data, error } = await supabase.from("meesho_catalog_items").update(patch).eq("id", item.id).select("id").single();
       if (error) throw error;
@@ -205,7 +212,7 @@ function EditDialog({ item, onClose, onSaved }: { item: Tables<"meesho_catalog_i
     finally { setBusy(false); }
   };
   return <Dialog open onOpenChange={o => { if (!o && !busy) onClose(); }}><DialogContent><DialogHeader><DialogTitle>Edit {item.sku}</DialogTitle></DialogHeader>
-    {([ ["settlement_price", "Settlement Price (₹)"], ["purchase_price", "Purchase Price (₹)"], ["customer_return_percent", "Customer Return (%)"] ] as const).map(([k, label]) => <div className="space-y-1.5" key={k}><Label htmlFor={`edit-${k}`}>{label}</Label><Input id={`edit-${k}`} type="number" min="0" max={k === "customer_return_percent" ? 100 : undefined} step="0.01" value={values[k]} onChange={e => setValues({ ...values, [k]: e.target.value })} /></div>)}
+
     <div className="space-y-1.5"><Label>Status</Label><Select value={values.catalog_status} onValueChange={v => setValues({ ...values, catalog_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
     <div className="space-y-1.5"><Label>Category</Label><Select value={values.category} onValueChange={v => setValues({ ...values, category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
     <DialogFooter><Button onClick={save} disabled={busy || !isStaff}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>

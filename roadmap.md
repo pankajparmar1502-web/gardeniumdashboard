@@ -1,13 +1,13 @@
 # Roadmap — Order Risk Detection Dashboard
 
 ## Approved dashboard batch
-- [ ] Remove the ten named Master SKUs, preserving historical orders.
-- [ ] Packaging: safe material deletion and multiple loose-bag recipe entries.
-- [ ] Rename SKU Mapping to SKU's; add listing rules in Settings.
-- [ ] Meesho: hide internal prices/return %, derive Pending and highlight invalid listing SKUs.
-- [ ] Return receipt dates across SKU's/Reports; receipt-date stock credits.
-- [ ] Dashboard: Pending Orders and searchable Suspicious Order Tickets only; retain historical decisions/general tickets.
-- [ ] Run focused tests and signed-in checks; no admin security changes, draft acceptance or publishing.
+- [x] Remove the ten named Master SKUs, preserving historical orders; zero named masters remain.
+- [x] Packaging: safe material deletion and multiple loose-bag recipe entries; signed-in save/reload, referenced delete denial and unused delete verified; original recipe restored.
+- [x] Rename SKU Mapping to SKU's; add listing rules in Settings.
+- [x] Meesho: hide internal prices/return %, derive Pending and highlight invalid listing SKUs; existing seller data preserved.
+- [x] Return receipt dates across SKU's/Reports; receipt-date stock credits; confirmed separate counts without percentage. Real old-dispatch receipt visible today; stock 5365 → 5415 → 5365 after undo.
+- [x] Dashboard: Pending Orders and searchable Suspicious Order Tickets only; retain historical decisions/general tickets. Signed-in ticket add/reload/reference search/delete verified.
+- [x] 81 focused tests pass; desktop/mobile and signed-in flows verified. Test tickets/materials removed and test returns undone; no admin security changes, draft acceptance or publishing.
 
 - [ ] Final administrator security plan only: isolated auth-deletion/login/staff tests and external role-writer inventory remain blocked pending isolated destination/access, inventory confirmation and explicit approval.
 - [x] Investigate managed migration atomicity: official docs/tool contract support transactional SQL and Drizzle source includes history rows; documented isolated rehearsal/recovery, not empirically tested.

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, Save } from 'lucide-react';
+import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { PageHeader } from '@/components/app-shell';
@@ -65,11 +65,10 @@ function PackagingPage() {
     r.sku.toLowerCase().includes(search.toLowerCase().trim()) && (category === 'All' || r.category === category) &&
     (status === 'All' || (status === 'Saved' ? recipes.has(r.sku) : !recipes.has(r.sku)))
   );
-  const detail = (items: RecipeItem[], kind: MaterialKind) => {
-    const material = materials.find(m => m.kind === kind && items.some(i => i.material_id === m.id));
-    const item = items.find(i => i.material_id === material?.id);
-    return material && item ? `${material.size.replaceAll('*', ' × ')}${material.pricing_mode === 'roll' ? ` · ${item.width_cm ?? '?'} × ${item.length_cm ?? '?'} cm` : ''} · ${item.quantity} pcs` : '—';
-  };
+  const detail = (items: RecipeItem[], kind: MaterialKind) => items.flatMap(item => {
+    const material = materials.find(m => m.id === item.material_id && m.kind === kind);
+    return material ? [`${material.size.replaceAll('*', ' × ')}${material.pricing_mode === 'roll' ? ` · ${item.width_cm ?? '?'} × ${item.length_cm ?? '?'} cm` : ''} · ${item.quantity} pcs`] : [];
+  }).join(' + ') || '—';
   return <div className="space-y-4">
     <PageHeader title="Packaging" actions={<Button variant="outline" onClick={() => { setTab('rates'); setRate('new'); }}><Plus className="mr-2 h-4 w-4" />Add material</Button>} />
     <div className="flex flex-wrap gap-2">
@@ -104,7 +103,7 @@ function PackagingPage() {
       <table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2 font-medium">Size</th><th className="py-2 font-medium">Purchase / Yield</th><th className="py-2 font-medium">Cost</th><th /></tr></thead><tbody>{materials.filter(m => m.kind === kind).map(m => <tr key={m.id} className="border-b"><td className="py-2">{m.size.replaceAll('*', ' × ')}</td><td className="py-2 text-xs text-muted-foreground">{m.pricing_mode === 'kg' ? `₹${m.purchase_price} / kg · ${m.pieces_per_kg} pcs` : m.pricing_mode === 'roll' ? `₹${m.purchase_price} / roll · ${m.roll_width_cm} cm × ${m.roll_length_m} m` : 'Per unit'}</td><td className="py-2 font-mono">{m.pricing_mode === 'roll' ? `${materialUnitRate(m)?.toFixed(6)} / cm²` : `${money(materialUnitRate(m))} / bag or unit`}</td><td className="py-2 text-right"><Button size="icon" variant="ghost" title="Edit rate" aria-label={`Edit rate ${m.size}`} onClick={() => setRate(m)}><Pencil className="h-4 w-4" /></Button></td></tr>)}</tbody></table>
     </section>)}</div>}
     {editing !== null && <RecipeDialog sku={editing} recipe={recipes.get(editing)} materials={materials} onClose={() => setEditing(null)} onSaved={refresh} />}
-    {rate !== null && <RateDialog material={rate === 'new' ? undefined : rate} onClose={() => setRate(null)} onSaved={refresh} />}
+    {rate !== null && <RateDialog recipes={data.data?.recipes ?? []} material={rate === 'new' ? undefined : rate} onClose={() => setRate(null)} onSaved={refresh} />}
   </div>;
 }
 
@@ -115,6 +114,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
     setItems(prev => [...prev.filter(i => materials.find(m => m.id === i.material_id)?.kind !== kind), ...(id === 'none' ? [] : [{ material_id: id, quantity: 1 }])]);
   };
   async function save() {
+    if (new Set(items.map(i => i.material_id)).size !== items.length) { toast.error('Same bag size ke liye quantity badhayein'); return; }
     if (items.some(i => { const m = materials.find(m => m.id === i.material_id); return m && materialUsageCost(i, m) === null; })) { toast.error('Bubble cut width aur length cm mein bharein'); return; }
     const result = recipeSchema.safeParse({ sku, items });
     if (!result.success) { toast.error('Material quantity sahi bharein'); return; }
@@ -126,7 +126,15 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); } finally { setBusy(false); }
   }
   return <Dialog open onOpenChange={v => !v && onClose()}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>SKU Packaging</DialogTitle><p className="break-words font-mono text-sm text-muted-foreground">{sku}</p></DialogHeader>
-    <div className="space-y-4">{MATERIAL_KINDS.map(kind => {
+    <section className="space-y-3 border-b pb-4">
+      <div className="flex items-center justify-between"><h3 className="text-sm font-medium">Loose bags</h3><Button size="sm" variant="outline" disabled={!materials.some(m => m.kind === 'loose' && !items.some(i => i.material_id === m.id))} onClick={() => { const next = materials.find(m => m.kind === 'loose' && !items.some(i => i.material_id === m.id)); if (next) setItems(prev => [...prev, { material_id: next.id, quantity: 1 }]); }}><Plus className="mr-1 h-4 w-4" />Add loose bag</Button></div>
+      {items.filter(i => materials.find(m => m.id === i.material_id)?.kind === 'loose').map((item, index) => <div key={item.material_id} className="grid grid-cols-[minmax(0,1fr)_80px_36px] items-end gap-2">
+        <label className="min-w-0 space-y-1 text-sm">Bag {index + 1}<Select value={item.material_id} onValueChange={id => setItems(prev => prev.map(i => i.material_id === item.material_id ? { ...i, material_id: id } : i))}><SelectTrigger aria-label={`Loose bag ${index + 1}`}><SelectValue /></SelectTrigger><SelectContent>{materials.filter(m => m.kind === 'loose' && (m.id === item.material_id || !items.some(i => i.material_id === m.id))).map(m => <SelectItem key={m.id} value={m.id}>{m.size.replaceAll('*', ' × ')} · {money(materialUnitRate(m))}</SelectItem>)}</SelectContent></Select></label>
+        <label className="space-y-1 text-sm">Qty<Input aria-label={`Loose bag ${index + 1} quantity`} type="number" min="0.001" max="1000" step="any" value={item.quantity} onChange={e => setItems(prev => prev.map(i => i.material_id === item.material_id ? { ...i, quantity: Number(e.target.value) } : i))} /></label>
+        <Button size="icon" variant="ghost" aria-label={`Remove loose bag ${index + 1}`} title="Remove loose bag" onClick={() => setItems(prev => prev.filter(i => i.material_id !== item.material_id))}><Trash2 className="h-4 w-4" /></Button>
+      </div>)}
+    </section>
+    <div className="space-y-4">{MATERIAL_KINDS.filter(k => k !== 'loose').map(kind => {
       const options = materials.filter(m => m.kind === kind);
       const item = items.find(i => options.some(m => m.id === i.material_id));
       const selected = options.find(m => m.id === item?.material_id);
@@ -141,7 +149,9 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
   </DialogContent></Dialog>;
 }
 
-function RateDialog({ material, onClose, onSaved }: { material: Material | undefined; onClose: () => void; onSaved: () => void }) {
+function RateDialog({ material, recipes, onClose, onSaved }: { material: Material | undefined; recipes: Recipe[]; onClose: () => void; onSaved: () => void }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const usedBy = recipes.filter(r => r.items.some(i => i.material_id === material?.id)).map(r => r.sku);
   const [kind, setKind] = useState<MaterialKind>(material?.kind ?? 'loose');
   const [size, setSize] = useState(material?.size ?? '');
   const [mode, setMode] = useState<'unit' | 'kg' | 'roll'>(material?.pricing_mode ?? (material ? 'unit' : 'kg'));
@@ -174,6 +184,10 @@ function RateDialog({ material, onClose, onSaved }: { material: Material | undef
       {mode === 'kg' ? <label className="space-y-1 text-sm">Pieces per KG<Input aria-label="Pieces per KG" type="number" min="1" step="1" value={pieces} onChange={e => setPieces(e.target.value)} /></label> : <div className="grid grid-cols-2 gap-3"><label className="space-y-1 text-sm">Roll width (cm)<Input aria-label="Roll width (cm)" type="number" min="0.001" step="any" value={width} onChange={e => setWidth(e.target.value)} /></label><label className="space-y-1 text-sm">Roll length (m)<Input aria-label="Roll length (m)" type="number" min="0.001" step="any" value={length} onChange={e => setLength(e.target.value)} /></label></div>}
       <div className="border-t pt-3 text-sm font-semibold">{mode === 'kg' ? `Per bag cost: ${money(calculated)}` : `Per cm² cost: ${calculated === null ? 'Unavailable' : `₹${calculated.toFixed(6)}`}`}</div>
     </>}
-    <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save rate'}</Button></DialogFooter>
+    {material && <div className="border-t pt-3">
+      {usedBy.length > 0 && <p className="mb-2 break-words text-xs text-muted-foreground">Used in {usedBy.length} SKU(s): {usedBy.join(', ')}. Remove this material from these SKUs before deleting.</p>}
+      {confirmDelete ? <div className="space-y-2"><p className="text-sm text-destructive">Permanently delete {material.size}?</p><div className="flex gap-2"><Button variant="destructive" disabled={busy} onClick={async () => { setBusy(true); try { const result = await supabase.from('packaging_materials').delete().eq('id', material.id).select('id').single(); if (result.error) throw result.error; toast.success('Material deleted'); onSaved(); onClose(); } catch (error) { toast.error(error instanceof Error ? error.message : 'Delete failed'); } finally { setBusy(false); } }}>Confirm delete</Button><Button variant="outline" onClick={() => setConfirmDelete(false)}>Keep material</Button></div></div> : <Button variant="destructive" disabled={busy || usedBy.length > 0} onClick={() => setConfirmDelete(true)}><Trash2 className="mr-2 h-4 w-4" />Delete material</Button>}
+    </div>}
+    <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save rate'}</Button></DialogFooter>
   </DialogContent></Dialog>;
 }

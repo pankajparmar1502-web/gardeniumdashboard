@@ -7,7 +7,7 @@ import { AlertTriangle, Folder, RefreshCw, Undo2, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { RiskBadge, fmtIST, REVIEW_TEXT } from "@/components/risk";
 import { Button } from "@/components/ui/button";
-import { syncDrive, reviewOrders } from "@/lib/api.functions";
+import { syncDrive } from "@/lib/api.functions";
 import { TicketsTab, ticketsQuery } from "@/components/tickets-tab";
 import { useAuth } from "@/hooks/use-auth";
 import { dispatchDate, platformOf } from "@/lib/dispatch-report";
@@ -18,7 +18,7 @@ import { groupRelated, inRange, istDate, sharePercents, tally } from "@/lib/dash
 import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
 import { DuplicateOrders } from "@/components/duplicate-orders";
 
-const todayIST = () => istDate(new Date().toISOString())!;
+const todayIST = () => istDate(new Date().toISOString()) ?? "";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -187,40 +187,6 @@ function Card({ label, value, sub, icon, className = "" }: { label: string; valu
   );
 }
 
-const GROUP_ACTIONS = [
-  { s: "APPROVED", label: "Approve all", variant: "default" },
-  { s: "ON_HOLD", label: "Hold all", variant: "outline" },
-  { s: "CANCEL_RECOMMENDED", label: "Recommend cancel all", variant: "outline" },
-] as const;
-
-function GroupActions({ ids, withNote = false }: { ids: string[]; withNote?: boolean }) {
-  const save = useServerFn(reviewOrders);
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const run = async (s: (typeof GROUP_ACTIONS)[number]["s"], label: string) => {
-    setBusy(s);
-    try {
-      await save({ data: { ids, status: s, note: note.trim() || undefined } });
-      toast.success(`${label}: ${ids.length} orders updated`);
-      setNote("");
-      await qc.invalidateQueries({ queryKey: ["dashboard"] });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update orders"); }
-    finally { setBusy(null); }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs font-semibold text-risk-yellow">Same customer/address · {ids.length} orders — decide together:</span>
-      {withNote && <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Note for all linked orders (optional)" className="h-7 w-64 text-xs" />}
-      {GROUP_ACTIONS.map((a) => (
-        <Button key={a.s} size="sm" variant={a.variant} className="h-7 px-2.5 text-xs" disabled={!!busy} onClick={() => run(a.s, a.label)}>
-          {busy === a.s ? "Saving…" : a.label}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 function topGroups(rows: any[], limit: number) {
   const out: any[] = [];
   for (const g of groupRelated(rows)) { if (out.length >= limit) break; out.push(...g.map((x) => x.row)); }
@@ -239,7 +205,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
           <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
           <tbody>
             {items.map((x) => { const o = x.row; return (<Fragment key={o.id}>
-              {x.size > 1 && x.first && <tr className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60"><td colSpan={9} className="px-5 py-1.5"><GroupActions ids={groups.find((g) => g[0]!.row.id === o.id)!.map((y) => y.row.id)} /></td></tr>}
+              {x.size > 1 && x.first && <tr className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60"><td colSpan={9} className="px-5 py-1.5"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></td></tr>}
               <tr className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} border-b last:border-b-0`}>
                 <td className="whitespace-nowrap px-5 py-2.5"><RiskBadge level={o.risk_level} short />{tag(x)}</td>
                 <td className="px-2 py-2.5 text-xs"><span className="inline-block max-w-48 rounded bg-accent px-2 py-1 text-accent-foreground">{o.firm || "—"}</span></td>
@@ -257,7 +223,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
       </div>
       <div className="max-h-[480px] divide-y overflow-auto md:hidden">
         {items.map((x) => { const o = x.row; return (<Fragment key={o.id}>
-          {x.size > 1 && x.first && <div className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60 px-4 py-2"><GroupActions ids={groups.find((g) => g[0]!.row.id === o.id)!.map((y) => y.row.id)} /></div>}
+          {x.size > 1 && x.first && <div className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60 px-4 py-2"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></div>}
           <Link to="/orders/$id" params={{ id: o.id }} className={`block px-4 py-3 active:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""}`}>
             <div className="flex items-center justify-between gap-2"><span><RiskBadge level={o.risk_level} short />{tag(x)}</span><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>
             <div className="mt-2 font-mono text-sm font-medium">{o.sku || "—"}</div>
@@ -312,10 +278,7 @@ function RiskSection({ rows, loading }: { rows: any[]; loading: boolean }) {
 }
 
 const DECISION_TABS = [
-  { s: "PENDING", label: "Pending decision" },
-  { s: "ON_HOLD", label: "Put on hold" },
-  { s: "APPROVED", label: "Approved to ship" },
-  { s: "CANCEL_RECOMMENDED", label: "Recommended for cancel" },
+  { s: "PENDING", label: "Pending Orders" },
 ] as const;
 
 function DecisionTabs({ rows }: { rows: any[] }) {
@@ -332,7 +295,7 @@ function DecisionTabs({ rows }: { rows: any[] }) {
           </Button>
         ))}
         <Button size="sm" variant={tab === "TICKETS" ? "default" : "outline"} onClick={() => setTab("TICKETS")}>
-          Tickets<span className="ml-1 font-mono">({ticketCount} open)</span>
+          Suspicious Order Tickets<span className="ml-1 font-mono">({ticketCount} open)</span>
         </Button>
       </div>
       {tab === "TICKETS" ? <TicketsTab orders={rows} /> : <OrderTable rows={inTab(tab).sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))} empty="No orders in this tab for the selected dates." />}

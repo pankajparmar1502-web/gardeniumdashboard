@@ -56,14 +56,14 @@ function AddReturn() {
   );
 }
 
-export function QuickReturnTab({ orders, from, to }: { orders: any[]; from: string; to: string }) {
+export function QuickReturnTab({ orders, scopedOrderIds, from, to }: { orders: any[]; scopedOrderIds?: Set<string>; from: string; to: string }) {
   const { data: returns = [], isLoading } = useQuery(returnsQuery);
   const undo = useServerFn(restoreReturn);
   const refresh = useRefreshReturns();
   const [type, setType] = useState(""); const [q, setQ] = useState("");
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = returns.map((r) => ({ ...r, day: istDate(r.returned_at) ?? "", o: map.get(r.order_id) }));
-  const list = rows.filter((r) => r.day >= from && r.day <= to && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const list = rows.filter((r) => r.day >= from && r.day <= to && (!scopedOrderIds || scopedOrderIds.has(r.order_id)) && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="p-4">
       <AddReturn />

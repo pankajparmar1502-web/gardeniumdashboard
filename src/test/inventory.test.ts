@@ -5,12 +5,27 @@ const links = [{ sku: "L09", item_id: "a", qty_per_unit: 0.9 }, { sku: "L45", it
 const moves = [{ item_id: "a", qty: 115, kind: "purchase" as const, movement_date: "2026-11-18" }];
 const u = (sku: string, quantity: number, extra = {}) => ({ sku, quantity, date: "2026-11-18", excluded: false, returnCondition: null, returnedOn: null, ...extra });
 describe("inventory", () => {
+  it('credits stock on receipt, not dispatch day, for orders within tracking', () => {
+    const pending = computeStock([leca], links, moves, [u('L45', 1, { returnCondition: 'Intact / Resellable' })])[0];
+    const received = computeStock([leca], links, moves, [u('L45', 1, { returnCondition: 'Intact / Resellable', returnedOn: '2026-11-21' })])[0];
+    expect(pending?.stock).toBe(110.5);
+    expect(pending?.restocked).toBe(0);
+    expect(received?.stock).toBe(115);
+    expect(received?.used).toBe(4.5);
+    expect(received?.restocked).toBe(4.5);
+  });
+  it('does not credit stock when receipt predates tracking or order is excluded', () => {
+    expect(computeStock([leca], links, moves, [u('L45', 1, { returnCondition: 'Intact / Resellable', returnedOn: '2026-11-17' })])[0]?.stock).toBe(110.5);
+    expect(computeStock([leca], links, moves, [u('L45', 1, { excluded: true, returnCondition: 'Intact / Resellable', returnedOn: '2026-11-21' })])[0]?.stock).toBe(115);
+  });
   it("deducts 10x0.9 + 2x4.5 = 18 kg from 115", () => {
     const r = computeStock([leca], links, moves, [u("L09", 10), u("L45", 2)])[0]!;
     expect(r.stock).toBe(97); expect(r.bags).toBe(8.4);
   });
   it("cancelled and resellable returns restock; damaged returns stay consumed", () => {
-    const r = computeStock([leca], links, moves, [u("L45", 1, { excluded: true }), u("L45", 1, { returnCondition: "Intact / Resellable" }), u("L45", 1, { returnCondition: "Damaged" })])[0]!;
+    const r = computeStock([leca], links, moves, [u("L45", 1, { excluded: true }), u("L45", 1, { returnCondition: "Intact / Resellable", returnedOn: "2026-11-18" }), u("L45", 1, { returnCondition: "Damaged" })])[0];
+    expect(r?.restocked).toBe(4.5);
+    if (!r) throw new Error('Stock row missing');
     expect(r.stock).toBe(110.5);
   });
   it("ignores orders before tracking start", () => {

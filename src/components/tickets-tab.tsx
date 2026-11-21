@@ -1,3 +1,4 @@
+import { SUSPICIOUS_ISSUES, matchesTicketReference } from "@/lib/suspicious-tickets";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { istDate } from "@/lib/dashboard-stats";
 import { platformOf } from "@/lib/dispatch-report";
 
-export const TICKET_ISSUES = ["Order not process", "Remove Incorrect Breach", "NSZ", "Wrong product", "Missing QTY", "Missing product", "Rto wrong", "Unusual order", "Damaged return", "Not pickup", "Wrong return attempt", "Other"];
+export const TICKET_ISSUES = SUSPICIOUS_ISSUES;
 const PLATFORM_OPTS = ["Meesho", "Flipkart", "Amazon"];
 const SELLER_OPTS = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
 export const COURIERS: Record<string, string[]> = { Meesho: ["Valmo", "Xpress Bees", "Delhivery", "Shadowfax"], Flipkart: ["Ekart Large", "Ekart Non Large"] };
@@ -19,11 +20,16 @@ const sel = "h-8 rounded-md border bg-background px-2 text-xs";
 type Ticket = { id: string; ticket_date: string; platform: string; seller: string; issue: string; order_number: string; ticket_id: string | null; status: string; courier_partner: string | null; created_by_email: string | null };
 
 export const ticketsQuery = {
-  queryKey: ["support-tickets"],
+  queryKey: ["support-tickets", "suspicious"],
   queryFn: async (): Promise<Ticket[]> => {
-    const { data, error } = await supabase.from("support_tickets").select("id, ticket_date, platform, seller, issue, order_number, ticket_id, status, courier_partner, created_by_email").order("ticket_date", { ascending: false }).order("created_at", { ascending: false }).limit(2000);
-    if (error) throw error;
-    return (data ?? []) as Ticket[];
+    const all: Ticket[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("support_tickets").select("id, ticket_date, platform, seller, issue, order_number, ticket_id, status, courier_partner, created_by_email").eq("ticket_kind", "SUSPICIOUS").order("ticket_date", { ascending: false }).order("id").range(from, from + 999);
+      if (error) throw error;
+      all.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    return all;
   },
 };
 
@@ -38,7 +44,7 @@ function TicketRow({ t }: { t: Ticket }) {
   const [busy, setBusy] = useState(false);
   const save = async (patch: Partial<Ticket>) => {
     setBusy(true);
-    const { error } = await supabase.from("support_tickets").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", t.id);
+    const { error } = await supabase.from("support_tickets").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", t.id).eq("ticket_kind", "SUSPICIOUS");
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     toast.success("Ticket updated");
@@ -46,7 +52,7 @@ function TicketRow({ t }: { t: Ticket }) {
   };
   const remove = async () => {
     if (!confirm(`Delete ticket for order ${t.order_number}?`)) return;
-    const { error } = await supabase.from("support_tickets").delete().eq("id", t.id);
+    const { error } = await supabase.from("support_tickets").delete().eq("id", t.id).eq("ticket_kind", "SUSPICIOUS");
     if (error) { toast.error(error.message); return; }
     toast.success("Ticket deleted");
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
@@ -95,16 +101,16 @@ function AddTicket({ orders }: { orders: any[] }) {
     if (!f.ticket_date || !f.platform || !f.seller || !f.issue || !f.order_number.trim()) { toast.error("Date, platform, seller, issue and Order ID are required"); return; }
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("support_tickets").insert({ ...f, order_number: f.order_number.trim(), ticket_id: f.ticket_id.trim() || null, courier_partner: isPickup(f.issue) ? f.courier_partner || null : null, created_by: u.user?.id ?? null, created_by_email: u.user?.email ?? null });
+    const { error } = await supabase.from("support_tickets").insert({ ...f, ticket_kind: "SUSPICIOUS", order_number: f.order_number.trim(), ticket_id: f.ticket_id.trim() || null, courier_partner: isPickup(f.issue) ? f.courier_partner || null : null, created_by: u.user?.id ?? null, created_by_email: u.user?.email ?? null });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("Ticket added");
+    toast.success("Suspicious ticket added");
     setF({ ...blank, ticket_date: f.ticket_date, platform: f.platform, seller: f.seller });
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
   };
   return (
-    <div className="mb-4 rounded-md border bg-muted/40 p-3">
-      <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add new ticket</div>
+    <div className="mb-4 border-b pb-4">
+      <div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Add suspicious order ticket</div>
       <div className="flex flex-wrap items-center gap-2">
         <Input type="date" value={f.ticket_date} onChange={(e) => set("ticket_date", e.target.value)} className="h-8 w-36 text-xs" aria-label="Date" />
         <Input value={f.order_number} onChange={(e) => set("order_number", e.target.value)} onBlur={fillFromOrder} placeholder="Order ID" maxLength={100} className="h-8 w-48 text-xs" />
@@ -121,13 +127,14 @@ function AddTicket({ orders }: { orders: any[] }) {
 }
 
 export function TicketsTab({ orders }: { orders: any[] }) {
-  const { data: tickets = [], isLoading } = useQuery(ticketsQuery);
+  const { data: tickets = [], isLoading, error, refetch } = useQuery(ticketsQuery);
   const [date, setDate] = useState(""); const [pf, setPf] = useState(""); const [seller, setSeller] = useState(""); const [issue, setIssue] = useState(""); const [status, setStatus] = useState(""); const [q, setQ] = useState("");
   const dates = [...new Set(tickets.map((t) => t.ticket_date))];
   const list = tickets.filter((t) => (!date || t.ticket_date === date) && (!pf || t.platform === pf) && (!seller || t.seller === seller) && (!issue || t.issue === issue) && (!status || t.status === status)
-    && (!q || `${t.order_number} ${t.ticket_id ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+    && matchesTicketReference(t, q));
   return (
     <div className="p-4">
+      {error && <div role="alert" className="mb-3 text-sm text-destructive">Tickets could not be loaded. <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button></div>}
       <AddTicket orders={orders} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <select value={date} onChange={(e) => setDate(e.target.value)} className={sel}><option value="">All dates</option>{dates.map((d) => <option key={d}>{d}</option>)}</select>
@@ -135,7 +142,7 @@ export function TicketsTab({ orders }: { orders: any[] }) {
         <select value={seller} onChange={(e) => setSeller(e.target.value)} className={sel}><option value="">All sellers</option>{SELLER_OPTS.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={issue} onChange={(e) => setIssue(e.target.value)} className={sel}><option value="">All issues</option>{TICKET_ISSUES.map((x) => <option key={x}>{x}</option>)}</select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} className={sel}><option value="">All status</option><option value="OPEN">Open</option><option value="RESOLVED">Resolved</option></select>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID / Ticket ID" className="h-8 w-56 text-xs" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search suspicious tickets" placeholder="Search Order ID / Ticket ID" className="h-8 w-56 text-xs" />
         <span className="ml-auto text-xs text-muted-foreground">{list.length} tickets</span>
       </div>
       <div className="max-h-[640px] overflow-auto rounded-md border">
