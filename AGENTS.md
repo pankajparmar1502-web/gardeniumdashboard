@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Ticket merges group references, not orders, preserving order attribution.
 - Master edits use staff-RLS edit_master_sku RPC: atomic link/recipe rename plus old-code alias preserves historical attribution.
 - Catalog naming resolution is separate from dispatch/settlement resolution: exact master first, then listing suffixes only; pending is derived, never stored.
 - Return counts filter receipt dates independently of dispatch cohorts; inventory records dispatch debits and receipt credits separately to avoid date shifts.

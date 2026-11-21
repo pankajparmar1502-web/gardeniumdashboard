@@ -235,7 +235,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
           <div className="px-4 pb-3"><Button size="sm" variant="outline" aria-label={`Ticket for ${o.order_number}`} onClick={() => setTicketOrder(o)}><TicketPlus className="h-4 w-4" />Ticket</Button></div>
         </Fragment>); })}
       </div>
-      <OrderTicketDialog order={ticketOrder} onClose={() => setTicketOrder(null)} />
+      <OrderTicketDialog order={ticketOrder} orders={rows} onClose={() => setTicketOrder(null)} />
     </>
   );
 }
