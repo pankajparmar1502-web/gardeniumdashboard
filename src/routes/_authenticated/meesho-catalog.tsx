@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pendingMasters, resolveListingSku, listingCount } from "@/lib/catalog-listing";
+import { autoCategoryChanges, categoryPatch, selectedCategoryChanges, type CategoryChange } from "@/lib/catalog-categories";
 import { useMemo, useState } from "react";
-import { Upload, Pencil, FileSpreadsheet, FileText } from "lucide-react";
+import { Upload, Pencil, FileSpreadsheet, FileText, WandSparkles, ArrowRight } from "lucide-react";
 import { exportSummaryTable } from "@/lib/order-export";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { guessMapping, headerSignature, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, CATEGORIES, categoryOf, catalogSummary, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
@@ -36,6 +38,10 @@ function MeeshoCatalog() {
   const [status, setStatus] = useState("ALL");
   const [cat, setCat] = useState("ALL");
   const [editing, setEditing] = useState<Tables<"meesho_catalog_items"> | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [targetCategory, setTargetCategory] = useState("Seeds");
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [autoReview, setAutoReview] = useState<CategoryChange[] | null>(null);
   const items = useQuery({ queryKey: ["meesho-items", firm], queryFn: async () => {
     const all = [];
     for (let from = 0; ; from += 1000) {
@@ -50,11 +56,52 @@ function MeeshoCatalog() {
     for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
     return all;
   } });
+  const mappings = useQuery({ queryKey: ["catalog-category-mappings"], queryFn: async () => {
+    const all: { raw_sku: string; master_code: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("sku_mappings").select("raw_sku,master_code").order("raw_sku").range(from, from + 999);
+      if (error) throw error;
+      all.push(...data); if (data.length < 1000) break;
+    }
+    return all;
+  } });
   const pending = useMemo(() => pendingMasters(masters.data ?? [], items.data ?? [], firm === ALL_ACCOUNTS ? null : firm).filter(m => (cat === "ALL" || m.category === cat) && (!q.trim() || m.code.toLowerCase().includes(q.trim().toLowerCase()))), [masters.data, items.data, firm, cat, q]);
   const inCat = useMemo(() => (items.data ?? []).filter(r => cat === "ALL" || categoryOf(r) === cat), [items.data, cat]);
   const summary = useMemo(() => catalogSummary(inCat), [inCat]);
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
     return inCat.filter((r) => (status === "ALL" || r.catalog_status === status) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [inCat, q, status]);
+  const selectedRows = rows.filter(r => selected.has(r.id));
+  const autoChanges = useMemo(() => autoCategoryChanges(rows, masters.data ?? [], mappings.data ?? []), [rows, masters.data, mappings.data]);
+  const toggleRow = (id: string, checked: boolean) => setSelected(previous => {
+    const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next;
+  });
+  const saveCategories = async (changes: CategoryChange[], automatic = false) => {
+    if (!isStaff || categoryBusy || !changes.length) return;
+    setCategoryBusy(true);
+    let saved = 0;
+    try {
+      for (const category of CATEGORIES) {
+        const ids = changes.filter(c => c.category === category).map(c => c.id);
+        for (let from = 0; from < ids.length; from += 200) {
+          const batch = ids.slice(from, from + 200);
+          let update = supabase.from("meesho_catalog_items").update(categoryPatch(category)).in("id", batch);
+          if (automatic) update = update.eq("is_manual_category", false);
+          const { data, error } = await update.select("id");
+          if (error) throw error;
+          saved += data.length;
+          if (data.length !== batch.length) throw new Error("Some rows changed or could not be saved. Refresh and retry remaining rows.");
+        }
+      }
+      toast.success(`Category updated for ${saved} items.`);
+      setSelected(new Set()); setAutoReview(null);
+    } catch (error) {
+      toast.error(`${saved} of ${changes.length} saved. ${error instanceof Error ? error.message : "Category update failed."}`);
+      setAutoReview(null);
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["meesho-items"] });
+      setCategoryBusy(false);
+    }
+  };
   const exportCat = async (format: "xlsx" | "pdf") => {
     if (status === "Pending" ? !pending.length : !rows.length) { toast.error("No catalog items to export"); return; }
     try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], status === "Pending" ? pending.map(m => [firm, m.code, m.category, "Pending", ""]) : rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.catalog_id ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
@@ -66,40 +113,54 @@ function MeeshoCatalog() {
     <>
       <PageHeader title="Meesho Catalog" actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => exportCat("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button><Button variant="outline" onClick={() => exportCat("pdf")}><FileText className="mr-2 h-4 w-4" />Export PDF</Button>{isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>}</div>} />
       <div className="space-y-4">
-        {(items.isError || masters.isError) && <div role="alert" className="text-sm text-destructive">Catalog or Master SKUs could not be loaded. <Button variant="outline" size="sm" onClick={() => { items.refetch(); masters.refetch(); }}>Retry</Button></div>}
+        {(items.isError || masters.isError || mappings.isError) && <div role="alert" className="text-sm text-destructive">Catalog, Master SKUs or category mappings could not be loaded. <Button variant="outline" size="sm" onClick={() => { items.refetch(); masters.refetch(); mappings.refetch(); }}>Retry</Button></div>}
         <div className="grid grid-cols-3 gap-2 md:grid-cols-7">
           <div className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">Total SKUs</div><div className="text-xl font-semibold">{listingCount(inCat)}</div></div>
           {(["Total", "Active", "Blocked", "Out of Stock", "Review Required", "Mixed"] as const).map(k => <div key={k} className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{k === "Total" ? "Total Catalogs" : k}</div><div className="text-xl font-semibold">{summary[k] ?? 0}</div></div>)}
         </div>
         <Button variant={status === "Pending" ? "default" : "outline"} onClick={() => setStatus(status === "Pending" ? "ALL" : "Pending")}>Pending ({pending.length})</Button>
-        <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
+        <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => { setCat(c); setSelected(new Set()); }}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
         <div className="flex flex-wrap items-end gap-3 border-y py-4">
           <div className="space-y-1.5"><Label>Seller account</Label>
-            <Select value={firm} onValueChange={setFirm}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
+            <Select value={firm} onValueChange={v => { setFirm(v); setSelected(new Set()); }}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value={ALL_ACCOUNTS}>{ALL_ACCOUNTS}</SelectItem>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
           <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem><SelectItem value="Pending">Pending — not listed</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
         </div>
+        {isStaff && status !== "Pending" && <div className="flex flex-wrap items-center gap-3 border-b pb-4">
+          <span className="text-sm text-muted-foreground">{selectedRows.length} selected</span>
+          <Select value={targetCategory} onValueChange={setTargetCategory} disabled={categoryBusy}><SelectTrigger className="w-44" aria-label="Bulk target category"><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.filter(c => c !== "Uncategorized").map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+          <Button variant="outline" disabled={categoryBusy || !selectedRows.length} onClick={() => saveCategories(selectedCategoryChanges(rows, selected, targetCategory))}><ArrowRight className="mr-2 h-4 w-4" />{categoryBusy ? "Saving…" : "Shift Category"}</Button>
+          {selectedRows.length > 0 && <Button variant="ghost" disabled={categoryBusy} onClick={() => setSelected(new Set())}>Clear selection</Button>}
+          <Button variant="outline" disabled={categoryBusy || !masters.isSuccess || !mappings.isSuccess || !autoChanges.length} onClick={() => setAutoReview(autoChanges)}><WandSparkles className="mr-2 h-4 w-4" />Auto-Categorize from Mappings ({autoChanges.length})</Button>
+        </div>}
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground"><tr>
-              {["Seller account", "SKU", "Status", "Catalog ID", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+              {isStaff && <th className="w-10 px-3 py-2">{status !== "Pending" && <Checkbox aria-label="Select all filtered catalog rows" disabled={categoryBusy || !rows.length} checked={rows.length > 0 && selectedRows.length === rows.length ? true : selectedRows.length > 0 ? "indeterminate" : false} onCheckedChange={checked => setSelected(checked === true ? new Set(rows.map(r => r.id)) : new Set())} />}</th>}
+              {["Seller account", "SKU", "Category", "Status", "Catalog ID", "Actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {status === "Pending" && pending.map(m => <tr key={m.code} className="border-b"><td className="px-3 py-2">{firm}</td><td className="px-3 py-2 font-mono">{m.code}</td><td className="px-3 py-2"><Badge variant="secondary">Pending</Badge></td><td className="px-3 py-2">—</td><td /></tr>)}
+              {status === "Pending" && pending.map(m => <tr key={m.code} className="border-b">{isStaff && <td />}<td className="px-3 py-2">{firm}</td><td className="px-3 py-2 font-mono">{m.code}</td><td className="px-3 py-2"><Badge variant="outline">{m.category}</Badge></td><td className="px-3 py-2"><Badge variant="secondary">Pending</Badge></td><td className="px-3 py-2">—</td><td /></tr>)}
               {status !== "Pending" && rows.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
+                  {isStaff && <td className="px-3 py-2"><Checkbox aria-label={`Select ${r.sku} — ${r.firm_name}`} checked={selected.has(r.id)} disabled={categoryBusy} onCheckedChange={checked => toggleRow(r.id, checked === true)} /></td>}
                   <td className="px-3 py-2">{r.firm_name}</td><td className={`px-3 py-2 font-mono ${masters.data && !resolveListingSku(r.sku, masters.data).valid ? "bg-risk-yellow-soft text-risk-yellow" : ""}`}>{r.sku}{masters.data && !resolveListingSku(r.sku, masters.data).valid && <Badge variant="outline" className="ml-2">SKU mismatch</Badge>}</td>
+                  <td className="px-3 py-2">{isStaff ? <Select value={categoryOf(r)} disabled={categoryBusy} onValueChange={category => saveCategories([{ id: r.id, sku: r.sku, category: categoryPatch(category).category }])}><SelectTrigger className="w-40" aria-label={`Category for ${r.sku} — ${r.firm_name}`}><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select> : <Badge variant="outline">{categoryOf(r)}</Badge>}</td>
                   <td className="px-3 py-2"><Badge variant={r.catalog_status === "Active" || r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge>
                     {r.catalog_status === "Review Required" && <div className="mt-1 text-xs text-muted-foreground">{r.your_stock_count == null && r.system_stock_count == null ? "Reason: no valid stock count in file" : "Reason: status needs checking"} — use Edit to set status</div>}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.catalog_id ?? "N/A"}</td>
-                  <td className="px-3 py-2">{isStaff && <Button variant="ghost" size="icon" title="Edit item" aria-label={`Edit ${r.sku}`} onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>}</td>
+                  <td className="px-3 py-2">{isStaff && <Button variant="ghost" size="icon" disabled={categoryBusy} title="Edit item" aria-label={`Edit ${r.sku}`} onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>}</td>
                 </tr>))}
-              {(status === "Pending" ? !pending.length : !rows.length) && <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">{(items.isLoading || masters.isLoading) ? "Loading…" : (items.isError || masters.isError) ? "Catalog could not be loaded." : "No matching catalog rows."}</td></tr>}
+              {(status === "Pending" ? !pending.length : !rows.length) && <tr><td colSpan={isStaff ? 7 : 6} className="px-3 py-6 text-center text-muted-foreground">{(items.isLoading || masters.isLoading) ? "Loading…" : (items.isError || masters.isError) ? "Catalog could not be loaded." : "No matching catalog rows."}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+      <Dialog open={autoReview !== null} onOpenChange={open => { if (!open && !categoryBusy) setAutoReview(null); }}><DialogContent className="max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Review category updates · {autoReview?.length ?? 0} items</DialogTitle></DialogHeader>
+        <div className="divide-y">{autoReview?.map(change => <div key={change.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span className="break-all font-mono">{change.sku}</span><Badge variant="secondary">{change.category}</Badge></div>)}</div>
+        <DialogFooter><Button variant="outline" disabled={categoryBusy} onClick={() => setAutoReview(null)}>Cancel</Button><Button disabled={categoryBusy || !autoReview?.length} onClick={() => { if (autoReview) saveCategories(autoReview, true); }}>{categoryBusy ? "Saving…" : "Apply Categories"}</Button></DialogFooter>
+      </DialogContent></Dialog>
       <ImportDialog key={firm} open={open} onOpenChange={setOpen} defaultFirm={firm === ALL_ACCOUNTS ? "" : firm} onDone={(f) => { if (firm !== ALL_ACCOUNTS) setFirm(f); qc.invalidateQueries({ queryKey: ["meesho-items"] }); }} />
       {editing && <EditDialog item={editing} onClose={() => setEditing(null)} onSaved={() => qc.invalidateQueries({ queryKey: ["meesho-items"] })} />}
     </>

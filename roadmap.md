@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Meesho catalog category management
+- [ ] Add category column and quick category editing, plus filtered multi-selection and bulk category shifts.
+- [ ] Add reviewed auto-categorization from Master SKUs/staff mappings for uncategorized rows, preserving manual categories and listing/Pending rules.
+- [ ] Run focused tests and signed-in save/reload checks; leave admin security and publishing unchanged.
+
 ## SKU's filters and editing
 - [x] Add category-style firm/platform filters to Master SKUs; signed-in combined filter verified 7528 → 320 orders.
 - [x] Add atomic staff-only Master SKU name/category editing; signed-in rename/reload preserved mapping, inventory link and old-code alias; duplicate rejected; recipe rename included in transaction.
