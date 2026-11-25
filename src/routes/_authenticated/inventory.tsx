@@ -94,7 +94,7 @@ function InventoryPage() {
     const removed = old.filter(o => !clean.some(c => c.item_id === o.item_id)).map(o => o.item_id);
     if (clean.length) { const { error } = await supabase.from('inventory_sku_links').upsert(clean, { onConflict: 'sku,item_id' }); if (error) return toast.error(error.message); }
     if (removed.length) { const { error } = await supabase.from('inventory_sku_links').delete().eq('sku', sku).in('item_id', removed); if (error) return toast.error(error.message); }
-    toast.success(clean.length ? 'Saved' : 'Link removed'); refresh();
+    toast.success(clean.length ? 'Saved' : 'Link removed'); return refresh();
   }
 
   return (
