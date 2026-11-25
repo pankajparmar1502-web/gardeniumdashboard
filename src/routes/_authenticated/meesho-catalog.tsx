@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { pendingMasters, resolveListingSku, listingCount } from "@/lib/catalog-listing";
+import { pendingMasters, resolveListingSku, listingMismatchReason, listingCount } from "@/lib/catalog-listing";
 import { autoCategoryChanges, categoryPatch, selectedCategoryChanges, type CategoryChange } from "@/lib/catalog-categories";
 import { useMemo, useState } from "react";
 import { Upload, Pencil, FileSpreadsheet, FileText, WandSparkles, ArrowRight } from "lucide-react";
@@ -145,7 +145,7 @@ function MeeshoCatalog() {
               {status !== "Pending" && rows.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
                   {isStaff && <td className="px-3 py-2"><Checkbox aria-label={`Select ${r.sku} — ${r.firm_name}`} checked={selected.has(r.id)} disabled={categoryBusy} onCheckedChange={checked => toggleRow(r.id, checked === true)} /></td>}
-                  <td className="px-3 py-2">{r.firm_name}</td><td className={`px-3 py-2 font-mono ${masters.data && !resolveListingSku(r.sku, masters.data).valid ? "bg-risk-yellow-soft text-risk-yellow" : ""}`}>{r.sku}{masters.data && !resolveListingSku(r.sku, masters.data).valid && <Badge variant="outline" className="ml-2">SKU mismatch</Badge>}</td>
+                  <td className="px-3 py-2">{r.firm_name}</td><td className={`px-3 py-2 font-mono ${masters.data && !resolveListingSku(r.sku, masters.data).valid ? "bg-risk-yellow-soft text-risk-yellow" : ""}`}>{r.sku}{masters.data && !resolveListingSku(r.sku, masters.data).valid && <><Badge variant="outline" className="ml-2">SKU mismatch</Badge><div className="mt-1 whitespace-normal font-sans text-xs">{listingMismatchReason(r.sku, masters.data)}</div></>}</td>
                   <td className="px-3 py-2">{isStaff ? <Select value={categoryOf(r)} disabled={categoryBusy} onValueChange={category => saveCategories([{ id: r.id, sku: r.sku, category: categoryPatch(category).category }])}><SelectTrigger className="w-40" aria-label={`Category for ${r.sku} — ${r.firm_name}`}><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select> : <Badge variant="outline">{categoryOf(r)}</Badge>}</td>
                   <td className="px-3 py-2"><Badge variant={r.catalog_status === "Active" || r.catalog_status === "Live" ? "default" : "secondary"}>{r.catalog_status}</Badge>
                     {r.catalog_status === "Review Required" && <div className="mt-1 text-xs text-muted-foreground">{r.your_stock_count == null && r.system_stock_count == null ? "Reason: no valid stock count in file" : "Reason: status needs checking"} — use Edit to set status</div>}</td>

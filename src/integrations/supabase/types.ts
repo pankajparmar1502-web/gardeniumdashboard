@@ -459,7 +459,7 @@ export type Database = {
           {
             foreignKeyName: "inventory_sku_links_sku_fkey"
             columns: ["sku"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "master_skus"
             referencedColumns: ["code"]
           },

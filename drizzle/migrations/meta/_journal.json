@@ -232,6 +232,13 @@
       "when": 1795237915674,
       "tag": "0032_safe_master_sku_edit",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795622499737,
+      "tag": "0033_multi_product_inventory_links",
+      "breakpoints": true
     }
   ]
 }

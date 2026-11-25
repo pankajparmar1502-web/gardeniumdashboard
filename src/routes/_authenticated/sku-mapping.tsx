@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { receiptSkuStats } from "@/lib/return-receipts";
+import { receiptSkuStats, returnPercent, formatReturnPercent } from "@/lib/return-receipts";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { createSkuResolver } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -155,7 +155,7 @@ function SkuMappingPage() {
     const mapTo = new Map((maps.data ?? []).map(m => [m.raw_sku, m.master_code]));
     return receiptSkuStats(retStats.data?.orders ?? [], retStats.data?.ret ?? [], raw => mapTo.get(raw) ?? raw, dFrom, dTo);
   }, [retStats.data, maps.data, dFrom, dTo]);
-  const returnRows = useMemo(() => returnRowsAll.filter(x => x.sku.toLowerCase().includes(ql) && (rCat === "All" || catOf.get(x.sku) === rCat)).sort((a,b) => sort === "high" ? (b.r["All"]?.[1] ?? 0) - (a.r["All"]?.[1] ?? 0) : (a.r["All"]?.[1] ?? 0) - (b.r["All"]?.[1] ?? 0)), [returnRowsAll, ql, rCat, catOf, sort]);
+  const returnRows = useMemo(() => returnRowsAll.filter(x => x.sku.toLowerCase().includes(ql) && (rCat === "All" || catOf.get(x.sku) === rCat)).sort((a,b) => { const av = (x: typeof a) => returnPercent(x.r["All"]) ?? -1; return sort === "high" ? av(b) - av(a) : av(a) - av(b); }), [returnRowsAll, ql, rCat, catOf, sort]);
   const catSummary = useMemo(() => {
     const out: Record<string, [number, number]> = {};
     for (const x of returnRowsAll) { const c = catOf.get(x.sku) ?? "Other"; const v = x.r["All"]; if (!v) continue; const o = out[c] ?? [0, 0]; o[0] += v[0]; o[1] += v[1]; out[c] = o; }
@@ -181,7 +181,7 @@ function SkuMappingPage() {
   }, [settleBase, sFirm, sPlat, ql, rCat, sort, catOf]);
   const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
   const avg = (c?: [number, number]) => c && c[0] ? `${inr(c[1] / c[0])} (${c[0]})` : "—";
-  const pct = (c?: [number, number]) => c ? `${c[1]} received · ${c[0]} dispatched` : "—";
+  const pct = formatReturnPercent;
   const masterRows = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && m.code.toLowerCase().includes(ql)).sort((a, b) => (masterOrders.get(b.code) ?? 0) - (masterOrders.get(a.code) ?? 0));
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
 
@@ -224,15 +224,15 @@ function SkuMappingPage() {
             {["All", ...CATS].map((c) => { const v = c === "All" ? Object.values(catSummary).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]) : catSummary[c]; return (
               <Button variant="outline" key={c} onClick={() => { setRCat(c); setPage(0); }} className={`h-auto flex-col items-start whitespace-normal rounded-md border p-3 text-left ${rCat === c ? "border-primary bg-primary/10" : "bg-card"}`}>
                 <div className="text-xs text-muted-foreground">{c}</div>
-                <div className="text-lg font-semibold">{v ? `${v[1]} received` : "—"}</div>
-                <div className="text-xs text-muted-foreground">{v ? `${v[0]} dispatched` : "0 orders"}</div>
+                <div className="text-lg font-semibold">{v && v[0] ? `${returnPercent(v)}%` : "—"}</div>
+                <div className="text-xs text-muted-foreground">{v ? `${v[1]} received · ${v[0]} dispatched` : "0 orders"}</div>
               </Button>); })}
           </div>
           <div className="flex gap-2"><Button size="sm" variant={sort === "high" ? "default" : "outline"} onClick={() => setSort("high")}>High → Low</Button><Button size="sm" variant={sort === "low" ? "default" : "outline"} onClick={() => setSort("low")}>Low → High</Button></div>
         </div>
       )}
       {tab === "returns" && (
-        <Table head={["SKU (Master)", "Received / Dispatched", "Meesho", "Flipkart", "Amazon"]}>
+        <Table head={["SKU (Master)", "Return % (received/dispatched)", "Meesho", "Flipkart", "Amazon"]}>
           {retStats.isLoading && <tr><td className="p-3 text-muted-foreground" colSpan={5}>Loading…</td></tr>}
           {retStats.isError && <tr><td className="p-3 text-destructive" colSpan={5}>Returns could not be loaded. <Button variant="outline" size="sm" onClick={() => retStats.refetch()}>Retry</Button></td></tr>}
           {!retStats.isLoading && !retStats.isError && !returnRows.length && <tr><td className="p-3 text-muted-foreground" colSpan={5}>No customer returns or dispatches in this period.</td></tr>}

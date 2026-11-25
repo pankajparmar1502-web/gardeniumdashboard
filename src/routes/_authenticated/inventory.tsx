@@ -82,13 +82,19 @@ function InventoryPage() {
   const rows = useMemo(() => d ? computeStock(d.items, d.links, d.moves, d.usage) : [], [d]);
   const refresh = () => qc.invalidateQueries({ queryKey: ['inventory'] });
   const itemName = new Map(d?.items.map(i => [i.id, i]) ?? []);
-  const linkBySku = new Map(d?.links.map(l => [l.sku, l]) ?? []);
+  const linkBySku = new Map<string, InvLink[]>();
+  for (const l of d?.links ?? []) linkBySku.set(l.sku, [...(linkBySku.get(l.sku) ?? []), l]);
 
-  async function saveLink(sku: string, item_id: string, qty: string) {
-    if (!item_id) { const { error } = await supabase.from('inventory_sku_links').delete().eq('sku', sku); if (error) return toast.error(error.message); toast.success('Link removed'); return refresh(); }
-    const n = Number(qty); if (!(n > 0)) return toast.error('Enter amount per pack');
-    const { error } = await supabase.from('inventory_sku_links').upsert({ sku, item_id, qty_per_unit: n });
-    if (error) return toast.error(error.message); toast.success('Saved'); refresh();
+  async function saveLinks(sku: string, rows: { item_id: string; qty: string }[]) {
+    const picked = rows.filter(r => r.item_id);
+    if (new Set(picked.map(r => r.item_id)).size !== picked.length) return toast.error('Same product do baar chuna hai');
+    const clean = picked.map(r => ({ sku, item_id: r.item_id, qty_per_unit: Number(r.qty) }));
+    if (clean.some(r => !(r.qty_per_unit > 0))) return toast.error('Har product ke liye per pack amount daalein');
+    const old = linkBySku.get(sku) ?? [];
+    const removed = old.filter(o => !clean.some(c => c.item_id === o.item_id)).map(o => o.item_id);
+    if (clean.length) { const { error } = await supabase.from('inventory_sku_links').upsert(clean, { onConflict: 'sku,item_id' }); if (error) return toast.error(error.message); }
+    if (removed.length) { const { error } = await supabase.from('inventory_sku_links').delete().eq('sku', sku).in('item_id', removed); if (error) return toast.error(error.message); }
+    toast.success(clean.length ? 'Saved' : 'Link removed'); refresh();
   }
 
   return (
@@ -127,8 +133,8 @@ function InventoryPage() {
         <Input placeholder="Search Master SKU" value={search} onChange={e => setSearch(e.target.value)} className="max-w-xs" />
         <p className="text-xs text-muted-foreground">Har SKU ke liye chunein ki 1 pack me kitna stock lagta hai (jaise LECA 0.9 KG → Leca Balls Bulk, 0.9). Liquid ke liye litre item (jaise 0.5 L), box-wise item ke liye box item aur 1, tools jaise items ke liye pcs item aur 1.</p>
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left"><tr>{['Master SKU', 'Category', 'Stock item', 'Per pack', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
-          <tbody>{d.masters.filter(m => m.code.toLowerCase().includes(search.toLowerCase())).slice(0, 200).map(m => <LinkRow key={m.code + (linkBySku.get(m.code)?.item_id ?? '')} sku={m.code} category={m.category} link={linkBySku.get(m.code)} items={d.items} onSave={saveLink} />)}</tbody>
+          <thead className="bg-muted/50 text-left"><tr>{['Master SKU', 'Category', 'Stock items (per pack)', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
+          <tbody>{d.masters.filter(m => m.code.toLowerCase().includes(search.toLowerCase())).slice(0, 200).map(m => <LinkRow key={m.code + (linkBySku.get(m.code) ?? []).map(l => l.item_id + l.qty_per_unit).join()} sku={m.code} category={m.category} links={linkBySku.get(m.code) ?? []} items={d.items} onSave={saveLinks} />)}</tbody>
         </table></div></div>)}
 
       {tab === 'history' && d && (<div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
@@ -146,15 +152,19 @@ function InventoryPage() {
   );
 }
 
-function LinkRow({ sku, category, link, items, onSave }: { sku: string; category: string; link: InvLink | undefined; items: InvItem[]; onSave: (s: string, i: string, q: string) => void }) {
-  const [item, setItem] = useState(link?.item_id ?? '');
-  const [qty, setQty] = useState(link ? String(link.qty_per_unit) : '');
-  const unit = items.find(i => i.id === item)?.unit;
-  return (<tr className="border-t"><td className="p-2 font-medium">{sku}</td><td className="p-2">{category}</td>
-    <td className="p-2"><select className="h-9 rounded-md border bg-background px-2" value={item} onChange={e => { setItem(e.target.value); const u = items.find(i => i.id === e.target.value)?.unit; if (!qty && (u === 'pcs' || u === 'box')) setQty('1'); }}>
-      <option value="">— Not tracked —</option>{items.map(i => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}</select></td>
-    <td className="p-2"><div className="flex items-center gap-1"><Input className="w-24" type="number" step="0.001" value={qty} onChange={e => setQty(e.target.value)} disabled={!item} /><span className="text-xs text-muted-foreground">{unit}</span></div></td>
-    <td className="p-2"><Button size="sm" variant="outline" onClick={() => onSave(sku, item, qty)}>Save</Button></td></tr>);
+function LinkRow({ sku, category, links, items, onSave }: { sku: string; category: string; links: InvLink[]; items: InvItem[]; onSave: (s: string, rows: { item_id: string; qty: string }[]) => void }) {
+  const [rows, setRows] = useState(links.length ? links.map(l => ({ item_id: l.item_id, qty: String(l.qty_per_unit) })) : [{ item_id: '', qty: '' }]);
+  const set = (i: number, patch: Partial<{ item_id: string; qty: string }>) => setRows(rows.map((r, j) => j === i ? { ...r, ...patch } : r));
+  return (<tr className="border-t align-top"><td className="p-2 font-medium">{sku}</td><td className="p-2">{category}</td>
+    <td className="p-2"><div className="space-y-1">{rows.map((r, i) => { const unit = items.find(x => x.id === r.item_id)?.unit; return (
+      <div key={i} className="flex flex-wrap items-center gap-1">
+        <select aria-label="Stock item" className="h-9 max-w-56 rounded-md border bg-background px-2" value={r.item_id} onChange={e => { const u = items.find(x => x.id === e.target.value)?.unit; set(i, { item_id: e.target.value, qty: !r.qty && (u === 'pcs' || u === 'box') ? '1' : r.qty }); }}>
+          <option value="">— Not tracked —</option>{items.map(x => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select>
+        <Input aria-label="Per pack" className="w-24" type="number" step="0.001" value={r.qty} onChange={e => set(i, { qty: e.target.value })} disabled={!r.item_id} /><span className="text-xs text-muted-foreground">{unit}</span>
+        {rows.length > 1 && <Button size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button>}
+      </div>); })}
+      <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { item_id: '', qty: '' }])}>+ Add product</Button></div></td>
+    <td className="p-2"><Button size="sm" variant="outline" onClick={() => onSave(sku, rows)}>Save</Button></td></tr>);
 }
 
 function ItemDialog({ item, onClose, onSaved }: { item: InvItem | null; onClose: () => void; onSaved: () => void }) {

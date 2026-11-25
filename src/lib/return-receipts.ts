@@ -30,3 +30,13 @@ export function receiptSkuStats(orders: ReceiptOrder[], returns: { order_id: str
   }
   return [...agg].map(([sku, r]) => ({ sku, r }));
 }
+/** Received ÷ dispatched for the period; null when nothing was dispatched. */
+export function returnPercent(c?: [number, number]) {
+  if (!c || !c[0]) return null;
+  return Math.round((c[1] / c[0]) * 1000) / 10;
+}
+export function formatReturnPercent(c?: [number, number]) {
+  if (!c) return '—';
+  const p = returnPercent(c);
+  return `${p === null ? '—' : `${p}%`} (${c[1]}/${c[0]})`;
+}

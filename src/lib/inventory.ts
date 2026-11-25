@@ -32,20 +32,24 @@ export function consumes(u: InvUsage) {
 export type StockRow = InvItem & { added: number; damaged: number; used: number; restocked: number; stock: number; bags: number | null; low: boolean };
 
 export function computeStock(items: InvItem[], links: InvLink[], moves: InvMovement[], usage: InvUsage[]): StockRow[] {
-  const linkBySku = new Map(links.map(l => [l.sku, l]));
+  const linkBySku = new Map<string, InvLink[]>();
+  for (const l of links) linkBySku.set(l.sku, [...(linkBySku.get(l.sku) ?? []), l]);
   const itemById = new Map(items.map(i => [i.id, i]));
   const used = new Map<string, number>();
   const restocked = new Map<string, number>();
   for (const u of usage) {
-    const l = linkBySku.get(u.sku); const it = l && itemById.get(l.item_id);
-    if (!l || !it) continue;
-    const qty = l.qty_per_unit * (u.quantity || 1);
     if (u.excluded) continue;
+    // A Master SKU may consume several stock items (combos); each one moves independently.
+    for (const l of linkBySku.get(u.sku) ?? []) {
+    const it = itemById.get(l.item_id);
+    if (!it) continue;
+    const qty = l.qty_per_unit * (u.quantity || 1);
     // Keep dispatch debit and physical receipt credit as distinct dated events.
     if (u.date && u.date >= it.tracking_from)
       used.set(it.id, (used.get(it.id) ?? 0) + qty);
     if (u.returnCondition !== null && !DAMAGED_RETURN.includes(u.returnCondition) && u.returnedOn && u.returnedOn >= it.tracking_from)
       restocked.set(it.id, (restocked.get(it.id) ?? 0) + qty);
+    }
   }
   return items.map(it => {
     const mine = moves.filter(m => m.item_id === it.id);
