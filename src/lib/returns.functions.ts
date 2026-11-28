@@ -16,24 +16,22 @@ export const recordReturns = createServerFn({ method: "POST" })
     const byId = data.ids.length ? await supabase.from("orders").select("id, order_number, awb").in("id", data.ids) : { data: [], error: null };
     if (byId.error) throw new Error("Unable to match orders. Please retry.");
     const lookup = await findOrdersByRefs(supabase, data.refs);
-    const orders = [...new Map([...(byId.data ?? []), ...lookup.orders].map((o) => [o.id, o])).values()];
+    const orders = [...new Map([...(byId.data ?? []), ...lookup.orders].map((o) => [`${o.id}:${(o.awb ?? "").toUpperCase()}`, o])).values()];
     const unmatched = lookup.unmatched;
     if (!orders.length) return { recorded: 0, already: 0, excluded: 0, matched: 0, unmatched };
     const returnedAt = data.received_date ? receiptTimestamp(data.received_date) : new Date().toISOString();
     const ids = orders.map((o) => o.id);
     const [existing, exclusions] = await Promise.all([
-      supabase.from("order_returns").select("order_id").in("order_id", ids).is("restored_at", null),
-      supabase.from("order_exclusions").select("order_id").in("order_id", ids).is("restored_at", null),
+      supabase.from("order_returns").select("order_id, awb").in("order_id", ids).is("restored_at", null),
+      supabase.from("order_exclusions").select("order_id, awb").in("order_id", ids).is("restored_at", null),
     ]);
     if (existing.error || exclusions.error) throw new Error("Unable to check existing returns.");
-    const returned = new Set((existing.data ?? []).map((r) => r.order_id));
+    const key = (id: string, awb: string | null) => `${id}:${(awb ?? "").toUpperCase()}`;
+    const returned = new Set((existing.data ?? []).map((r) => key(r.order_id, r.awb)));
     const excluded = new Set((exclusions.data ?? []).map((r) => r.order_id));
     let recorded = 0, already = 0, excludedCount = 0;
     for (const o of orders) {
-      if (returned.has(o.id)) {
-        if (o.awb) await supabase.from("order_returns").update({ awb: o.awb }).eq("order_id", o.id).is("restored_at", null).is("awb", null);
-        already++; continue;
-      }
+      if (returned.has(key(o.id, o.awb)) || (!o.awb && [...returned].some((k) => k.startsWith(`${o.id}:`)))) { already++; continue; }
       if (excluded.has(o.id)) { excludedCount++; continue; }
       const { error } = await supabase.from("order_returns").insert({
         returned_at: returnedAt, order_id: o.id, order_number: o.order_number, awb: o.awb, return_type: data.return_type,

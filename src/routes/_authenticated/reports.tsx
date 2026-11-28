@@ -25,6 +25,8 @@ import { ShopSales } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
 import { receivedInRange } from "@/lib/return-receipts";
 import { activeOrderIds } from "@/lib/returns";
+import { expandParcels, parcelAwbMap } from "@/lib/parcels";
+import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   component: Reports,
@@ -69,7 +71,8 @@ function Reports() {
   const isDispatch = tab === "dispatch" || tab === "sku";
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
-  const { data: allRows = [], isLoading } = useQuery({
+  const labels = useQuery(parcelLabelsQuery);
+  const { data: orderRows = [], isLoading } = useQuery({
     queryKey: ["report-orders"],
     queryFn: async () => {
       const out: Row[] = [];
@@ -84,16 +87,20 @@ function Reports() {
     },
   });
   const exclusions = useQuery(exclusionsQuery);
-  const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], returns.data ?? []), [exclusions.data, returns.data]);
+  const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], []), [exclusions.data]);
+  // Each distinct tracking ID (AWB) is one dispatched order; returns remove only their own parcel.
+  const awbMap = useMemo(() => parcelAwbMap(labels.data ?? []), [labels.data]);
+  const allRows = useMemo(() => expandParcels(orderRows, awbMap), [orderRows, awbMap]);
+  const liveRows = useMemo(() => expandParcels(orderRows, awbMap, returns.data ?? []), [orderRows, awbMap, returns.data]);
 
-  const rows = useMemo(() => allRows.filter((r) => {
-    if (excludedIds.has(r.id) || exclusions.isPending || returns.isPending || exclusions.isError || returns.isError) return false;
+  const rows = useMemo(() => liveRows.filter((r) => {
+    if (excludedIds.has(r.id) || labels.isPending || exclusions.isPending || returns.isPending || exclusions.isError || returns.isError) return false;
     if (isDispatch || dateMode === "dispatch") {
       return inDispatchRange(r, from, to);
     }
     const date = r.order_date ?? r.created_at;
     return (!from || new Date(date) >= new Date(`${from}T00:00:00+05:30`)) && (!to || new Date(date) <= new Date(`${to}T23:59:59+05:30`));
-  }), [allRows, isDispatch, dateMode, excludedIds, from, to, exclusions.isPending, returns.isPending, exclusions.isError, returns.isError]);
+  }), [liveRows, labels.isPending, isDispatch, dateMode, excludedIds, from, to, exclusions.isPending, returns.isPending, exclusions.isError, returns.isError]);
 
   const grossRows = allRows.filter((r) => inDispatchRange(r, from, to) && (!sel.year || r.drive_year === sel.year) && (!sel.month || r.drive_month === sel.month) && (!sel.platform || (r.drive_platform ?? r.marketplace) === sel.platform) && (!sel.firm || r.firm === sel.firm) && (payment === "ALL" || r.payment === payment) && (!q.trim() || [r.order_number, r.awb, r.sku, r.customer_name, r.city, r.pincode].some((v) => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase()))));
   const returnScope = new Map(allRows.filter(r => (!sel.platform || (r.drive_platform ?? r.marketplace) === sel.platform) && (!sel.firm || r.firm === sel.firm) && (payment === "ALL" || r.payment === payment) && (!q.trim() || [r.order_number,r.awb,r.sku,r.customer_name,r.city,r.pincode].some(v => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase())))).map(r => [r.id, r]));
@@ -243,7 +250,7 @@ function Reports() {
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
-            <TabsContent value="returns"><QuickReturnTab orders={allRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>
+            <TabsContent value="returns"><QuickReturnTab orders={orderRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
@@ -261,7 +268,7 @@ function Reports() {
                   </thead>
                   <tbody>
                     {pageRows.map((r) => (
-                      <tr key={r.id} className="border-b align-top last:border-0 hover:bg-muted/40">
+                      <tr key={r.parcel_key} className="border-b align-top last:border-0 hover:bg-muted/40">
                         <td className="whitespace-nowrap px-2 py-1.5">{dispatchDate(r) ?? "—"}</td>
                         <td className="whitespace-nowrap px-2 py-1.5">{fmtIST(r.order_date ?? r.created_at, false)}</td>
                         <td className="px-2">{platOf(r)}</td>
@@ -296,7 +303,7 @@ function Reports() {
                 <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             </TabsContent>
-            <TabsContent value="exceptions"><ExclusionsTab orders={allRows} from={from} to={to} /></TabsContent>
+            <TabsContent value="exceptions"><ExclusionsTab orders={orderRows} from={from} to={to} /></TabsContent>
             <TabsContent value="charts">
               <div className="grid gap-4 xl:grid-cols-2">
                 <section className="rounded-lg border bg-card">

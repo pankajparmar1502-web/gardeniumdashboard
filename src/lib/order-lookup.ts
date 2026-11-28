@@ -13,10 +13,26 @@ export async function findOrdersByRefs(supabase: any, refs: string[]) {
     if (res.error) throw new Error("Unable to match orders. Please retry.");
     for (const o of res.data ?? []) { found.set(o.id, { id: o.id, order_number: o.order_number, awb: o.awb }); matchedRefs.add(String(o[cols[i] as string])); }
   });
+  // Duplicate orders: second/third parcel AWBs live only on parcel labels.
+  const upper = clean.map((r) => r.replace(/\s+/g, "").toUpperCase());
+  const lab = await supabase.from("order_parcel_labels").select("order_number, awb").in("awb", upper);
+  if (lab.error) throw new Error("Unable to match orders. Please retry.");
+  if (lab.data?.length) {
+    const byNo = await supabase.from("orders").select("id, order_number, awb").in("order_number", [...new Set(lab.data.map((l: any) => l.order_number))]);
+    if (byNo.error) throw new Error("Unable to match orders. Please retry.");
+    for (const l of lab.data) {
+      const ref = clean[upper.indexOf(l.awb)] ?? l.awb;
+      for (const o of (byNo.data ?? []).filter((x: any) => x.order_number === l.order_number)) {
+        found.set(`${o.id}:${l.awb}`, { id: o.id, order_number: o.order_number, awb: l.awb });
+        matchedRefs.add(ref);
+      }
+    }
+  }
   for (const ref of clean.filter((r) => !matchedRefs.has(r) && r.length >= 6)) {
     const { data, error } = await supabase.from("orders").select("id, order_number, awb").ilike("raw_pdf_text", `%${ref}%`).limit(20);
     if (error) throw new Error("Unable to match orders. Please retry.");
     for (const o of data ?? []) { found.set(o.id, { ...o, awb: o.awb ?? ref }); matchedRefs.add(ref); }
   }
-  return { orders: [...found.values()], unmatched: clean.filter((r) => !matchedRefs.has(r)) };
+  const orders = [...found.values()].filter((o, _i, all) => !(found.get(o.id) === o && all.some((x) => x !== o && x.id === o.id && x.awb === o.awb)));
+  return { orders, unmatched: clean.filter((r) => !matchedRefs.has(r)) };
 }

@@ -14,6 +14,7 @@ import { dispatchDate, platformOf } from "@/lib/dispatch-report";
 import { Input } from "@/components/ui/input";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
+import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { groupRelated, inRange, istDate, riskRows, sharePercents, tally } from "@/lib/dashboard-stats";
 import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
 import { DuplicateOrders } from "@/components/duplicate-orders";
@@ -43,7 +44,7 @@ function Dashboard() {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
       const all: any[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, ticket_issue, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
+        const { data, error } = await supabase.from("orders").select("id, order_number, awb, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, ticket_issue, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
@@ -62,8 +63,9 @@ function Dashboard() {
         labels.push(...(result.data ?? []));
         if (!result.data || result.data.length < 1000) break;
       }
-      const excluded = activeOrderIds(ex.data ?? [], returns);
-      const live = all.map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
+      const excluded = activeOrderIds(ex.data ?? [], []);
+      // Each distinct tracking ID is one dispatched order; a return removes only its own parcel.
+      const live = expandParcels(all, parcelAwbMap(labels), returns).map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
       const rows = live.filter((o) => inRange(o.d, day, dayTo));
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
@@ -205,7 +207,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
         <table className="w-full text-sm">
           <thead className="sticky top-0 border-b bg-card text-left text-xs text-muted-foreground"><tr>{["Risk", "Seller Account", "Platform", "SKU", "Order Number", "Customer", "City / Pincode", "Payment", "Score", "Ticket"].map((label) => <th key={label} className="px-2 py-2 first:pl-5">{label}</th>)}</tr></thead>
           <tbody>
-            {items.map((x) => { const o = x.row; return (<Fragment key={o.id}>
+            {items.map((x) => { const o = x.row; return (<Fragment key={o.parcel_key ?? o.id}>
               {x.size > 1 && x.first && <tr className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60"><td colSpan={10} className="px-5 py-1.5"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></td></tr>}
               <tr className={`hover:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""} border-b last:border-b-0`}>
                 <td className="whitespace-nowrap px-5 py-2.5"><RiskBadge level={o.risk_level} short />{tag(x)}</td>
@@ -224,7 +226,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
         </table>
       </div>
       <div className="max-h-[480px] divide-y overflow-auto md:hidden">
-        {items.map((x) => { const o = x.row; return (<Fragment key={o.id}>
+        {items.map((x) => { const o = x.row; return (<Fragment key={o.parcel_key ?? o.id}>
           {x.size > 1 && x.first && <div className="border-l-4 border-l-risk-yellow bg-risk-yellow-soft/60 px-4 py-2"><span className="text-xs font-medium">Same customer / address · {x.size} orders</span></div>}
           <Link to="/orders/$id" params={{ id: o.id }} className={`block px-4 py-3 active:bg-muted/50 ${x.size > 1 ? "border-l-4 border-l-risk-yellow bg-risk-yellow-soft/30" : ""}`}>
             <div className="flex items-center justify-between gap-2"><span><RiskBadge level={o.risk_level} short />{tag(x)}</span><span className="font-mono text-xs text-muted-foreground">Score {o.risk_score}</span></div>

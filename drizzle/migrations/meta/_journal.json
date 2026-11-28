@@ -239,6 +239,13 @@
       "when": 1795622499737,
       "tag": "0033_multi_product_inventory_links",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795841445499,
+      "tag": "0034_per_parcel_returns",
+      "breakpoints": true
     }
   ]
 }

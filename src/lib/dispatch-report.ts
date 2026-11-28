@@ -3,7 +3,7 @@ export type DispatchOrder = {
   drive_year?: string | null; drive_month?: string | null;
   drive_platform?: string | null; marketplace?: string | null;
   firm?: string | null; seller_gstin?: string | null; sku?: string | null;
-  product?: string | null; quantity?: number | null;
+  product?: string | null; quantity?: number | null; parcel_awb?: string | null;
 };
 
 const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -33,7 +33,7 @@ export function dispatchDate(row: DispatchOrder): string | null {
 
 export function companyOf(row: DispatchOrder) { return row.firm?.trim() || "Unknown firm"; }
 export function platformOf(row: DispatchOrder) { return row.drive_platform || row.marketplace || "Unknown platform"; }
-function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), row.seller_gstin, platformOf(row), row.order_number || row.id]); }
+function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), row.seller_gstin, platformOf(row), row.order_number || row.id, row.parcel_awb ?? null]); }
 export function orderCount(rows: DispatchOrder[]) { return new Set(rows.map(orderKey)).size; }
 export type DispatchGroup = { date: string; firm: string; gstin: string; platform: string; sku: string; product: string; orders: number; lines: number; units: number };
 

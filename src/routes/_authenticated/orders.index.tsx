@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
+import { expandParcels, parcelAwbMap } from "@/lib/parcels";
+import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { dispatchDate } from "@/lib/dispatch-report";
 
@@ -34,7 +36,12 @@ function Orders() {
     queryFn: async () => {
       const [returns, exclusions] = await Promise.all([qc.fetchQuery(returnsQuery), supabase.from("order_exclusions").select("order_id").is("restored_at", null)]);
       if (exclusions.error) throw exclusions.error;
-      const blocked = [...activeOrderIds(exclusions.data ?? [], returns)].filter((id): id is string => !!id);
+      // A duplicate order stays listed while any of its tracking IDs is still not returned.
+      const retIds = [...new Set(returns.map((r) => r.order_id))];
+      const [labels, retOrders] = await Promise.all([qc.fetchQuery(parcelLabelsQuery), retIds.length ? supabase.from("orders").select("id, order_number, awb").in("id", retIds.slice(0, 2000)) : Promise.resolve({ data: [], error: null })]);
+      if (retOrders.error) throw retOrders.error;
+      const stillLive = new Set(expandParcels(retOrders.data ?? [], parcelAwbMap(labels), returns).map((r) => r.id));
+      const blocked = [...activeOrderIds(exclusions.data ?? [], returns.filter((r) => !stillLive.has(r.order_id)))].filter((id): id is string => !!id);
       let x = supabase.from("orders").select("id, order_number, marketplace, customer_name, city, state, pincode, payment, sku, quantity, risk_score, risk_level, review_status, created_at, cluster_id, drive_path, drive_year, drive_month, drive_platform", { count: "exact" });
       if (flagged) x = x.in("risk_level", ["RED", "YELLOW"]);
       if (blocked.length) x = x.not("id", "in", `(${blocked.join(",")})`);

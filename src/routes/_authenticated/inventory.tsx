@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { expandParcels, parcelAwbMap } from '@/lib/parcels';
+import { parcelLabelsQuery } from '@/lib/parcel-labels-query';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -34,7 +36,7 @@ async function readAll<T>(build: (from: number) => PromiseLike<{ data: unknown; 
   return out;
 }
 
-async function load() {
+async function load(qc0: QueryClient) {
   const [items, links, moves, masters, maps] = await Promise.all([
     readAll<InvItem>(f => supabase.from('inventory_items').select('*').order('name').range(f, f + 999)),
     readAll<InvLink>(f => supabase.from('inventory_sku_links').select('*').range(f, f + 999)),
@@ -44,26 +46,42 @@ async function load() {
   ]);
   let usage: InvUsage[] = [];
   if (items.length && links.length) {
-    type OrderRow = { id: string; order_number: string; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null };
-    const [orders, excl, rets] = await Promise.all([
+    type OrderRow = { id: string; order_number: string; awb: string | null; parcel_awb?: string | null; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null };
+    const [orders, excl, rets, labels] = await Promise.all([
       readAll<OrderRow>(f =>
-        supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').not('drive_path', 'is', null).range(f, f + 999)),
+        supabase.from('orders').select('id,order_number,awb,sku,quantity,drive_path,drive_year,drive_month,drive_platform').not('drive_path', 'is', null).range(f, f + 999)),
       readAll<{ order_id: string | null }>(f => supabase.from('order_exclusions').select('order_id').is('restored_at', null).range(f, f + 999)),
-      readAll<{ order_id: string; condition: string | null; returned_at: string }>(f => supabase.from('order_returns').select('order_id,condition,returned_at').is('restored_at', null).range(f, f + 999)),
+      readAll<{ order_id: string; awb: string | null; condition: string | null; returned_at: string }>(f => supabase.from('order_returns').select('order_id,awb,condition,returned_at').is('restored_at', null).range(f, f + 999)),
+      qc0.fetchQuery(parcelLabelsQuery),
     ]);
+    const awbMap = parcelAwbMap(labels);
     const ex = new Set(excl.map(e => e.order_id));
-    const rt = new Map(rets.map(r => [r.order_id, { condition: r.condition ?? 'None', returnedOn: istDate(r.returned_at) }]));
+    const retsBy = new Map<string, typeof rets>();
+    for (const r of rets) retsBy.set(r.order_id, [...(retsBy.get(r.order_id) ?? []), r]);
+    // Each tracking ID is a dispatched parcel; match each return to its own parcel (by AWB, else the next free parcel).
+    const parcelUsage = (list: OrderRow[]) => {
+      const byId = new Map<string, OrderRow[]>();
+      for (const p of expandParcels(list, awbMap)) byId.set(p.id, [...(byId.get(p.id) ?? []), p]);
+      const out: { o: OrderRow; r: (typeof rets)[number] | undefined }[] = [];
+      for (const [id, parcels] of byId) {
+        const pending = [...(retsBy.get(id) ?? [])];
+        const paired = parcels.map(p => { const i = pending.findIndex(r => (r.awb ?? '').toUpperCase() === (p.parcel_awb ?? '')); return { o: p as OrderRow, r: i >= 0 ? pending.splice(i, 1)[0] : undefined }; });
+        for (const p of paired) if (!p.r && pending.length) p.r = pending.shift();
+        out.push(...paired);
+      }
+      return out;
+    };
     const map = new Map(maps.map(m => [m.raw_sku.trim(), m.master_code]));
-    const toUsage = (o: OrderRow): InvUsage => { const raw = (o.sku ?? '').trim(); const r = rt.get(o.id); return { sku: map.get(raw) ?? raw, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: r ? r.condition : null, returnedOn: r ? r.returnedOn : null }; };
-    usage = orders.map(toUsage);
+    const toUsage = ({ o, r }: { o: OrderRow; r: (typeof rets)[number] | undefined }): InvUsage => { const raw = (o.sku ?? '').trim(); return { sku: map.get(raw) ?? raw, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: r ? r.condition ?? 'None' : null, returnedOn: r ? istDate(r.returned_at) : null }; };
+    usage = parcelUsage(orders).map(toUsage);
     // Returns of older orders (dispatched before tracking started) are not in the recent-orders set above;
     // load them too so their physical return still adds stock back.
     const known = new Set(orders.map(o => o.id));
     const missing = rets.map(r => r.order_id).filter(id => !known.has(id));
     for (let i = 0; i < missing.length; i += 200) {
-      const { data, error } = await supabase.from('orders').select('id,order_number,sku,quantity,drive_path,drive_year,drive_month,drive_platform').in('id', missing.slice(i, i + 200));
+      const { data, error } = await supabase.from('orders').select('id,order_number,awb,sku,quantity,drive_path,drive_year,drive_month,drive_platform').in('id', missing.slice(i, i + 200));
       if (error) throw error;
-      usage.push(...((data ?? []) as OrderRow[]).map(toUsage));
+      usage.push(...parcelUsage((data ?? []) as OrderRow[]).map(toUsage));
     }
   }
   return { items, links, moves, masters, usage };
@@ -73,7 +91,7 @@ const fmt = (n: number, unit: string) => `${Number(n.toFixed(3))} ${unit}`;
 
 function InventoryPage() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['inventory'], queryFn: load });
+  const q = useQuery({ queryKey: ['inventory'], queryFn: () => load(qc) });
   const [tab, setTab] = useState<'stock' | 'skus' | 'history'>('stock');
   const [itemDlg, setItemDlg] = useState<InvItem | 'new' | null>(null);
   const [moveDlg, setMoveDlg] = useState<{ item: InvItem; kind: 'purchase' | 'adjust' | 'damage' } | null>(null);

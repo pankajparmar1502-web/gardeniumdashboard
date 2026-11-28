@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { expandParcels, parcelAwbMap } from "@/lib/parcels";
+import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { receiptSkuStats, returnPercent, formatReturnPercent } from "@/lib/return-receipts";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { createSkuResolver } from "@/lib/sku-resolution";
@@ -38,10 +40,11 @@ function SkuMappingPage() {
     return [...counts.entries()].map(([sku, n]) => ({ sku, n })).sort((a, b) => b.n - a.n);
   }, staleTime: 10 * 60_000 });
   const retStats = useQuery({ queryKey: ["sku_customer_return_pct"], staleTime: 5 * 60_000, queryFn: async () => {
-    const orders: { id: string; sku: string | null; marketplace: string; firm: string | null; day: string | null }[] = [];
+    const awbMap = parcelAwbMap(await qc.fetchQuery(parcelLabelsQuery));
+    const orders: { id: string; sku: string | null; marketplace: string; firm: string | null; day: string | null; parcels: number }[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from("orders").select("id, order_number, sku, marketplace, firm, drive_path, drive_year, drive_month").not("sku", "is", null).range(from, from + 999);
-      if (error) throw error; for (const o of data ?? []) orders.push({ id: o.id, sku: o.sku, marketplace: o.marketplace, firm: o.firm, day: dispatchDate(o as any) }); if (!data || data.length < 1000) break;
+      const { data, error } = await supabase.from("orders").select("id, order_number, awb, sku, marketplace, firm, drive_path, drive_year, drive_month").not("sku", "is", null).range(from, from + 999);
+      if (error) throw error; for (const o of data ?? []) orders.push({ id: o.id, sku: o.sku, marketplace: o.marketplace, firm: o.firm, day: dispatchDate(o as any), parcels: expandParcels([o], awbMap).length }); if (!data || data.length < 1000) break;
     }
     const ret: { order_id: string; returned_at: string }[] = [];
     for (let from = 0; ; from += 1000) {
