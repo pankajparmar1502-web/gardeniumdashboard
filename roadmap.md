@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Flipkart quantity-prefixed SKUs
+- [x] Strip `N QTY - ` from parsed Flipkart SKUs and use it as a quantity fallback.
+- [x] Clean the 29 affected historical orders and 27 matching parcel labels without changing quantities; zero affected values remain.
+- [x] 33 focused tests pass; signed-in Order Details shows real order OD339261758016932100 as `6INCH10*`, quantity 10, with no browser errors.
+
 ## Meesho catalog category management
 - [x] Add category column and quick category editing, plus filtered multi-selection and bulk category shifts.
 - [x] Add reviewed auto-categorization from Master SKUs/staff mappings for uncategorized rows, preserving manual categories and listing/Pending rules.

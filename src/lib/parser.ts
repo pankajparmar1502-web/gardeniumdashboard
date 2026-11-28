@@ -122,6 +122,19 @@ export function parseFlipkartSection(text: string, pageNumber: number): ParsedOr
   const idM = text.match(/Invoice Date:\s*([0-9-]+,\s*[0-9:]+)\s*\n?\s*(AM|PM)?/i);
   const totalM = text.match(/TOTAL PRICE:\s*([0-9.,]+)/i);
   const qtyTotal = text.match(/TOTAL QTY:\s*(\d+)/i);
+  const rawSku = skuM?.[1]?.trim() ?? null;
+  const skuQuantity = rawSku?.match(/^(\d+)\s*QTY\s*-\s*/i)?.[1];
+  const sku = rawSku?.replace(/^\d+\s*QTY\s*-\s*/i, "").trim() || null;
+  const totalQuantity = parseInt(qtyTotal?.[1] ?? "", 10);
+  const columnQuantity = parseInt(skuM?.[3] ?? "", 10);
+  const prefixQuantity = skuQuantity ? parseInt(skuQuantity, 10) : null;
+  const quantity = Number.isFinite(totalQuantity) && totalQuantity > 0
+    ? totalQuantity
+    : Number.isFinite(columnQuantity) && columnQuantity > 1
+      ? columnQuantity
+      : prefixQuantity && prefixQuantity > 0
+        ? prefixQuantity
+        : Number.isFinite(columnQuantity) && columnQuantity > 0 ? columnQuantity : 1;
   // full product name from invoice if present
   let product = skuM?.[2]?.trim() ?? null;
   const invProd = text.match(/Value IGST CESS Total\s*\n([\s\S]+?)\n\s*(?:HSN:|\|)/i);
@@ -155,9 +168,9 @@ export function parseFlipkartSection(text: string, pageNumber: number): ParsedOr
     customer_name: name,
     address_raw: addrLines.join(" ").replace(/\s+/g, " ").replace(/,{2,}/g, ",").trim() || null,
     city, state, pincode,
-    sku: skuM?.[1]?.trim() ?? null,
+    sku,
     product,
-    quantity: parseInt(qtyTotal?.[1] ?? skuM?.[3] ?? "1", 10) || 1,
+    quantity,
     amount: totalM ? parseFloat(totalM[1]!.replace(/,/g, "")) : null,
     purchase_order_number: poM?.[1] ?? null,
     size: sizeM?.[1]?.trim() || null,
