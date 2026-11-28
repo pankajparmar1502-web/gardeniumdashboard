@@ -4,6 +4,7 @@ export type DispatchOrder = {
   drive_platform?: string | null; marketplace?: string | null;
   firm?: string | null; seller_gstin?: string | null; sku?: string | null;
   product?: string | null; quantity?: number | null; parcel_awb?: string | null;
+  amount?: number | null;
 };
 
 const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -35,7 +36,7 @@ export function companyOf(row: DispatchOrder) { return row.firm?.trim() || "Unkn
 export function platformOf(row: DispatchOrder) { return row.drive_platform || row.marketplace || "Unknown platform"; }
 function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), row.seller_gstin, platformOf(row), row.order_number || row.id, row.parcel_awb ?? null]); }
 export function orderCount(rows: DispatchOrder[]) { return new Set(rows.map(orderKey)).size; }
-export type DispatchGroup = { date: string; firm: string; gstin: string; platform: string; sku: string; product: string; orders: number; lines: number; units: number };
+export type DispatchGroup = { date: string; firm: string; gstin: string; platform: string; sku: string; product: string; orders: number; lines: number; units: number; amount: number };
 
 export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "master"): DispatchGroup[] {
   const groups = new Map<string, { row: DispatchGroup; ids: Set<string> }>();
@@ -43,9 +44,10 @@ export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "mas
     const date = dispatchDate(r) ?? "Date missing", firm = companyOf(r), platform = platformOf(r);
     const gstin = r.seller_gstin || "—", sku = r.sku?.trim() || "SKU missing";
     const key = JSON.stringify(mode === "master" ? [sku] : mode === "date" ? [date, firm, gstin, platform] : [firm, gstin, platform, sku]);
-    const g = groups.get(key) ?? { row: { date, firm, gstin, platform, sku, product: r.product || "—", orders: 0, lines: 0, units: 0 }, ids: new Set<string>() };
+    const g = groups.get(key) ?? { row: { date, firm, gstin, platform, sku, product: r.product || "—", orders: 0, lines: 0, units: 0, amount: 0 }, ids: new Set<string>() };
     g.ids.add(orderKey(r)); g.row.orders = g.ids.size; g.row.lines++;
     g.row.units += Number(r.quantity) || 0;
+    g.row.amount += Number(r.amount) || 0;
     groups.set(key, g);
   }
   return [...groups.values()].map((g) => g.row).sort((a, b) => mode === "date"

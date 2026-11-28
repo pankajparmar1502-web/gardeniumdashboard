@@ -18,6 +18,7 @@ import { dispatchDate } from "@/lib/dispatch-report";
 import { lastDays } from "@/lib/dashboard-stats";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
+import { DispatchRanking } from "@/components/dispatch-ranking";
 import { QuickReturnTab } from "@/components/quick-return-tab";
 import { ExclusionsTab } from "@/components/exclusions-tab";
 import { exclusionsQuery } from "@/lib/exclusions-query";
@@ -251,7 +252,12 @@ function Reports() {
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={orderRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>
-            <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} /></TabsContent>
+            <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} />
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <DispatchRanking title="Top SKU" subtitle="Highest selling SKUs in the selected dispatch dates" rows={summary.byProduct.slice(0, 10).map(([name, v]) => ({ name, ...v }))} color="var(--dispatch-flipkart)" />
+                <DispatchRanking title="Top state" subtitle="Where the dispatched parcels landed" rows={summary.byState.slice(0, 10).map(([name, v]) => ({ name, ...v }))} color="var(--dispatch-meesho)" />
+              </div>
+            </TabsContent>
             <TabsContent value="sku">
               <Tabs value={skuView} onValueChange={setSkuView}>
                 <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="company">Company-wise SKU</TabsTrigger><TabsTrigger value="master">Master SKU Packing List</TabsTrigger></TabsList>
@@ -325,8 +331,6 @@ function Reports() {
                 <Breakdown title="By platform" rows={summary.byPlatform} />
                 <Breakdown title="By firm" rows={summary.byFirm} />
                 <Breakdown title="By day" rows={summary.byDay} bars />
-                <Breakdown title="Top SKU" rows={summary.byProduct.slice(0, 20)} />
-                <Breakdown title="By state" rows={summary.byState.slice(0, 20)} />
               </div>
             </TabsContent>
           </Tabs>

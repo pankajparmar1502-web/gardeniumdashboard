@@ -90,3 +90,6 @@
 - [x] Remove "Detailed Breakdown" toggle and its table view
 - [x] Restore "Daily table" matrix toggle, bar-click date opening and the selected-date breakdown table (user asked for them back)
 - [x] Keep Daily dispatch trend + firm-wise summary graphs
+- [x] Remove "Daily table" toggle, matrix table and firm list below the firm graph (user changed mind, screenshot)
+- [x] Add Amount (₹) everywhere date-wise dispatch shows Orders/Units: trend tooltip, firm graph tooltip/totals, selected-date breakdown, exports
+- [x] Move Top SKU and Top state out of the Report tab into Date-wise dispatch as unique visual rankings (bar graph + ranked list, Orders/Units/Amount toggle)

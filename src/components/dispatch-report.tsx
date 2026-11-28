@@ -48,6 +48,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
         ["Report", title], ...(mode === "master" ? [["Category", cat === "ALL" ? "All" : cat]] : []), ["Folders", scope], ["Dispatch date range", `${from} to ${to}`], ["Payment", payment], ["Search", search],
         ["Generated", new Date().toISOString()], ["Orders", orderCount(rows)],
         ["Units", rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)],
+        ["Amount", rows.reduce((n, r) => n + (Number(r.amount) || 0), 0)],
         ["Dated dispatch orders", orderCount(dated)],
         ...days.map((day) => [`Dispatch ${day.date}`, `${day.orders} orders / ${day.units} units`]),
         ["Missing Drive date", `${orderCount(missing)} orders; no dispatch date assumed`],
