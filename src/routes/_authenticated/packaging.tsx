@@ -84,14 +84,14 @@ function PackagingPage() {
         <Select value={status} onValueChange={v => { setStatus(v); setPage(0); }}><SelectTrigger aria-label="Packaging status" className="w-44"><SelectValue /></SelectTrigger><SelectContent>{['All', 'Saved', 'Not set'].map(s => <SelectItem key={s} value={s}>{s === 'All' ? 'All packaging' : s}</SelectItem>)}</SelectContent></Select>
       </div>
       <div className="overflow-x-auto rounded-md border bg-card">
-        <table className="w-full min-w-[1100px] text-sm"><thead className="bg-muted text-left"><tr>{['SKU', 'Category', ...MATERIAL_KINDS.map(k => MATERIAL_LABELS[k]), 'Meesho final cost', 'Flipkart final cost', ''].map((h, i) => <th key={i} className="p-3 font-medium">{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[1100px] text-sm"><thead className="bg-muted text-left"><tr>{['SKU', 'Category', 'Meesho final cost', 'Flipkart final cost', ...MATERIAL_KINDS.map(k => MATERIAL_LABELS[k]), ''].map((h, i) => <th key={i} className="p-3 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.slice(page * 25, page * 25 + 25).map(r => {
             const recipe = recipes.get(r.sku);
             const items = recipe?.items ?? [];
             return <tr key={r.sku} className="border-t"><td className="max-w-64 break-words p-3 font-mono">{r.sku}</td><td className="p-3">{r.category}</td>
-              {MATERIAL_KINDS.map(k => <td key={k} className="whitespace-nowrap p-3">{detail(items, k)}</td>)}
               <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'meesho')) : 'Not set'}</td>
               <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'flipkart')) : 'Not set'}</td>
+              {MATERIAL_KINDS.map(k => <td key={k} className="whitespace-nowrap p-3">{detail(items, k)}</td>)}
               <td className="p-3"><Button size="sm" variant="outline" aria-label={`Edit packaging ${r.sku}`} onClick={() => setEditing(r.sku)}><Pencil className="mr-1 h-3 w-3" />{recipe ? 'Edit' : 'Fill'}</Button></td></tr>;
           })}{!rows.length && <tr><td colSpan={10} className="p-8 text-center text-muted-foreground">No SKUs found.</td></tr>}</tbody>
         </table>
