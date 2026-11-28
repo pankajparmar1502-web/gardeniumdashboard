@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { pendingMasters, resolveListingSku, listingMismatchReason, listingCount } from "@/lib/catalog-listing";
+import { pendingMasters, resolveListingSku, listingMismatchReason, listingCount, filterCatalogRows } from "@/lib/catalog-listing";
 import { autoCategoryChanges, categoryPatch, selectedCategoryChanges, type CategoryChange } from "@/lib/catalog-categories";
 import { useMemo, useState } from "react";
 import { Upload, Pencil, FileSpreadsheet, FileText, WandSparkles, ArrowRight } from "lucide-react";
@@ -36,6 +36,7 @@ function MeeshoCatalog() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("ALL");
+  const [mismatchOnly, setMismatchOnly] = useState(false);
   const [cat, setCat] = useState("ALL");
   const [editing, setEditing] = useState<Tables<"meesho_catalog_items"> | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -67,12 +68,12 @@ function MeeshoCatalog() {
   } });
   const pending = useMemo(() => pendingMasters(masters.data ?? [], items.data ?? [], firm === ALL_ACCOUNTS ? null : firm).filter(m => (cat === "ALL" || m.category === cat) && (!q.trim() || m.code.toLowerCase().includes(q.trim().toLowerCase()))), [masters.data, items.data, firm, cat, q]);
   const inCat = useMemo(() => (items.data ?? []).filter(r => cat === "ALL" || categoryOf(r) === cat), [items.data, cat]);
-  const mismatchCount = useMemo(() => (masters.data ? inCat.filter(r => !resolveListingSku(r.sku, masters.data).valid).length : 0), [inCat, masters.data]);
   const showPending = status === "Pending";
-  const showMismatch = status === "SKU Mismatch";
+  const showMismatch = mismatchOnly;
   const summary = useMemo(() => catalogSummary(inCat), [inCat]);
-  const rows = useMemo(() => { const s = q.trim().toLowerCase();
-    return inCat.filter((r) => (status === "ALL" || status === "SKU Mismatch" || r.catalog_status === status) && (status !== "SKU Mismatch" || (masters.data ? !resolveListingSku(r.sku, masters.data).valid : false)) && (!s || [r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s)))); }, [inCat, q, status, masters.data]);
+  const statusRows = useMemo(() => filterCatalogRows(inCat, { status, mismatchOnly: false, query: q, masters: masters.data ?? null }), [inCat, status, q, masters.data]);
+  const mismatchCount = useMemo(() => { const m = masters.data; return m ? statusRows.filter(r => !resolveListingSku(r.sku, m).valid).length : 0; }, [statusRows, masters.data]);
+  const rows = useMemo(() => filterCatalogRows(inCat, { status, mismatchOnly, query: q, masters: masters.data ?? null }), [inCat, status, mismatchOnly, q, masters.data]);
   const selectedRows = rows.filter(r => selected.has(r.id));
   const autoChanges = useMemo(() => autoCategoryChanges(rows, masters.data ?? [], mappings.data ?? []), [rows, masters.data, mappings.data]);
   const toggleRow = (id: string, checked: boolean) => setSelected(previous => {
@@ -107,7 +108,7 @@ function MeeshoCatalog() {
   };
   const exportCat = async (format: "xlsx" | "pdf") => {
     if (showPending ? !pending.length : !rows.length) { toast.error("No catalog items to export"); return; }
-    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], showPending ? pending.map(m => [firm, m.code, m.category, "Pending", ""]) : rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.catalog_id ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
+    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], showPending ? pending.map(m => [firm, m.code, m.category, "Pending", ""]) : rows.map((r) => [r.firm_name, r.sku, categoryOf(r), r.catalog_status ?? "", r.catalog_id ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", mismatchOnly ? `${status === "ALL" ? "All" : status} + SKU Mismatch` : status], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
   };
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -123,7 +124,7 @@ function MeeshoCatalog() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant={showPending ? "default" : "outline"} onClick={() => setStatus(showPending ? "ALL" : "Pending")}>Pending ({pending.length})</Button>
-          <Button variant={showMismatch ? "default" : "outline"} onClick={() => setStatus(showMismatch ? "ALL" : "SKU Mismatch")}>SKU Mismatch ({mismatchCount})</Button>
+          <Button variant={showMismatch ? "default" : "outline"} onClick={() => setMismatchOnly(v => !v)}>SKU Mismatch ({mismatchCount})</Button>
         </div>
         <div className="flex flex-wrap gap-1">{["ALL", ...CATEGORIES].map(c => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => { setCat(c); setSelected(new Set()); }}>{c === "ALL" ? "All Categories" : c}</Button>)}</div>
         <div className="flex flex-wrap items-end gap-3 border-y py-4">
@@ -131,7 +132,7 @@ function MeeshoCatalog() {
             <Select value={firm} onValueChange={v => { setFirm(v); setSelected(new Set()); }}><SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value={ALL_ACCOUNTS}>{ALL_ACCOUNTS}</SelectItem>{FIRMS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label htmlFor="ms-q">Search</Label><Input id="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, catalog ID or product" className="w-64" /></div>
-          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem><SelectItem value="Pending">Pending — not listed</SelectItem><SelectItem value="SKU Mismatch">SKU Mismatch</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Status</Label><Select value={status} onValueChange={setStatus}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All</SelectItem><SelectItem value="Pending">Pending — not listed</SelectItem>{EDIT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-sm text-muted-foreground">{items.data?.length ?? 0} SKUs · Last import: {last ? fmt(last) : "never"}</div>
         </div>
         {isStaff && !showPending && <div className="flex flex-wrap items-center gap-3 border-b pb-4">

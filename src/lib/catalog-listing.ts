@@ -18,6 +18,20 @@ export function pendingMasters(masters: { code: string; category: string }[], li
   return masters.filter(m => !listed.has(m.code));
 }
 
+/** Listing-table filter: status and SKU-mismatch combine instead of replacing each other. */
+export function filterCatalogRows<T extends { sku: string; catalog_status?: string | null; catalog_id?: string | null; product_name?: string | null }>(
+  rows: T[],
+  opts: { status: string; mismatchOnly: boolean; query: string; masters: { code: string; category: string }[] | null },
+): T[] {
+  const s = opts.query.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (opts.status !== "ALL" && opts.status !== "Pending" && r.catalog_status !== opts.status) return false;
+    if (opts.mismatchOnly && !(opts.masters && !resolveListingSku(r.sku, opts.masters).valid)) return false;
+    if (s && ![r.sku, r.catalog_id, r.product_name].some((v) => v?.toLowerCase().includes(s))) return false;
+    return true;
+  });
+}
+
 /** A variation row is still one listing; never collapse V or * rows. */
 export const listingCount = (rows: { sku: string }[]) => rows.length;
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
