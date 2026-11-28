@@ -51,6 +51,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-dispatch-flipkart: var(--dispatch-flipkart);
+  --color-dispatch-meesho: var(--dispatch-meesho);
+  --color-dispatch-other: var(--dispatch-other);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -109,6 +112,9 @@
   --chart-3: oklch(0.55 0.13 150);
   --chart-4: oklch(0.45 0.08 245);
   --chart-5: oklch(0.6 0.05 255);
+  --dispatch-flipkart: oklch(0.55 0.15 250);
+  --dispatch-meesho: oklch(0.6 0.18 350);
+  --dispatch-other: oklch(0.62 0.14 75);
   --sidebar: oklch(0.24 0.04 155);
   --sidebar-foreground: oklch(0.9 0.02 120);
   --sidebar-primary: oklch(0.78 0.12 85);

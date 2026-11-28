@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Date-wise dispatch presentation
+- [x] Add stacked daily graph, one-row-per-date platform/firm matrix and expandable daily breakdown without changing dispatch rules.
+- [x] Preserve detailed view and export current summary; 17 focused tests pass, signed-in real seven-day/Today reports, Orders/Units toggle, daily expansion, CSV download and desktop/mobile layouts verified.
+
 ## Flipkart quantity-prefixed SKUs
 - [x] Strip `N QTY - ` from parsed Flipkart SKUs and use it as a quantity fallback.
 - [x] Clean the 29 affected historical orders and 27 matching parcel labels without changing quantities; zero affected values remain.
