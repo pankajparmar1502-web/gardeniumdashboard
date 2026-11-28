@@ -1,6 +1,7 @@
 # Roadmap — Order Risk Detection Dashboard
 
 ## Date-wise dispatch presentation
+- [x] Replace default wide daily summary with firm comparison graph, date/Orders/Units selectors and readable totals; optional daily table retained, 13 focused tests pass and signed-in desktop/mobile date selection and totals verified.
 - [x] Add stacked daily graph, one-row-per-date platform/firm matrix and expandable daily breakdown without changing dispatch rules.
 - [x] Preserve detailed view and export current summary; 17 focused tests pass, signed-in real seven-day/Today reports, Orders/Units toggle, daily expansion, CSV download and desktop/mobile layouts verified.
 
