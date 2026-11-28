@@ -4,7 +4,7 @@ export function validateMasterEdit(code: string, category: string, original: str
   const normalized = code.trim().replace(/\s+/g, " ");
   if (!normalized || normalized.length > 300) throw new Error("Master SKU 1–300 characters ka hona chahiye");
   if (!SKU_CATEGORIES.includes(category)) throw new Error("Sahi category chunein");
-  if (masters.some(m => m.code !== original && m.code.trim().replace(/\s+/g, " ").toUpperCase() === normalized.toUpperCase())) throw new Error("Yeh Master SKU pehle se hai; alag naam chunein");
+  if (masters.some(m => m.code !== original && m.code.replace(/\s+/g, "").toUpperCase() === normalized.replace(/\s+/g, "").toUpperCase())) throw new Error("Yeh Master SKU pehle se hai; alag naam chunein");
   return { code: normalized, category };
 }
 

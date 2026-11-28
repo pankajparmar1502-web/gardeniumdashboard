@@ -19,3 +19,11 @@ describe("global case and spacing SKU resolution", () => {
     expect(resolve("(M) LEKA 450").code).toBe("(M) LEKA 450");
   });
 });
+
+import { resolveListingSku } from "@/lib/catalog-listing";
+import { describe as d2, it as i2, expect as e2 } from "vitest";
+d2("missing space", () => {
+  i2("(S)TVR matches (S) TVR", () => {
+    e2(resolveListingSku("(S)TVR", [{ code: "(S) TVR", category: "Seeds" }]).valid).toBe(true);
+  });
+});

@@ -3,7 +3,7 @@ type SkuMapping = { raw_sku: string; master_code: string };
 
 // Cosmetic whitespace/case differences are equivalent everywhere; pack sizes
 // and suffixes still require the staff's explicit mapping.
-export const skuIdentity = (sku: string) => sku.trim().replace(/\s+/g, " ").toUpperCase();
+export const skuIdentity = (sku: string) => sku.replace(/\s+/g, "").toUpperCase();
 
 export function createSkuResolver(masters: MasterSku[], mappings: SkuMapping[]) {
   const masterByKey = new Map(masters.map((m) => [skuIdentity(m.code), m]));
