@@ -24,8 +24,13 @@ function download(blob: Blob, name: string) {
 
 const cell = (v: unknown) => (v == null ? "" : String(v));
 
+/** Prefix text cells starting with formula characters so spreadsheets show them as text. */
+export function safeCell(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+}
+
 export function exportCsv(rows: ExportRow[], name: string) {
-  const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const esc = (raw: string) => { const s = safeCell(raw); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [COLUMNS.map((c) => c.label).join(","), ...rows.map((r) => COLUMNS.map((c) => esc(cell(r[c.key]))).join(","))];
   download(new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `${name}.csv`);
 }
@@ -58,7 +63,7 @@ export async function exportPdf(rows: ExportRow[], summary: (string | number)[][
 export async function exportSummaryTable(format: "csv" | "xlsx" | "pdf", columns: string[], rows: (string | number)[][], summary: (string | number)[][], title: string, name: string) {
   const data = [columns, ...rows];
   if (format === "csv") {
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const esc = (v: string | number) => `"${(typeof v === "number" ? String(v) : safeCell(v)).replace(/"/g, '""')}"`;
     download(new Blob(["\uFEFF" + [...summary, [], ...data].map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }), `${name}.csv`);
   } else if (format === "xlsx") {
     const XLSX = await import("xlsx");
