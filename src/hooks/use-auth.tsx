@@ -16,7 +16,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (s) {
         setTimeout(async () => {
           await supabase.from("profiles").upsert({ id: s.user.id, email: s.user.email ?? null });
-          await supabase.rpc("claim_first_admin");
           const { data } = await supabase.from("user_roles").select("role").eq("user_id", s.user.id);
           setRoles((data ?? []).map((r) => r.role));
           setLoading(false);
