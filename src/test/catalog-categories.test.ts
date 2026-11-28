@@ -21,12 +21,13 @@ describe("Meesho category changes", () => {
   it("preserves manual categories and already detected categories", () => {
     expect(autoCategoryChanges([{ id: "a", sku: "COCOCHP4.5", is_manual_category: true, category: "Plants" }, { id: "b", sku: "(S) X" }], masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }])).toEqual([]);
   });
-  it("does not infer aliases or alter mismatch and Pending naming rules", () => {
+  it("uses explicit aliases without changing other mismatch and Pending naming rules", () => {
     const rows = [{ id: "a", sku: "COCOCHP4.5", firm_name: "Baghban Mart" }];
     const changes = autoCategoryChanges(rows, masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }]);
     expect(changes).toHaveLength(1);
     expect(resolveListingSku(rows[0]?.sku ?? "", masters).valid).toBe(false);
     expect(pendingMasters(masters, rows, "Baghban Mart")).toEqual(masters);
-    expect(autoCategoryChanges([{ id: "x", sku: "cocochp4.5" }], masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }])).toEqual([]);
+    expect(autoCategoryChanges([{ id: "x", sku: "cocochp4.5" }], masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }]))
+      .toEqual([{ id: "x", sku: "cocochp4.5", category: "Media" }]);
   });
 });

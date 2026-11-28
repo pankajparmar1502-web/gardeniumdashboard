@@ -11,7 +11,7 @@ import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { receiptSkuStats, returnPercent, formatReturnPercent } from "@/lib/return-receipts";
 import { dispatchDate } from "@/lib/dispatch-report";
-import { createSkuResolver } from "@/lib/sku-resolution";
+import { createCaseSkuResolver, createSkuResolver, skuCaseIdentity } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { matchesSkuAccount, SKU_CATEGORIES, validateMasterEdit } from "@/lib/master-sku-edit";
@@ -85,10 +85,10 @@ function SkuMappingPage() {
   const [editing, setEditing] = useState<Master | null>(null);
   const [editCode, setEditCode] = useState(""); const [editCat, setEditCat] = useState("Seeds"); const [saving, setSaving] = useState(false);
 
-  const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => m.code.toUpperCase())), [masters.data]);
-  const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => m.raw_sku)), [maps.data]);
+  const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => skuCaseIdentity(m.code))), [masters.data]);
+  const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => skuCaseIdentity(m.raw_sku))), [maps.data]);
   const ql = q.trim().toLowerCase();
-  const unmatched = (orderSkus.data ?? []).filter((r) => !masterSet.has(r.sku.toUpperCase()) && !mapSet.has(r.sku) && r.sku.toLowerCase().includes(ql));
+  const unmatched = (orderSkus.data ?? []).filter((r) => !masterSet.has(skuCaseIdentity(r.sku)) && !mapSet.has(skuCaseIdentity(r.sku)) && r.sku.toLowerCase().includes(ql));
   const countOf = (s: string) => orderSkus.data?.find((r) => r.sku === s)?.n ?? 0;
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
@@ -154,10 +154,10 @@ function SkuMappingPage() {
 
   const PLATS = ["Meesho", "Flipkart", "Amazon"] as const;
   const catOf = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
+  const resolveCaseSku = useMemo(() => createCaseSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
   const returnRowsAll = useMemo(() => {
-    const mapTo = new Map((maps.data ?? []).map(m => [m.raw_sku, m.master_code]));
-    return receiptSkuStats(retStats.data?.orders ?? [], retStats.data?.ret ?? [], raw => mapTo.get(raw) ?? raw, dFrom, dTo);
-  }, [retStats.data, maps.data, dFrom, dTo]);
+    return receiptSkuStats(retStats.data?.orders ?? [], retStats.data?.ret ?? [], raw => resolveCaseSku(raw).code, dFrom, dTo);
+  }, [retStats.data, resolveCaseSku, dFrom, dTo]);
   const returnRows = useMemo(() => returnRowsAll.filter(x => x.sku.toLowerCase().includes(ql) && (rCat === "All" || catOf.get(x.sku) === rCat)).sort((a,b) => { const av = (x: typeof a) => returnPercent(x.r["All"]) ?? -1; return sort === "high" ? av(b) - av(a) : av(a) - av(b); }), [returnRowsAll, ql, rCat, catOf, sort]);
   const catSummary = useMemo(() => {
     const out: Record<string, [number, number]> = {};
@@ -165,11 +165,10 @@ function SkuMappingPage() {
     return out;
   }, [returnRowsAll, catOf]);
   const masterOrders = useMemo(() => {
-    const mapTo = new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code]));
     const n = new Map<string, number>();
-    for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day) || !matchesSkuAccount(o, masterFirm, masterPlatform)) continue; const raw = (o.sku ?? "").trim(); const k = mapTo.get(raw) ?? raw; n.set(k, (n.get(k) ?? 0) + 1); }
+    for (const o of retStats.data?.orders ?? []) { if (!inRange(o.day) || !matchesSkuAccount(o, masterFirm, masterPlatform)) continue; const raw = (o.sku ?? "").trim(); const k = resolveCaseSku(raw).code; n.set(k, (n.get(k) ?? 0) + 1); }
     return n;
-  }, [retStats.data, maps.data, dFrom, dTo, masterFirm, masterPlatform]);
+  }, [retStats.data, resolveCaseSku, dFrom, dTo, masterFirm, masterPlatform]);
   const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
   const resolveSku = useMemo(() => createSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
   const settleBase = useMemo(() => {

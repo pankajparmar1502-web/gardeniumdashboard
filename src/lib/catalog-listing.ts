@@ -2,9 +2,11 @@
 export function resolveListingSku(sku: string, masters: { code: string; category: string }[]) {
   const exact = masters.find(m => m.code === sku);
   if (exact) return { master: exact, suffix: '', valid: true };
+  const caseMatch = masters.find(m => m.code.toUpperCase() === sku.toUpperCase());
+  if (caseMatch) return { master: caseMatch, suffix: '', valid: true };
   for (const suffix of ['V*', '*', 'V']) {
-    if (!sku.endsWith(suffix)) continue;
-    const master = masters.find(m => m.code === sku.slice(0, -suffix.length));
+    if (!sku.toUpperCase().endsWith(suffix)) continue;
+    const master = masters.find(m => m.code.toUpperCase() === sku.slice(0, -suffix.length).toUpperCase());
     if (master) return { master, suffix, valid: true };
   }
   return { master: null, suffix: '', valid: false };
@@ -56,9 +58,6 @@ export function listingMismatchReason(sku: string, masters: { code: string; cate
     const fixed = squash(sku);
     if (resolveListingSku(fixed, masters).valid) return `Extra space hai — "${fixed}" likhein.`;
   }
-  const lower = sku.toLowerCase();
-  const caseHit = masters.find(m => lower === m.code.toLowerCase() || ['v*', '*', 'v'].some(x => lower === (m.code + x).toLowerCase()));
-  if (caseHit) return `Capital/small letter alag hai — Master SKU "${caseHit.code}" hai.`;
   const base = squash(sku).replace(/\s*(V\*|\*|V)$/, '').replace(/\*/g, '').trim();
   const prefix = base.match(/^\([^)]+\)/)?.[0];
   let best: { code: string; d: number } | null = null;

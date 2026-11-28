@@ -27,6 +27,10 @@ describe("catalog row filter", () => {
     expect(filterCatalogRows(rows, { status: "Active", mismatchOnly: true, query: "pot", masters })).toEqual([]);
   });
 
+  it("does not treat capital/small-letter differences as mismatch", () => {
+    expect(filterCatalogRows([{ sku: "(s) bt", catalog_status: "Active" }], { status: "ALL", mismatchOnly: true, query: "", masters })).toEqual([]);
+  });
+
   it("mismatch on with no Master SKUs yet shows nothing", () => {
     expect(filterCatalogRows(rows, { status: "ALL", mismatchOnly: true, query: "", masters: null })).toEqual([]);
   });

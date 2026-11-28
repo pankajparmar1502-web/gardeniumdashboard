@@ -12,16 +12,16 @@
 ## Architecture rules
 - Ticket merges group references, not orders, preserving order attribution.
 - Master edits use staff-RLS edit_master_sku RPC: atomic link/recipe rename plus old-code alias preserves historical attribution.
-- Catalog naming resolution is separate from dispatch/settlement resolution: exact master first, then listing suffixes only; pending is derived, never stored.
+- SKU case is ignored everywhere; catalog exact/suffix matching derives Pending, separate from dispatch/settlement resolution.
 - Return counts filter receipt dates independently of dispatch cohorts; inventory records dispatch debits and receipt credits separately to avoid date shifts.
 - Suspicious tickets use a scoped kind on existing staff-RLS tickets; preserve general history. Referenced packaging materials cannot be deleted; loose recipes allow multiple sizes.
-- Settlement SKU grouping resolves cosmetic whitespace/case differences against existing masters and staff mappings via the pure SKU resolver; suffixes/sizes are never auto-merged, and categories come from the resolved master.
+- Settlement grouping uses the pure resolver for cosmetic whitespace/case and staff mappings; suffixes/sizes never auto-merge, categories come from masters.
 - Packaging keeps rates separate from manual Master-SKU recipes with staff-RLS browser writes; loose bags derive unit cost from KG price/pieces and bubble rolls derive cut-area cost from roll price/width/length, retaining legacy unit rates; costs never enter sales/finance totals.
 - Duplicate orders (same order number, distinct AWBs on parcel labels) count one dispatched order per AWB via pure src/lib/parcels.ts; returns are unique per order+AWB and remove only their parcel (user rule).
 - Meesho imports full-sync: error-free import + confirm removes account SKUs absent from file (staleCatalogIds) so renamed SKUs don't linger.
 - Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.
 - Finance expenses use authenticated staff server functions with RLS; date/firm/category-scoped paginated reads feed one shared filtered dataset for entries, summaries and exports, with pure validation and integer-paise aggregation to keep reports consistent.
-- Dispatch reports derive dates solely from Drive folder provenance in the pure dispatch-report module; company reports preserve firm/GSTIN/platform boundaries, while master packing groups by exact SKU after applying staff-made sku_mappings (raw → Master SKU, category from master_skus) and retains account-aware distinct order identities to avoid cross-account undercounting.
+- Dispatch dates come only from Drive provenance; company reports preserve firm/GSTIN/platform, master packing uses canonical case-insensitive SKUs after staff mappings, and account-aware order identities prevent undercounting.
 - Dispatch date filters require a valid folder date; undated historical orders are preserved but excluded from dated summaries, SKU exports and folder counts, which all use the same filtered rows — prevents daily totals from including unassigned dispatches.
 - PDF reading and risk scoring are pure modules (src/lib/parser.ts, src/lib/risk.ts); all DB writes happen in src/lib/pipeline.server.ts — keeps engines testable.
 - Order ingestion runs only from Drive (or explicit manual uploads); Gmail connector is retained solely for report email delivery, never inbox reads — prevents accidental reintroduction of Gmail syncing.

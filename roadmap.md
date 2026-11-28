@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Global SKU case rule
+- [x] Ignore capital/small-letter differences in catalog mismatch/Pending, auto-category, SKU's, packing, returns, inventory and settlements; preserve spelling, suffix, size and existing whitespace rules.
+- [x] Real `(P) Zade` verified as Plants with no mismatch and Pending count zero; all 171 tests passed and browser console stayed clean.
+
 ## Date-wise dispatch presentation
 - [x] Replace default wide daily summary with firm comparison graph, date/Orders/Units selectors and readable totals; optional daily table retained, 13 focused tests pass and signed-in desktop/mobile date selection and totals verified.
 - [x] Add stacked daily graph, one-row-per-date platform/firm matrix and expandable daily breakdown without changing dispatch rules.

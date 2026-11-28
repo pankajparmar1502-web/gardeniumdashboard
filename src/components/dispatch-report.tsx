@@ -22,7 +22,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
   const mapping = useMemo(() => new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code])), [maps.data]);
   const masterCat = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
   const catOf = (sku: string) => masterCat.get(sku) ?? detectCategory(sku);
-  const allGroups = useMemo(() => groupDispatch(mode === "master" ? applySkuMapping(rows, mapping) : rows, mode), [rows, mode, mapping]);
+  const allGroups = useMemo(() => groupDispatch(mode === "master" ? applySkuMapping(rows, mapping, masters.data ?? []) : rows, mode), [rows, mode, mapping, masters.data]);
   const groups = mode === "master" && cat !== "ALL" ? allGroups.filter((g) => catOf(g.sku) === cat) : allGroups;
   const catCounts = new Map<string, number>(); if (mode === "master") for (const g of allGroups) { const c = catOf(g.sku); catCounts.set(c, (catCounts.get(c) ?? 0) + g.units); }
   const missing = rows.filter((r) => !dispatchDate(r));
