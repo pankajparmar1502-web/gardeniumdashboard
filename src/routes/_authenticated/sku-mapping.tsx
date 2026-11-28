@@ -54,7 +54,7 @@ function SkuMappingPage() {
     }
     return { orders, ret };
   } });
-  const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns" | "settle">("unmatched");
+  const [tab, setTab] = useState<"unmatched" | "merged" | "master" | "returns" | "settle">("master");
   const settleData = useQuery({ queryKey: ["sku_settlement_lines"], enabled: tab === "settle", staleTime: 5 * 60_000, queryFn: async () => {
     const out: { platform: string; firm: string; sku: string | null; payment_date: string | null; settlement: number }[] = [];
     for (let from = 0; ; from += 1000) {

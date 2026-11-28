@@ -57,7 +57,7 @@ function Reports() {
   const qc = useQueryClient();
   const sync = useServerFn(syncDrive);
   const log = useServerFn(logExport);
-  const [from, setFrom] = useState(iso(monthStart));
+  const [from, setFrom] = useState(iso(today));
   const [to, setTo] = useState(iso(today));
   const [sel, setSel] = useState<Sel>({});
   const [payment, setPayment] = useState("ALL");
