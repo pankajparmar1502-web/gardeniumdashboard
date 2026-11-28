@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Link2, Unlink, Pencil } from "lucide-react";
+import { Plus, Link2, Unlink, Pencil, FileDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { createSkuResolver, skuIdentity } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { matchesSkuAccount, SKU_CATEGORIES, validateMasterEdit } from "@/lib/master-sku-edit";
+import { exportSummaryTable } from "@/lib/order-export";
 
 export const Route = createFileRoute("/_authenticated/sku-mapping")({
   component: SkuMappingPage,
@@ -327,6 +328,7 @@ function SkuMappingPage() {
             <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
             <Button size="sm" onClick={addMaster}><Plus className="mr-1 h-4 w-4" />Add</Button>
+            <Button size="sm" variant="outline" className="ml-auto" disabled={!masterRows.length} onClick={() => exportSummaryTable("pdf", ["Master SKU", "Category", "Orders", "Merged SKUs"], masterRows.map((m) => [m.code, m.category, masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length]), [["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Master SKUs", masterRows.length]], "Master SKU List", "master_sku_list").catch(() => toast.error("PDF download failed"))}><FileDown className="mr-1 h-4 w-4" />Download PDF</Button>
           </div>
           <DateBar />
           <Table head={["Master SKU", "Category", "Orders", "Merged SKUs", ""]}>

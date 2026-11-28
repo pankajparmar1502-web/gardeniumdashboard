@@ -19,7 +19,7 @@ import { guessMapping, headerSignature, mapRows, importUpdate, staleCatalogIds, 
 import { useAuth } from "@/hooks/use-auth";
 import type { Tables } from "@/integrations/supabase/types";
 
-const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
+const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Vanyora"];
 const FIELDS: [FieldKey, string][] = IMPORT_FIELDS.map(k => [k, k === "sku" ? "Seller SKU *" : k === "customer_return_percent" ? "Customer Return (%)" : k.replace(/_/g, " ")]);
 const NONE = "__none";
 const ALL_ACCOUNTS = "All Accounts";
