@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { guessMapping, headerSignature, mapRows, importUpdate, validateManual, MEESHO_STATUSES, EDIT_STATUSES, CATEGORIES, categoryOf, catalogSummary, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
+import { guessMapping, headerSignature, mapRows, importUpdate, staleCatalogIds, validateManual, MEESHO_STATUSES, EDIT_STATUSES, CATEGORIES, categoryOf, catalogSummary, IMPORT_FIELDS, type FieldKey, type Mapping } from "@/lib/meesho-import";
 import { useAuth } from "@/hooks/use-auth";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -223,8 +223,26 @@ function ImportDialog({ open, onOpenChange, defaultFirm, onDone }: { open: boole
         if (error) throw error;
       }
     }
+    // Full-account sync: the latest complete file is the source of truth for this seller account.
+    let removed = 0;
+    if (res.errors.length) toast.warning("Kuch rows skip huin, isliye purane SKUs nahi hataye gaye. File theek karke dobara import karein.");
+    else {
+      const existingAll: { id: string; sku: string }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("meesho_catalog_items").select("id,sku").eq("firm_name", firm).order("id").range(from, from + 999);
+        if (error) throw error; existingAll.push(...data); if (data.length < 1000) break;
+      }
+      const stale = staleCatalogIds(existingAll, res.rows.map(r => r.sku));
+      if (stale.length && window.confirm(`${firm}: ${stale.length} purane SKUs nayi file mein nahi hain. Inhe catalog se hata dein?`)) {
+        for (let i = 0; i < stale.length; i += 200) {
+          const { error } = await supabase.from("meesho_catalog_items").delete().in("id", stale.slice(i, i + 200));
+          if (error) throw error;
+        }
+        removed = stale.length;
+      }
+    }
     setBusy(false);
-    toast.success(`Imported ${res.rows.length} SKUs${res.duplicates ? ` (${res.duplicates} duplicate rows merged)` : ""}${res.errors.length ? `, ${res.errors.length} rows skipped` : ""}.`);
+    toast.success(`Imported ${res.rows.length} SKUs${removed ? `, ${removed} old SKUs removed` : ""}${res.duplicates ? ` (${res.duplicates} duplicate rows merged)` : ""}${res.errors.length ? `, ${res.errors.length} rows skipped` : ""}.`);
     onDone(firm);
     if (!res.errors.length) { onOpenChange(false); setHeaders([]); setRaw([]); setMap(null); }
     } catch (error) { toast.error(error instanceof Error ? error.message : "Import failed."); onDone(firm); }

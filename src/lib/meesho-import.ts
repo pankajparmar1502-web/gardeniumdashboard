@@ -148,3 +148,9 @@ export function catalogSummary(rows: { firm_name: string; sku: string; catalog_i
   for (const g of groups.values()) { const k = g.size > 1 ? "Mixed" : [...g][0]!; counts[k] = (counts[k] ?? 0) + 1; }
   return counts;
 }
+
+/** Full-account sync: rows of the imported account whose SKU is absent from the latest file. */
+export function staleCatalogIds(existing: { id: string; sku: string }[], fileSkus: Iterable<string>) {
+  const keep = new Set(fileSkus);
+  return existing.filter(r => !keep.has(r.sku)).map(r => r.id);
+}

@@ -1,0 +1,2 @@
+GRANT DELETE ON public.meesho_catalog_items TO authenticated;
+CREATE POLICY "staff delete meesho catalog" ON public.meesho_catalog_items FOR DELETE TO authenticated USING (public.is_staff(auth.uid()));

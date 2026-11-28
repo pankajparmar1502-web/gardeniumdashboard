@@ -246,6 +246,13 @@
       "when": 1795841445499,
       "tag": "0034_per_parcel_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795862624598,
+      "tag": "0035_meesho_catalog_full_sync",
+      "breakpoints": true
     }
   ]
 }
