@@ -1,12 +1,15 @@
+import { skuIdentity } from './sku-resolution';
+
 /** Catalog naming rules only: never use this resolver for dispatch or settlements. */
 export function resolveListingSku(sku: string, masters: { code: string; category: string }[]) {
   const exact = masters.find(m => m.code === sku);
   if (exact) return { master: exact, suffix: '', valid: true };
-  const caseMatch = masters.find(m => m.code.toUpperCase() === sku.toUpperCase());
-  if (caseMatch) return { master: caseMatch, suffix: '', valid: true };
+  const normalized = skuIdentity(sku);
+  const normalizedMatch = masters.find(m => skuIdentity(m.code) === normalized);
+  if (normalizedMatch) return { master: normalizedMatch, suffix: '', valid: true };
   for (const suffix of ['V*', '*', 'V']) {
-    if (!sku.toUpperCase().endsWith(suffix)) continue;
-    const master = masters.find(m => m.code.toUpperCase() === sku.slice(0, -suffix.length).toUpperCase());
+    if (!normalized.endsWith(suffix)) continue;
+    const master = masters.find(m => skuIdentity(m.code) === skuIdentity(normalized.slice(0, -suffix.length)));
     if (master) return { master, suffix, valid: true };
   }
   return { master: null, suffix: '', valid: false };
@@ -52,12 +55,6 @@ function distance(a: string, b: string) {
 /** Plain-language reason why a seller SKU breaks the listing naming rules; null when valid. */
 export function listingMismatchReason(sku: string, masters: { code: string; category: string }[]): string | null {
   if (resolveListingSku(sku, masters).valid) return null;
-  const spaced = sku.match(/^(.*\S)\s+(V\*|\*|V)$/);
-  if (spaced && resolveListingSku(spaced[1]! + spaced[2]!, masters).valid) return `Suffix "${spaced[2]}" se pehle space hai — "${spaced[1]}${spaced[2]}" likhein.`;
-  if (sku !== sku.trim() || /\s{2,}/.test(sku)) {
-    const fixed = squash(sku);
-    if (resolveListingSku(fixed, masters).valid) return `Extra space hai — "${fixed}" likhein.`;
-  }
   const base = squash(sku).replace(/\s*(V\*|\*|V)$/, '').replace(/\*/g, '').trim();
   const prefix = base.match(/^\([^)]+\)/)?.[0];
   let best: { code: string; d: number } | null = null;

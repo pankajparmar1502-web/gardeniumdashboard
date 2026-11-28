@@ -1,5 +1,5 @@
 import { resolveListingSku } from "./catalog-listing";
-import { createCaseSkuResolver } from "./sku-resolution";
+import { createSkuResolver } from "./sku-resolution";
 import { CATEGORIES, categoryOf, type Category } from "./meesho-import";
 
 type CatalogRow = { id: string; sku: string; category?: string | null; is_manual_category?: boolean };
@@ -14,7 +14,7 @@ export function categoryPatch(category: string) {
 
 /** Category enrichment never changes seller SKU validity or Pending matching. */
 export function autoCategoryChanges(rows: CatalogRow[], masters: Master[], mappings: Mapping[]): CategoryChange[] {
-  const resolve = createCaseSkuResolver(masters, mappings);
+  const resolve = createSkuResolver(masters, mappings);
   return rows.flatMap(row => {
     if (row.is_manual_category || categoryOf(row) !== "Uncategorized") return [];
     const listingMaster = resolveListingSku(row.sku, masters).master;

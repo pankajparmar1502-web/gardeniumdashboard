@@ -1,8 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
-## Global SKU case rule
-- [x] Ignore capital/small-letter differences in catalog mismatch/Pending, auto-category, SKU's, packing, returns, inventory and settlements; preserve spelling, suffix, size and existing whitespace rules.
+## Global SKU case and spacing rule
+- [x] Ignore capital/small-letter and cosmetic-spacing differences in catalog mismatch/Pending, auto-category, SKU's, packing, returns, inventory and settlements; preserve spelling, suffix and size rules.
 - [x] Real `(P) Zade` verified as Plants with no mismatch and Pending count zero; all 171 tests passed and browser console stayed clean.
+- [x] Repeated, leading/trailing and pre-suffix spaces now resolve everywhere; real `(C) PRO RIDE  20` verified as Chemicals with zero mismatch/Pending, and all 171 tests passed.
 
 ## Date-wise dispatch presentation
 - [x] Replace default wide daily summary with firm comparison graph, date/Orders/Units selectors and readable totals; optional daily table retained, 13 focused tests pass and signed-in desktop/mobile date selection and totals verified.

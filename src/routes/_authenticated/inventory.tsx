@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { dispatchDate } from '@/lib/dispatch-report';
-import { createCaseSkuResolver } from '@/lib/sku-resolution';
+import { createSkuResolver } from '@/lib/sku-resolution';
 import { istDate } from '@/lib/dashboard-stats';
 import { computeStock, itemSchema, movementSchema, type InvItem, type InvLink, type InvMovement, type InvUnit, type InvUsage } from '@/lib/inventory';
 
@@ -72,7 +72,7 @@ async function load(qc0: QueryClient) {
       }
       return out;
     };
-    const resolveSku = createCaseSkuResolver(masters, maps);
+    const resolveSku = createSkuResolver(masters, maps);
     const toUsage = ({ o, r }: { o: OrderRow; r: (typeof rets)[number] | undefined }): InvUsage => { const raw = (o.sku ?? '').trim(); return { sku: resolveSku(raw).code, quantity: o.quantity, date: dispatchDate(o), excluded: ex.has(o.id), returnCondition: r ? r.condition ?? 'None' : null, returnedOn: r ? istDate(r.returned_at) : null }; };
     usage = parcelUsage(orders).map(toUsage);
     // Returns of older orders (dispatched before tracking started) are not in the recent-orders set above;

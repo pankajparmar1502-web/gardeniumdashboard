@@ -11,7 +11,7 @@ import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { receiptSkuStats, returnPercent, formatReturnPercent } from "@/lib/return-receipts";
 import { dispatchDate } from "@/lib/dispatch-report";
-import { createCaseSkuResolver, createSkuResolver, skuCaseIdentity } from "@/lib/sku-resolution";
+import { createSkuResolver, skuIdentity } from "@/lib/sku-resolution";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { matchesSkuAccount, SKU_CATEGORIES, validateMasterEdit } from "@/lib/master-sku-edit";
@@ -85,10 +85,10 @@ function SkuMappingPage() {
   const [editing, setEditing] = useState<Master | null>(null);
   const [editCode, setEditCode] = useState(""); const [editCat, setEditCat] = useState("Seeds"); const [saving, setSaving] = useState(false);
 
-  const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => skuCaseIdentity(m.code))), [masters.data]);
-  const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => skuCaseIdentity(m.raw_sku))), [maps.data]);
+  const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => skuIdentity(m.code))), [masters.data]);
+  const mapSet = useMemo(() => new Set((maps.data ?? []).map((m) => skuIdentity(m.raw_sku))), [maps.data]);
   const ql = q.trim().toLowerCase();
-  const unmatched = (orderSkus.data ?? []).filter((r) => !masterSet.has(skuCaseIdentity(r.sku)) && !mapSet.has(skuCaseIdentity(r.sku)) && r.sku.toLowerCase().includes(ql));
+  const unmatched = (orderSkus.data ?? []).filter((r) => !masterSet.has(skuIdentity(r.sku)) && !mapSet.has(skuIdentity(r.sku)) && r.sku.toLowerCase().includes(ql));
   const countOf = (s: string) => orderSkus.data?.find((r) => r.sku === s)?.n ?? 0;
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sku_mappings"] }); qc.invalidateQueries({ queryKey: ["master_skus"] }); };
 
@@ -154,7 +154,7 @@ function SkuMappingPage() {
 
   const PLATS = ["Meesho", "Flipkart", "Amazon"] as const;
   const catOf = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
-  const resolveCaseSku = useMemo(() => createCaseSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
+  const resolveCaseSku = useMemo(() => createSkuResolver(masters.data ?? [], maps.data ?? []), [masters.data, maps.data]);
   const returnRowsAll = useMemo(() => {
     return receiptSkuStats(retStats.data?.orders ?? [], retStats.data?.ret ?? [], raw => resolveCaseSku(raw).code, dFrom, dTo);
   }, [retStats.data, resolveCaseSku, dFrom, dTo]);

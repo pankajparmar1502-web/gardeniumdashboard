@@ -12,7 +12,7 @@
 ## Architecture rules
 - Ticket merges group references, not orders, preserving order attribution.
 - Master edits use staff-RLS edit_master_sku RPC: atomic link/recipe rename plus old-code alias preserves historical attribution.
-- SKU case is ignored everywhere; catalog exact/suffix matching derives Pending, separate from dispatch/settlement resolution.
+- SKU case and cosmetic spacing are ignored everywhere; catalog exact/suffix matching derives Pending, separate from dispatch/settlement resolution.
 - Return counts filter receipt dates independently of dispatch cohorts; inventory records dispatch debits and receipt credits separately to avoid date shifts.
 - Suspicious tickets use a scoped kind on existing staff-RLS tickets; preserve general history. Referenced packaging materials cannot be deleted; loose recipes allow multiple sizes.
 - Settlement grouping uses the pure resolver for cosmetic whitespace/case and staff mappings; suffixes/sizes never auto-merge, categories come from masters.
@@ -21,7 +21,7 @@
 - Meesho imports full-sync: error-free import + confirm removes account SKUs absent from file (staleCatalogIds) so renamed SKUs don't linger.
 - Meesho catalog uses pure stock/mapping validation and browser writes governed by existing staff RLS; imports omit absent fields and group matching column sets to preserve internal manual values and statuses.
 - Finance expenses use authenticated staff server functions with RLS; date/firm/category-scoped paginated reads feed one shared filtered dataset for entries, summaries and exports, with pure validation and integer-paise aggregation to keep reports consistent.
-- Dispatch dates come only from Drive provenance; company reports preserve firm/GSTIN/platform, master packing uses canonical case-insensitive SKUs after staff mappings, and account-aware order identities prevent undercounting.
+- Dispatch dates come only from Drive provenance; company reports preserve firm/GSTIN/platform, master packing uses canonical normalized SKUs after staff mappings, and account-aware order identities prevent undercounting.
 - Dispatch date filters require a valid folder date; undated historical orders are preserved but excluded from dated summaries, SKU exports and folder counts, which all use the same filtered rows — prevents daily totals from including unassigned dispatches.
 - PDF reading and risk scoring are pure modules (src/lib/parser.ts, src/lib/risk.ts); all DB writes happen in src/lib/pipeline.server.ts — keeps engines testable.
 - Order ingestion runs only from Drive (or explicit manual uploads); Gmail connector is retained solely for report email delivery, never inbox reads — prevents accidental reintroduction of Gmail syncing.

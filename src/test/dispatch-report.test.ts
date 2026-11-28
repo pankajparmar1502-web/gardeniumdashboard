@@ -54,9 +54,9 @@ describe("Merged SKUs in packing list", () => {
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ sku: "(M) LEKA 250", orders: 80, units: 80 });
   });
-  it("applies mappings and canonical Master SKU codes despite letter-case differences", () => {
-    expect(applySkuMapping([{ ...base, sku: "(m) leka 250#" }], new Map([["(M) LEKA 250#", "(M) LEKA 250"]]))[0]!.sku).toBe("(M) LEKA 250");
-    expect(applySkuMapping([{ ...base, sku: "(m) leka 250" }], new Map(), [{ code: "(M) LEKA 250", category: "Media" }])[0]!.sku).toBe("(M) LEKA 250");
+  it("applies mappings and canonical Master SKU codes despite letter-case and spacing differences", () => {
+    expect(applySkuMapping([{ ...base, sku: " (m)  leka 250# " }], new Map([["(M) LEKA 250#", "(M) LEKA 250"]]))[0]!.sku).toBe("(M) LEKA 250");
+    expect(applySkuMapping([{ ...base, sku: " (m)  leka 250 " }], new Map(), [{ code: "(M) LEKA 250", category: "Media" }])[0]!.sku).toBe("(M) LEKA 250");
   });
   it("leaves unmapped SKUs unchanged", () => {
     expect(applySkuMapping([base], new Map([["OTHER", "X"]]))[0]!.sku).toBe("LEKA250");

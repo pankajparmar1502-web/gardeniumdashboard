@@ -1,4 +1,4 @@
-import { createCaseSkuResolver } from "./sku-resolution";
+import { createSkuResolver } from "./sku-resolution";
 
 export type DispatchOrder = {
   id: string; order_number: string; drive_path?: string | null;
@@ -57,9 +57,9 @@ export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "mas
     : mode === "master" ? b.units - a.units || a.sku.localeCompare(b.sku)
     : a.firm.localeCompare(b.firm) || a.platform.localeCompare(b.platform) || b.orders - a.orders || a.sku.localeCompare(b.sku));
 }
-/** Applies staff mappings and canonical Master SKU casing; suffixes and sizes remain distinct. */
+/** Applies staff mappings and canonical Master SKU case/spacing; suffixes and sizes remain distinct. */
 export function applySkuMapping<T extends DispatchOrder>(rows: T[], mapping: Map<string, string>, masters: { code: string; category: string }[] = []): T[] {
   if (!mapping.size && !masters.length) return rows;
-  const resolve = createCaseSkuResolver(masters, [...mapping].map(([raw_sku, master_code]) => ({ raw_sku, master_code })));
+  const resolve = createSkuResolver(masters, [...mapping].map(([raw_sku, master_code]) => ({ raw_sku, master_code })));
   return rows.map((r) => r.sku?.trim() ? { ...r, sku: resolve(r.sku).code } : r);
 }

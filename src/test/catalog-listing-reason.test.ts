@@ -4,11 +4,11 @@ import { formatReturnPercent, returnPercent } from '@/lib/return-receipts';
 import { computeStock } from '@/lib/inventory';
 const m = [{ code: '(TR) FFT', category: 'Tools' }, { code: '(S) VLR', category: 'Seeds' }];
 describe('mismatch reasons', () => {
-  it('valid and case-only differences have none', () => {
+  it('valid, case-only and spacing-only differences have none', () => {
     expect(listingMismatchReason('(TR) FFT*', m)).toBeNull();
     expect(listingMismatchReason('(tr) fft', m)).toBeNull();
+    expect(listingMismatchReason(' (tr)  fft * ', m)).toBeNull();
   });
-  it('space before suffix', () => expect(listingMismatchReason('(TR) FFT *', m)).toContain('space'));
   it('spelling', () => expect(listingMismatchReason('(S) VLOR', m)).toContain('(S) VLR'));
   it('unknown', () => expect(listingMismatchReason('(P) ROSE', m)).toContain('nahi hai'));
 });

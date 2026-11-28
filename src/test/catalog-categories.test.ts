@@ -27,7 +27,7 @@ describe("Meesho category changes", () => {
     expect(changes).toHaveLength(1);
     expect(resolveListingSku(rows[0]?.sku ?? "", masters).valid).toBe(false);
     expect(pendingMasters(masters, rows, "Baghban Mart")).toEqual(masters);
-    expect(autoCategoryChanges([{ id: "x", sku: "cocochp4.5" }], masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }]))
-      .toEqual([{ id: "x", sku: "cocochp4.5", category: "Media" }]);
+    expect(autoCategoryChanges([{ id: "x", sku: " cocochp4.5  " }], masters, [{ raw_sku: "COCOCHP4.5", master_code: "(M) COCO 4.5" }]))
+      .toEqual([{ id: "x", sku: " cocochp4.5  ", category: "Media" }]);
   });
 });
