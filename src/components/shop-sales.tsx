@@ -17,14 +17,13 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigi
 
 type Sale = { id: string; sale_date: string; sku: string; category: string; qty: number; amount: number; note: string | null; customer_name: string | null };
 
-export function ShopSales() {
+export function ShopSales({ from, to }: { from: string; to: string }) {
   const qc = useQueryClient();
   const today = istDate(new Date().toISOString())!;
   const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
   const skus = useMemo(() => [...(masters.data ?? []).filter((m) => m.code !== PORTER.code), PORTER], [masters.data]);
-  const [from, setFrom] = useState(today.slice(0, 8) + "01"); const [to, setTo] = useState(today);
   const sales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Sale[]; } });
-  const blank = { sale_date: today, customer: "", category: "", sku: "", qty: "1", amount: "", note: "" };
+  const blank = { sale_date: from === to ? from : today, customer: "", category: "", sku: "", qty: "1", amount: "", note: "" };
   const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [editId, setEditId] = useState<string | null>(null); const [cat, setCat] = useState("");
   const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
   const isPorter = f.category === PORTER.category || f.sku === PORTER.code;
@@ -77,8 +76,7 @@ export function ShopSales() {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs text-muted-foreground">From <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="inline-block h-8 w-36 text-xs" /></label>
-        <label className="text-xs text-muted-foreground">To <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="inline-block h-8 w-36 text-xs" /></label>
+        <div className="text-xs text-muted-foreground">Dates: {from === to ? from : `${from} → ${to}`} (upar wale date filter se)</div>
         <Button size="sm" variant="outline" onClick={() => exp("xlsx")}><FileSpreadsheet className="h-4 w-4" />Excel</Button>
         <Button size="sm" variant="outline" onClick={() => exp("pdf")}><FileText className="h-4 w-4" />PDF</Button>
       </div>
