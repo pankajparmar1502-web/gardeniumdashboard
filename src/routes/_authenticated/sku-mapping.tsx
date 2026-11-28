@@ -193,7 +193,7 @@ function SkuMappingPage() {
       <datalist id="master-sku-list">{(masters.data ?? []).map((m) => <option key={m.code} value={m.code}>{m.category}</option>)}</datalist>
       <PageHeader title="SKU's" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
       <div className="flex flex-wrap items-center gap-2">
-        {([["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["master", `Master SKUs (${masters.data?.length ?? 0})`], ["returns", "Customer Returns"], ["settle", "Marketplace Settlement"]] as const).map(([k, l]) => (
+        {([["master", `Master SKUs (${masters.data?.length ?? 0})`], ["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["returns", "Customer Returns"], ["settle", "Marketplace Settlement"]] as const).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => { setTab(k); setPage(0); }}>{l}</Button>
         ))}
         <Input className="ml-auto h-8 w-60" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
