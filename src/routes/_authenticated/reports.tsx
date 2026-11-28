@@ -22,7 +22,7 @@ import { DispatchRanking } from "@/components/dispatch-ranking";
 import { QuickReturnTab } from "@/components/quick-return-tab";
 import { ExclusionsTab } from "@/components/exclusions-tab";
 import { exclusionsQuery } from "@/lib/exclusions-query";
-import { ShopSales } from "@/components/shop-sales";
+import { ShopSales, PORTER, SHOP_FIRM, SHOP_PLATFORM } from "@/components/shop-sales";
 import { returnsQuery } from "@/lib/returns-query";
 import { receivedInRange } from "@/lib/return-receipts";
 import { activeOrderIds } from "@/lib/returns";
@@ -131,8 +131,9 @@ function Reports() {
 
   const filteredOrders = filtered;
   const shopSales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })); } });
-  const includeShop = !sel.platform && !sel.firm && (payment === "ALL" || payment === "PREPAID") && !q.trim();
-  const shopRows = useMemo(() => (includeShop ? shopSales.data ?? [] : []).map((s) => ({ id: s.id, quantity: s.qty, amount: s.amount, tax_amount: 0, payment: "PREPAID", sku: s.sku, product: s.sku, state: "Shop", drive_platform: "Shop", firm: "Shop", dispatch_date: s.sale_date, order_date: s.sale_date, created_at: s.sale_date, __shop: true }) as unknown as Row), [includeShop, shopSales.data]);
+  // Shop sales are Evergreen Agro And Gardening Mall's offline channel (user rule); Porter trips add money, not units.
+  const includeShop = (!sel.platform || sel.platform === SHOP_PLATFORM) && (!sel.firm || sel.firm === SHOP_FIRM) && (payment === "ALL" || payment === "PREPAID") && !q.trim();
+  const shopRows = useMemo(() => (includeShop ? shopSales.data ?? [] : []).map((s) => ({ id: s.id, quantity: s.category === PORTER.category ? 0 : s.qty, amount: s.amount, tax_amount: 0, payment: "PREPAID", sku: s.sku, product: s.sku, state: "Shop", drive_platform: SHOP_PLATFORM, firm: SHOP_FIRM, dispatch_date: s.sale_date, order_date: s.sale_date, created_at: s.sale_date, __shop: true }) as unknown as Row), [includeShop, shopSales.data]);
   const summary = useMemo(() => {
     const filtered = [...filteredOrders, ...shopRows];
     const sum = (k: string) => filtered.reduce((a, r) => a + (Number(r[k]) || 0), 0);
@@ -248,6 +249,8 @@ function Reports() {
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
+            {shopCount > 0 && (() => { const shopAmt = shopRows.reduce((a, r) => a + (Number(r.amount) || 0), 0); const evOnline = filteredOrders.filter((r) => firmOf(r) === SHOP_FIRM).reduce((a, r) => a + (Number(r.amount) || 0), 0); return (
+              <div className="mb-3 grid grid-cols-3 gap-3 rounded-lg border bg-card p-3 text-sm"><div><div className="text-xs text-muted-foreground">Evergreen total</div><div className="font-semibold">{inr(evOnline + shopAmt)}</div></div><div><div className="text-xs text-muted-foreground">Online (Flipkart)</div><div className="font-semibold">{inr(evOnline)}</div></div><div><div className="text-xs text-muted-foreground">Shop / walk-in</div><div className="font-semibold">{inr(shopAmt)}</div></div></div>); })()}
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Master SKU Packing List</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={orderRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>

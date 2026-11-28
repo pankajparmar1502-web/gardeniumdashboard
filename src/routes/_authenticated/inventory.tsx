@@ -84,6 +84,9 @@ async function load(qc0: QueryClient) {
       if (error) throw error;
       usage.push(...parcelUsage((data ?? []) as OrderRow[]).map(toUsage));
     }
+    // Shop sales (Evergreen offline counter) also consume stock; Porter trips are not products.
+    const shop = await readAll<{ sku: string; qty: number; sale_date: string; category: string }>(f => supabase.from('shop_sales').select('sku,qty,sale_date,category').range(f, f + 999));
+    for (const s of shop) if (s.category !== 'Porter') usage.push({ sku: resolveSku(s.sku.trim()).code, quantity: s.qty, date: s.sale_date, excluded: false, returnCondition: null, returnedOn: null });
   }
   return { items, links, moves, masters, usage };
 }

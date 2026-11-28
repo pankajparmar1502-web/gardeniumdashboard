@@ -9,6 +9,8 @@ import { istDate } from "@/lib/dashboard-stats";
 import { exportSummaryTable } from "@/lib/order-export";
 
 export const PORTER = { code: "PORTER", category: "Porter" };
+export const SHOP_FIRM = "Evergreen Agro And Gardening Mall";
+export const SHOP_PLATFORM = "Shop";
 const CATS = ["Seeds", "Plants", "Chemicals", "Tools", "Media", "Irrigation", "Porter"];
 const sel = "h-8 rounded-md border bg-background px-2 text-xs";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -23,7 +25,7 @@ export function ShopSales() {
   const [from, setFrom] = useState(today.slice(0, 8) + "01"); const [to, setTo] = useState(today);
   const sales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Sale[]; } });
   const blank = { sale_date: today, customer: "", category: "", sku: "", qty: "1", amount: "", note: "" };
-  const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [editId, setEditId] = useState<string | null>(null); const [cat, setCat] = useState(""); const [cust, setCust] = useState("");
+  const [f, setF] = useState(blank); const [busy, setBusy] = useState(false); const [editId, setEditId] = useState<string | null>(null); const [cat, setCat] = useState("");
   const set = (k: keyof typeof blank, v: string) => setF((p) => ({ ...p, [k]: v }));
   const isPorter = f.category === PORTER.category || f.sku === PORTER.code;
   const porterRows = (sales.data ?? []).filter((s) => s.category === PORTER.category);
@@ -50,8 +52,7 @@ export function ShopSales() {
     if (error) { toast.error(error.message); return; }
     qc.invalidateQueries({ queryKey: ["shop-sales"] });
   };
-  const rows = (sales.data ?? []).filter((s) => (!cat || s.category === cat) && (!cust || (s.customer_name || "Walk-in") === cust));
-  const byCust = [...(sales.data ?? []).reduce((m, s) => { const k = s.customer_name || "Walk-in"; const v = m.get(k) ?? { qty: 0, amount: 0 }; v.qty += s.qty; v.amount += s.amount; return m.set(k, v); }, new Map<string, { qty: number; amount: number }>())].sort((a, b) => b[1].amount - a[1].amount);
+  const rows = (sales.data ?? []).filter((s) => (!cat || s.category === cat));
   const total = rows.reduce((n, s) => n + s.amount, 0);
   const byCat = CATS.map((c) => { const r = (sales.data ?? []).filter((s) => s.category === c); return { c, qty: r.reduce((n, s) => n + s.qty, 0), amount: r.reduce((n, s) => n + s.amount, 0), n: r.length }; }).filter((x) => x.n);
   const exp = async (format: "xlsx" | "pdf") => {
@@ -88,9 +89,6 @@ export function ShopSales() {
       {porterRows.length > 0 && <div className="rounded-md border bg-card p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="text-xs font-semibold uppercase text-muted-foreground">Porter trips</div><Button size="sm" variant={cat === PORTER.category ? "secondary" : "outline"} className="h-7 text-xs" onClick={() => setCat(cat === PORTER.category ? "" : PORTER.category)}>{cat === PORTER.category ? "Sab sales dikhao" : "Sirf Porter dikhao"}</Button></div>
         <div className="grid grid-cols-3 gap-3"><div><div className="text-xs text-muted-foreground">Total trips</div><div className="text-lg font-semibold">{porterTrips}</div></div><div><div className="text-xs text-muted-foreground">Porter amount</div><div className="text-lg font-semibold">{inr(porterAmount)}</div></div><div><div className="text-xs text-muted-foreground">Avg per trip</div><div className="text-lg font-semibold">{inr(porterTrips ? porterAmount / porterTrips : 0)}</div></div></div>
         <div className="mt-1 text-[11px] text-muted-foreground">Porter amount shop sales total me shamil hai.</div></div>}
-      {byCust.length > 0 && <div><div className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Customer-wise</div><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {byCust.map(([k, v]) => <button key={k} onClick={() => setCust(cust === k ? "" : k)} className={`rounded-lg border p-3 text-left ${cust === k ? "bg-secondary" : "bg-card"}`}><div className="truncate text-xs text-muted-foreground">{k} · {v.qty} qty</div><div className="mt-1 text-lg font-semibold">{inr(v.amount)}</div></button>)}
-      </div></div>}
       <div className="max-h-[560px] overflow-auto rounded-md border bg-card">
         <table className="w-full text-left text-xs">
           <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Customer", "Category", "SKU", "Qty", "Amount", "Note", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
