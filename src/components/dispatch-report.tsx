@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { BarChart3, List, FileDown, FileSpreadsheet, FileText } from "lucide-react";
+import { BarChart3, FileDown, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { applySkuMapping, dispatchDate, groupDispatch, orderCount, type DispatchOrder } from "@/lib/dispatch-report";
@@ -16,7 +16,6 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
 }) {
   const [exporting, setExporting] = useState(false);
   const [cat, setCat] = useState("ALL");
-  const [dateView, setDateView] = useState<"summary" | "detail">("summary");
   const matrix = useMemo(() => dispatchMatrix(rows), [rows]);
   const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code"); if (error) throw error; return data; } });
   const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
@@ -38,7 +37,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     ? [r.date, r.firm, r.platform, r.orders, r.units]
     : [r.sku, r.firm, r.platform, r.orders, r.units]);
   const title = mode === "master" ? (cat === "ALL" ? "Master SKU Packing List" : `${cat} Packing List`) : mode === "date" ? "Date-wise dispatch" : "Company-wise SKU report";
-  const summaryView = mode === "date" && dateView === "summary";
+  const summaryView = mode === "date";
   const exportColumns = summaryView ? matrix.columns : columns;
   const exportTable = summaryView ? matrix.tableRows : tableRows;
   const download = async (format: "csv" | "xlsx" | "pdf") => {
@@ -69,10 +68,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
     {mode === "master" && <div className="mb-3 flex flex-wrap gap-2">{["ALL", ...CATEGORIES.filter((c) => catCounts.has(c))].map((c) => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}{c !== "ALL" ? ` (${catCounts.get(c)})` : ""}</Button>)}</div>}
     <p className="mb-3 text-xs text-muted-foreground">{scope} · Dispatch dates {from} to {to} · {orderCount(rows)} orders · {rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)} units</p>
     {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders. These are included without an assumed dispatch date.</p>}
-    {mode === "date" && <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Dispatch view">
-      <Button size="sm" variant={dateView === "summary" ? "default" : "outline"} onClick={() => setDateView("summary")}><BarChart3 className="h-4 w-4" />Graph & Summary</Button>
-      <Button size="sm" variant={dateView === "detail" ? "default" : "outline"} onClick={() => setDateView("detail")}><List className="h-4 w-4" />Detailed Breakdown</Button>
-    </div>}
+    {mode === "date" && <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Dispatch view"><BarChart3 className="h-4 w-4 text-muted-foreground" aria-hidden="true" /><span className="text-sm font-medium">Date-wise dispatch summary</span></div>}
     {summaryView ? <DispatchOverview rows={rows} /> : <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full text-xs">
         <thead className="border-b bg-muted/50 text-left text-muted-foreground"><tr>{columns.map((c) => <th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead>

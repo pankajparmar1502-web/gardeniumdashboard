@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { BarChart3, Table2, ChevronDown, ChevronRight, X } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dispatchMatrix } from "@/lib/dispatch-matrix";
@@ -12,9 +12,6 @@ const platformColor = (name: string) => /flipkart/i.test(name) ? "var(--dispatch
 export function DispatchOverview({ rows }: { rows: DispatchOrder[] }) {
   const matrix = useMemo(() => dispatchMatrix(rows), [rows]);
   const [metric, setMetric] = useState<"orders" | "units">("orders");
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [summaryView, setSummaryView] = useState<"graph" | "table">("graph");
   const [firmDate, setFirmDate] = useState("ALL");
   const [firmMetric, setFirmMetric] = useState<"orders" | "units">("orders");
   const effectiveFirmDate = firmDate === "ALL" || matrix.daily.some((day) => day.date === firmDate) ? firmDate : "ALL";
@@ -28,8 +25,6 @@ export function DispatchOverview({ rows }: { rows: DispatchOrder[] }) {
       ...Object.fromEntries(matrix.platforms.map((platform, index) => [`platform${index}`, groups.filter((group) => group.platform === platform).reduce((sum, group) => sum + group[firmMetric], 0)])),
     };
   }).filter((firm) => firm.orders > 0).sort((a, b) => b[firmMetric] - a[firmMetric]);
-  const selected = matrix.daily.find((day) => day.date === selectedDate);
-  const breakdown = useMemo(() => groupDispatch(rows, "date").filter((group) => group.date === selectedDate), [rows, selectedDate]);
   const chart = matrix.daily.map((day) => Object.fromEntries([
     ["date", day.date], ...day.platforms.map((platform, index) => [`platform${index}`, platform[metric]]),
   ]));
@@ -63,7 +58,7 @@ export function DispatchOverview({ rows }: { rows: DispatchOrder[] }) {
                   <div className="mt-2 border-t pt-2 font-semibold">Total {day.orders} orders · {day.units} units</div>
                 </div>;
               }} />
-              {matrix.platforms.map((platform, index) => <Bar key={platform} dataKey={`platform${index}`} name={platform} stackId="dispatch" fill={platformColor(platform)} maxBarSize={48} isAnimationActive={false} onClick={(_data, dayIndex) => { const day = matrix.daily[dayIndex]; if (day) { setSelectedDate(day.date); setDetailOpen(true); } }} />)}
+              {matrix.platforms.map((platform, index) => <Bar key={platform} dataKey={`platform${index}`} name={platform} stackId="dispatch" fill={platformColor(platform)} maxBarSize={48} isAnimationActive={false} />)}
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -73,12 +68,8 @@ export function DispatchOverview({ rows }: { rows: DispatchOrder[] }) {
     <section aria-label="Daily dispatch summary">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">Daily dispatch summary</h3>
-        <div className="flex gap-1" role="group" aria-label="Daily summary view">
-          <Button size="sm" variant={summaryView === "graph" ? "default" : "outline"} onClick={() => setSummaryView("graph")}><BarChart3 className="h-4 w-4" />Firm graph</Button>
-          <Button size="sm" variant={summaryView === "table" ? "default" : "outline"} onClick={() => setSummaryView("table")}><Table2 className="h-4 w-4" />Daily table</Button>
-        </div>
       </div>
-      {summaryView === "graph" ? <div aria-label="Firm dispatch comparison">
+      <div aria-label="Firm dispatch comparison">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <Select value={effectiveFirmDate} onValueChange={setFirmDate}><SelectTrigger className="w-48" aria-label="Firm graph date"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All selected dates</SelectItem>{[...matrix.daily].reverse().map((day) => <SelectItem key={day.date} value={day.date}>{dateLabel(day.date)} {day.date.slice(0, 4)}</SelectItem>)}</SelectContent></Select>
           <div className="flex gap-1" role="group" aria-label="Firm graph measure"><Button size="sm" variant={firmMetric === "orders" ? "default" : "outline"} onClick={() => setFirmMetric("orders")}>Orders</Button><Button size="sm" variant={firmMetric === "units" ? "default" : "outline"} onClick={() => setFirmMetric("units")}>Units</Button></div>
@@ -99,23 +90,7 @@ export function DispatchOverview({ rows }: { rows: DispatchOrder[] }) {
           </BarChart></ResponsiveContainer>
         </div>
         <div className="divide-y border-y">{firmChart.map((firm) => <div key={firm.firm} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm"><span className="min-w-0 break-words font-medium">{firm.firm}</span><span className="whitespace-nowrap font-mono text-xs"><strong>{firm.orders.toLocaleString("en-IN")}</strong> orders · <strong>{firm.units.toLocaleString("en-IN")}</strong> units</span></div>)}</div>
-      </div> : <div className="max-h-[560px] overflow-auto rounded-md border">
-        <table className="w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-muted text-muted-foreground"><tr>
-            {matrix.columns.map((column, index) => <th key={`${index}-${column}`} className={`min-w-24 px-3 py-3 ${index === 0 ? "sticky left-0 z-20 min-w-36 bg-muted text-left" : "text-right"}`}><span className="block max-w-40 whitespace-normal">{column}</span></th>)}
-          </tr></thead>
-          <tbody>{[...matrix.daily].reverse().map((day) => <tr key={day.date} className={day.date === selectedDate && detailOpen ? "border-b bg-accent" : "border-b hover:bg-muted/40"}>
-            <td className="sticky left-0 bg-card px-2 py-2"><Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => { setSelectedDate(day.date); setDetailOpen(day.date === selectedDate ? !detailOpen : true); }}>{day.date === selectedDate && detailOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{dateLabel(day.date)} {day.date.slice(0, 4)}</Button></td>
-            {[...day.platforms.map((platform) => platform.orders), ...day.firms.map((firm) => firm.orders), day.orders, day.units].map((value, index) => <td key={index} className={`px-3 py-3 text-right font-mono ${index >= matrix.platforms.length + matrix.firms.length ? "bg-accent/40 font-semibold" : value ? "" : "text-muted-foreground"}`}>{value.toLocaleString("en-IN")}</td>)}
-          </tr>)}</tbody>
-          <tfoot className="bg-muted font-semibold"><tr><td className="sticky left-0 bg-muted px-3 py-3">Total</td>{matrix.columns.slice(1).map((_column, index) => <td key={index} className="px-3 py-3 text-right font-mono">{matrix.tableRows.reduce((sum, row) => sum + Number(row[index + 1] ?? 0), 0).toLocaleString("en-IN")}</td>)}</tr></tfoot>
-        </table>
-      </div>}
+      </div>
     </section>
-
-    {detailOpen && selected && <section className="border-t pt-4" aria-label="Selected date breakdown">
-      <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-semibold">{dateLabel(selected.date)} {selected.date.slice(0, 4)} · {selected.orders} orders · {selected.units} units</h3><Button size="icon" variant="ghost" aria-label="Close date breakdown" onClick={() => setDetailOpen(false)}><X className="h-4 w-4" /></Button></div>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="border-b text-xs text-muted-foreground"><tr><th className="py-2 text-left">Company / Firm</th><th className="text-left">Platform</th><th className="text-right">Orders</th><th className="text-right">Units</th></tr></thead><tbody>{breakdown.map((group) => <tr key={JSON.stringify([group.firm, group.gstin, group.platform])} className="border-b"><td className="py-3 pr-4">{group.firm}</td><td className="pr-4">{group.platform}</td><td className="text-right font-mono">{group.orders}</td><td className="text-right font-mono">{group.units}</td></tr>)}</tbody></table></div>
-    </section>}
   </div>;
 }
