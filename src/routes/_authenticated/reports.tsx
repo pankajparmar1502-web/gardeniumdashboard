@@ -65,7 +65,6 @@ function Reports() {
   const [syncing, setSyncing] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState("orders");
-  const [skuView, setSkuView] = useState("company");
   const [dateMode, setDateMode] = useState<"dispatch" | "order">("dispatch");
 
   const returns = useQuery(returnsQuery);
@@ -249,7 +248,7 @@ function Reports() {
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
             <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
-            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Company-wise SKU</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger><TabsTrigger value="charts">Charts</TabsTrigger></TabsList>
+            <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Master SKU Packing List</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>
             <TabsContent value="shop"><ShopSales /></TabsContent>
             <TabsContent value="returns"><QuickReturnTab orders={orderRows} scopedOrderIds={new Set(returnScope.keys())} from={from} to={to} /></TabsContent>
             <TabsContent value="dispatch"><DispatchReport rows={filtered} mode="date" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "dispatch" } } }).catch(() => {}); }} />
@@ -258,13 +257,7 @@ function Reports() {
                 <DispatchRanking title="Top state" subtitle="Where the dispatched parcels landed" rows={summary.byState.slice(0, 10).map(([name, v]) => ({ name, ...v }))} color="var(--dispatch-meesho)" />
               </div>
             </TabsContent>
-            <TabsContent value="sku">
-              <Tabs value={skuView} onValueChange={setSkuView}>
-                <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="company">Company-wise SKU</TabsTrigger><TabsTrigger value="master">Master SKU Packing List</TabsTrigger></TabsList>
-                <TabsContent value="company"><DispatchReport rows={filtered} mode="sku" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "company-sku" } } }).catch(() => {}); }} /></TabsContent>
-                <TabsContent value="master"><DispatchReport rows={filtered} mode="master" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "master-sku" } } }).catch(() => {}); }} /></TabsContent>
-              </Tabs>
-            </TabsContent>
+            <TabsContent value="sku"><DispatchReport rows={filtered} mode="master" from={from} to={to} scope={scope} payment={payment} search={q} onExport={(format, count) => { log({ data: { format, rows: count, filters: { ...sel, from, to, payment, q, report: "master-sku" } } }).catch(() => {}); }} /></TabsContent>
             <TabsContent value="orders">
               <div className="mb-2 text-xs text-muted-foreground">{scope} · {filtered.length} rows</div>
               <div className="overflow-x-auto rounded-lg border bg-card">
@@ -310,29 +303,6 @@ function Reports() {
               </div>
             </TabsContent>
             <TabsContent value="exceptions"><ExclusionsTab orders={orderRows} from={from} to={to} /></TabsContent>
-            <TabsContent value="charts">
-              <div className="grid gap-4 xl:grid-cols-2">
-                <section className="rounded-lg border bg-card">
-                  <div className="border-b px-5 py-3"><h2 className="font-semibold">Orders by firm</h2></div>
-                  <Bars rows={chartFirms} empty="No orders" />
-                </section>
-                <section className="rounded-lg border bg-card">
-                  <div className="border-b px-5 py-3"><h2 className="font-semibold">By platform</h2></div>
-                  <Bars rows={chartPlatforms} empty="No orders" />
-                </section>
-              </div>
-              <section className="mt-4 rounded-lg border bg-card">
-                <div className="border-b px-5 py-3"><h2 className="font-semibold">Last 7 days</h2><div className="text-xs text-muted-foreground">Dispatch orders per day, ending {to}</div></div>
-                <Trend data={chartTrend} />
-              </section>
-            </TabsContent>
-            <TabsContent value="report">
-              <div className="grid gap-4 md:grid-cols-2">
-                <Breakdown title="By platform" rows={summary.byPlatform} />
-                <Breakdown title="By firm" rows={summary.byFirm} />
-                <Breakdown title="By day" rows={summary.byDay} bars />
-              </div>
-            </TabsContent>
           </Tabs>
         </div>
       </div>
