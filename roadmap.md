@@ -88,5 +88,5 @@
 
 ## Date-wise dispatch cleanup (28 Nov)
 - [x] Remove "Detailed Breakdown" toggle and its table view
-- [x] Remove "Daily table" matrix toggle and the selected-date breakdown table
-- [x] Keep only Daily dispatch trend + firm-wise summary graphs
+- [x] Restore "Daily table" matrix toggle, bar-click date opening and the selected-date breakdown table (user asked for them back)
+- [x] Keep Daily dispatch trend + firm-wise summary graphs
