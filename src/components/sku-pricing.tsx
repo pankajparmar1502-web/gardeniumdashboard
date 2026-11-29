@@ -1,0 +1,86 @@
+import { useState } from 'react';
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
+import { Calculator, Pencil, RefreshCw, Save } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAuth } from '@/hooks/use-auth';
+import { inr } from '@/lib/finance';
+import { packagingCost, type Material, type Recipe } from '@/lib/packaging';
+import { skuPricingQuery, saveSkuPricing } from '@/lib/sku-pricing-query';
+import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, type PricingInput, type PricingSources, type PricingPlatform } from '@/lib/sku-pricing';
+import { skuIdentity } from '@/lib/sku-resolution';
+
+const money = (v: number | null | undefined) => v == null ? 'Not available' : inr(v);
+const percent = (v: number | null) => v === null ? 'Not available' : `${v.toFixed(2)}%`;
+
+export function SkuPricingPanel() {
+  const { data, isFetching } = useSuspenseQuery(skuPricingQuery);
+  const qc = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<{ code: string; category: string } | null>(null);
+  const categories = [...new Set(data.masters.map(m => m.category))].sort();
+  const rows = data.masters.filter(m => skuIdentity(m.code).includes(skuIdentity(search)) && (category === 'All' || m.category === category));
+  const maxPage = Math.max(0, Math.ceil(rows.length / 25) - 1);
+  const current = Math.min(page, maxPage);
+  const price = (sku: string, platform: PricingPlatform) => {
+    const input = data.inputs.get(sku); const recipe = data.recipes.get(sku);
+    if (!input) return null;
+    const packaging = recipe ? packagingCost(recipe.items, data.materials, platform === 'Meesho' ? 'meesho' : 'flipkart') : null;
+    return calculatePricing(input, packaging, data.sources.get(pricingSourceKey(sku, platform)) ?? emptySources()).sellingPrice;
+  };
+  return <section className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-lg font-semibold"><Calculator className="size-5 text-primary" />SKU Pricing Breakdown</h2><p className="mt-1 text-sm text-muted-foreground">Till date · Customer returns and synced marketplace payments · INR / SKU pack</p></div><Button size="icon" variant="outline" aria-label="Refresh pricing data" title="Refresh pricing data" disabled={isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['sku-pricing'] })}><RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} /></Button></div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Master SKUs', data.masters.length], ['Pricing saved', data.inputs.size], ['Advertisement budget', `${ADVERTISEMENT_PERCENT}%`], ['Margin', `${MARGIN_PERCENT}%`]].map(([label, value]) => <div key={label} className="rounded-md border bg-card p-4"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-2 text-xl font-semibold tabular-nums">{value}</div></div>)}</div>
+    <div className="flex flex-wrap items-center gap-3"><Input aria-label="Search pricing SKU" placeholder="Search SKU" className="w-full sm:w-64" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} /><Select value={category} onValueChange={v => { setCategory(v); setPage(0); }}><SelectTrigger aria-label="Pricing category" className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="All">All categories</SelectItem>{categories.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+    <div className="overflow-x-auto rounded-md border bg-card"><table className="w-full min-w-[850px] text-sm"><thead className="border-b bg-muted text-left"><tr>{['SKU', 'Category', 'Purchase cost', 'GST %', 'Meesho selling price', 'Flipkart selling price', ''].map((h, i) => <th key={i} className="p-3 font-medium">{h}</th>)}</tr></thead><tbody>{rows.slice(current * 25, current * 25 + 25).map(m => { const input = data.inputs.get(m.code); const meesho = price(m.code, 'Meesho'); const flipkart = price(m.code, 'Flipkart'); return <tr key={m.code} className="border-b last:border-0"><td className="max-w-64 break-words p-3 font-mono">{m.code}</td><td className="p-3">{m.category}</td><td className="whitespace-nowrap p-3 tabular-nums">{input ? inr(input.purchase_cost) : 'Not set'}</td><td className="p-3">{input ? `${input.gst_percent}%` : '—'}</td><td className="whitespace-nowrap p-3 font-semibold tabular-nums">{meesho === null ? 'Incomplete' : inr(meesho)}</td><td className="whitespace-nowrap p-3 font-semibold tabular-nums">{flipkart === null ? 'Incomplete' : inr(flipkart)}</td><td className="p-3"><Button size="sm" variant="outline" aria-label={`Pricing breakdown ${m.code}`} onClick={() => setSelected(m)}><Pencil className="size-3.5" />{input ? 'Breakdown' : 'Set pricing'}</Button></td></tr>; })}{!rows.length && <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No Master SKUs found.</td></tr>}</tbody></table></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"><span>{rows.length} SKUs · Page {current + 1} / {maxPage + 1}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={!current} onClick={() => setPage(current - 1)}>Previous</Button><Button size="sm" variant="outline" disabled={current >= maxPage} onClick={() => setPage(current + 1)}>Next</Button></div></div>
+    {selected && <PricingEditor key={selected.code} master={selected} saved={data.inputs.get(selected.code)} recipe={data.recipes.get(selected.code)} materials={data.materials} sources={data.sources} onClose={() => setSelected(null)} />}
+  </section>;
+}
+
+function PricingEditor({ master, saved, recipe, materials, sources, onClose }: { master: { code: string; category: string }; saved: PricingInput | undefined; recipe: Recipe | undefined; materials: Material[]; sources: Map<string, PricingSources>; onClose: () => void }) {
+  const { isStaff } = useAuth(); const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ purchase_cost: saved ? String(saved.purchase_cost) : '', hsn_code: saved?.hsn_code ?? '', gst_percent: saved ? String(saved.gst_percent) : '', fixed_cost: String(saved?.fixed_cost ?? 0), transport_cost: String(saved?.transport_cost ?? 0) });
+  const number = (v: string) => v.trim() ? Number(v) : NaN;
+  const parsed = pricingInputSchema.safeParse({ sku: master.code, purchase_cost: number(form.purchase_cost), hsn_code: form.hsn_code, gst_percent: number(form.gst_percent), fixed_cost: number(form.fixed_cost), transport_cost: number(form.transport_cost) });
+  const fields = [['purchase_cost', 'Purchase cost, excl. GST (₹)'], ['hsn_code', 'HSN Code'], ['gst_percent', 'GST %'], ['fixed_cost', 'Fixed cost (₹)'], ['transport_cost', 'Transport cost (₹)']] as const;
+  async function save() {
+    if (!isStaff || busy) return;
+    if (!parsed.success) { toast.error('Purchase cost, GST %, fixed cost aur transport sahi bharein'); return; }
+    setBusy(true);
+    try { await saveSkuPricing(parsed.data); await qc.invalidateQueries({ queryKey: ['sku-pricing'] }); toast.success('SKU pricing saved'); onClose(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Pricing save failed'); }
+    finally { setBusy(false); }
+  }
+  return <Dialog open onOpenChange={v => !v && !busy && onClose()}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle className="break-words">{master.code}</DialogTitle><p className="text-sm text-muted-foreground">{master.category} · Pricing Breakdown · Till date</p></DialogHeader>
+    <form onSubmit={e => { e.preventDefault(); void save(); }} className="space-y-5">
+      <section className="space-y-3"><h3 className="text-sm font-semibold">Common purchase costs</h3><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{fields.map(([field, label]) => <label key={field} className="min-w-0 space-y-1.5 text-sm"><span className="block">{label}</span><Input aria-label={label} disabled={!isStaff || busy} type={field === 'hsn_code' ? 'text' : 'number'} {...(field === 'hsn_code' ? { maxLength: 20 } : { min: 0, max: field === 'gst_percent' ? 100 : 10000000, step: 'any' })} value={form[field]} onChange={e => setForm(v => ({ ...v, [field]: e.target.value }))} /></label>)}<div className="space-y-1.5 text-sm"><span className="block text-muted-foreground">GST amount (₹)</span><div className="flex h-9 items-center font-semibold tabular-nums">{parsed.success ? inr(parsed.data.purchase_cost * parsed.data.gst_percent / 100) : '—'}</div></div></div></section>
+      <Tabs defaultValue="Meesho"><TabsList className="grid w-full grid-cols-2"><TabsTrigger value="Meesho">Meesho</TabsTrigger><TabsTrigger value="Flipkart">Flipkart</TabsTrigger></TabsList>{(['Meesho', 'Flipkart'] as const).map(platform => {
+        const s = sources.get(pricingSourceKey(master.code, platform)) ?? emptySources();
+        const packaging = recipe ? packagingCost(recipe.items, materials, platform === 'Meesho' ? 'meesho' : 'flipkart') : null;
+        const result = parsed.success ? calculatePricing(parsed.data, packaging, s) : null;
+        const missing = [...(!parsed.success ? ['Purchase cost / GST inputs'] : []), ...(packaging === null ? ['Packaging recipe'] : []), ...(s.returnPercent === null ? ['Dispatch / customer return data'] : s.returnPercent > 0 && s.averageReturnCost === null ? ['Marketplace return charges'] : [])];
+        return <TabsContent key={platform} value={platform} className="space-y-4">
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-b py-3 text-sm sm:grid-cols-3">{[['Customer Return %', percent(s.returnPercent)], ['Avg. return charge', money(s.averageReturnCost)], ['Packaging cost', money(packaging)], ['Dispatched parcels', s.dispatches], ['Customer return parcels', s.customerReturns], ['Settlement return samples', s.chargedReturns]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums">{value}</dd></div>)}</dl>
+          <div className="text-xs text-muted-foreground">Positive delivered settlement average: <span className="font-semibold text-foreground">{money(s.positiveSettlementAverage)}</span></div>
+          <div className="overflow-hidden rounded-md border bg-card"><dl className="divide-y text-sm">{[
+            ['Purchase cost', parsed.success ? parsed.data.purchase_cost : null],
+            ['GST amount', result?.gst], ['Fixed cost', parsed.success ? parsed.data.fixed_cost : null], ['Transport cost', parsed.success ? parsed.data.transport_cost : null],
+            [`${platform} packaging`, packaging], ['Return burden (return % × avg. return charge)', result?.returnBurden],
+            ['Total cost before ads & margin', result?.subtotal], [`Advertisement · ${ADVERTISEMENT_PERCENT}% of selling price`, result?.advertising], [`Margin · ${MARGIN_PERCENT}% of selling price`, result?.margin],
+            ...(result?.rounding ? [['Rounding adjustment', result.rounding]] : []),
+          ].map(([label, value]) => <div key={String(label)} className="flex items-center justify-between gap-4 px-4 py-2.5"><dt className="min-w-0">{label}</dt><dd className="shrink-0 font-mono tabular-nums">{money(typeof value === 'number' ? value : null)}</dd></div>)}<div className="flex flex-wrap items-center justify-between gap-3 bg-primary/10 px-4 py-4 text-primary"><dt className="font-semibold">{platform} Selling Price</dt><dd className="text-2xl font-bold tabular-nums" aria-label={`${platform} calculated selling price`}>{result?.sellingPrice == null ? 'Incomplete' : inr(result.sellingPrice)}</dd></div></dl></div>
+          {missing.length > 0 && <div role="status" className="text-sm text-muted-foreground">Not set: {missing.join(' · ')}</div>}
+        </TabsContent>;
+      })}</Tabs>
+      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Close</Button><Button type="submit" disabled={busy || !isStaff}><Save className="size-4" />{busy ? 'Saving…' : 'Save pricing'}</Button></DialogFooter>
+    </form>
+  </DialogContent></Dialog>;
+}

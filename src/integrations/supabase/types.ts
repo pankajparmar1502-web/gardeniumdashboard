@@ -914,6 +914,7 @@ export type Database = {
       }
       packaging_materials: {
         Row: {
+          bag_size: string | null
           id: string
           kind: string
           pieces_per_kg: number | null
@@ -926,6 +927,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          bag_size?: string | null
           id?: string
           kind: string
           pieces_per_kg?: number | null
@@ -938,6 +940,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bag_size?: string | null
           id?: string
           kind?: string
           pieces_per_kg?: number | null
@@ -1169,6 +1172,41 @@ export type Database = {
             foreignKeyName: "sku_mappings_master_code_fkey"
             columns: ["master_code"]
             isOneToOne: false
+            referencedRelation: "master_skus"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      sku_pricing: {
+        Row: {
+          fixed_cost: number
+          gst_percent: number
+          hsn_code: string
+          purchase_cost: number
+          sku: string
+          transport_cost: number
+        }
+        Insert: {
+          fixed_cost?: number
+          gst_percent?: number
+          hsn_code?: string
+          purchase_cost?: number
+          sku: string
+          transport_cost?: number
+        }
+        Update: {
+          fixed_cost?: number
+          gst_percent?: number
+          hsn_code?: string
+          purchase_cost?: number
+          sku?: string
+          transport_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sku_pricing_sku_fkey"
+            columns: ["sku"]
+            isOneToOne: true
             referencedRelation: "master_skus"
             referencedColumns: ["code"]
           },

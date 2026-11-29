@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Finance pricing and packaging bag details
+- [x] Add persistent Master-SKU pricing inputs, separate Meesho/Flipkart breakdowns and automatic packaging/return cost sources; preserve pricing on Master SKU rename.
+- [x] Calculate selling price with 15% advertising and 55% margin included; 40 focused tests pass, including SKU/platform and parcel attribution.
+- [x] Relabel marketplace bag identifiers as Bag Number and add editable Bag Size without changing rates/recipes.
+- [x] Signed-in real RED D 50 saved/reloaded; Meesho ₹470.60 and Flipkart ₹439.73 with temporary purchase inputs; M1 bag size saved/reloaded with rate unchanged; mobile has no horizontal overflow or console errors. Temporary inputs removed and original M1 dimensions restored; build OK.
+
 ## Global SKU case and spacing rule
 - [x] Ignore capital/small-letter and cosmetic-spacing differences in catalog mismatch/Pending, auto-category, SKU's, packing, returns, inventory and settlements; preserve spelling, suffix and size rules.
 - [x] Real `(P) Zade` verified as Plants with no mismatch and Pending count zero; all 171 tests passed and browser console stayed clean.

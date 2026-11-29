@@ -1,0 +1,45 @@
+import { queryOptions } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { recipeSchema, type Material } from './packaging';
+import { pricingInputSchema, pricingSources, type PricingInput } from './sku-pricing';
+
+async function pages<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await read(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export const skuPricingQuery = queryOptions({
+  queryKey: ['sku-pricing'],
+  queryFn: async () => {
+    const [masters, inputs, recipes, materials, mappings, orders, labels, returns, exclusions, settlements] = await Promise.all([
+      pages((a, b) => supabase.from('master_skus').select('code,category').order('code').range(a, b)),
+      pages((a, b) => supabase.from('sku_pricing').select('*').order('sku').range(a, b)),
+      pages((a, b) => supabase.from('packaging_recipes').select('sku,items').order('sku').range(a, b)),
+      pages((a, b) => supabase.from('packaging_materials').select('*').order('id').range(a, b)),
+      pages((a, b) => supabase.from('sku_mappings').select('raw_sku,master_code').order('raw_sku').range(a, b)),
+      pages((a, b) => supabase.from('orders').select('id,order_number,awb,marketplace,firm,sku,drive_path,drive_year,drive_month,drive_platform').order('id').range(a, b)),
+      pages((a, b) => supabase.from('order_parcel_labels').select('order_number,awb,platform,firm,sku').order('id').range(a, b)),
+      pages((a, b) => supabase.from('order_returns').select('order_id,awb,return_type,restored_at').is('restored_at', null).order('id').range(a, b)),
+      pages((a, b) => supabase.from('order_exclusions').select('order_id').is('restored_at', null).order('id').range(a, b)),
+      pages((a, b) => supabase.from('settlement_lines').select('id,ref,sku,platform,firm,return_charges,settlement,status').eq('kind', 'order').order('id').range(a, b)),
+    ]);
+    return {
+      masters,
+      inputs: new Map(inputs.map(r => [r.sku, pricingInputSchema.parse({ ...r, purchase_cost: Number(r.purchase_cost), gst_percent: Number(r.gst_percent), fixed_cost: Number(r.fixed_cost), transport_cost: Number(r.transport_cost) })])),
+      recipes: new Map(recipes.map(r => [r.sku, recipeSchema.parse(r)])),
+      materials: materials as Material[],
+      sources: pricingSources(masters, mappings, orders, labels, returns, new Set(exclusions.flatMap(r => r.order_id ? [r.order_id] : [])), settlements),
+    };
+  },
+});
+
+export async function saveSkuPricing(input: PricingInput) {
+  const validated = pricingInputSchema.parse(input);
+  const { error } = await supabase.from('sku_pricing').upsert(validated);
+  if (error) throw new Error(error.message);
+}

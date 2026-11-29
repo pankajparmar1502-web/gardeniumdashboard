@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, pricingSources, type PricingOrder, type PricingSettlement } from '@/lib/sku-pricing';
+import { packagingCost, type Material } from '@/lib/packaging';
+
+const input = { sku: '(S) TVR', purchase_cost: 100, gst_percent: 18, hsn_code: '1234', fixed_cost: 5, transport_cost: 7 };
+const sources = { ...emptySources(), dispatches: 10, customerReturns: 2, returnPercent: 20, averageReturnCost: 50 };
+const order = (id: string, awb: string, platform = 'Meesho'): PricingOrder => ({ id, order_number: id, awb, marketplace: platform, firm: 'Vanyora', sku: '(s)tvr', drive_path: 'ORDER DATA / 2026 / November / Meesho / 28 / label.pdf', drive_year: '2026', drive_month: 'November', drive_platform: platform });
+const line = (id: string, platform: string, charge: number, settlement = -50): PricingSettlement => ({ id, ref: id, platform, firm: 'Vanyora', sku: '(s)tvr', return_charges: charge, settlement, status: charge < 0 ? 'Return' : 'Delivered' });
+const masters = [{ code: '(S) TVR', category: 'Seeds' }];
+describe('SKU pricing rules', () => {
+  it('includes advertising equal to 15% of final selling price', () => {
+    const result = calculatePricing(input, 10, sources);
+    expect(ADVERTISEMENT_PERCENT).toBe(15);
+    expect(result.sellingPrice).toBe(500);
+    expect(result.advertising).toBe(75);
+  });
+  it('includes margin equal to 55% of final selling price, not a cost markup', () => {
+    const result = calculatePricing(input, 10, sources);
+    expect(MARGIN_PERCENT).toBe(55);
+    expect(result.margin).toBe(275);
+    expect(result.subtotal).toBe(150);
+  });
+  it('calculates GST on purchase cost and weights return charge by customer return percentage', () => {
+    const result = calculatePricing(input, 10, sources);
+    expect(result.gst).toBe(18);
+    expect(result.returnBurden).toBe(10);
+  });
+  it('uses the correct platform packaging cost in each selling price', () => {
+    const materials: Material[] = [{ id: 'm', kind: 'meesho', size: 'M1', rate: 1.05 }, { id: 'f', kind: 'flipkart', size: 'F0', rate: 1 }];
+    const recipe = [{ material_id: 'm', quantity: 1 }, { material_id: 'f', quantity: 1 }];
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'meesho'), sources).sellingPrice).toBe(470.17);
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'flipkart'), sources).sellingPrice).toBe(470);
+  });
+  it('never invents missing packaging or return data', () => {
+    expect(calculatePricing(input, null, sources).sellingPrice).toBeNull();
+    expect(calculatePricing(input, 10, emptySources()).sellingPrice).toBeNull();
+    expect(calculatePricing(input, 10, { ...sources, averageReturnCost: null }).sellingPrice).toBeNull();
+    expect(calculatePricing(input, 10, { ...sources, returnPercent: 0, averageReturnCost: null }).returnBurden).toBe(0);
+  });
+  it('validates non-negative costs and GST bounds', () => {
+    expect(pricingInputSchema.safeParse({ ...input, purchase_cost: -1 }).success).toBe(false);
+    expect(pricingInputSchema.safeParse({ ...input, gst_percent: 101 }).success).toBe(false);
+    expect(pricingInputSchema.safeParse(input).success).toBe(true);
+  });
+  it('counts a returned AWB only once and ignores restored returns, cancellations and undated dispatches', () => {
+    const orders = [order('one', 'A'), order('two', 'B'), { ...order('cancel', 'C') }, { ...order('undated', 'D'), drive_path: null }];
+    const returns = [{ order_id: 'one', awb: 'A', return_type: 'CUSTOMER_RETURN', restored_at: null }, { order_id: 'one', awb: 'A', return_type: 'CUSTOMER_RETURN', restored_at: null }, { order_id: 'two', awb: 'B', return_type: 'CUSTOMER_RETURN', restored_at: '2026-11-29' }];
+    const stats = pricingSources(masters, [], orders, [], returns, new Set(['cancel']), []);
+    expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))).toMatchObject({ dispatches: 2, customerReturns: 1, returnPercent: 50 });
+  });
+  it('keeps Meesho and Flipkart return rates and charges separate; normalizes case/spacing', () => {
+    const stats = pricingSources(masters, [], [order('m', 'M'), order('m2', 'M2'), order('f', 'F', 'Flipkart')], [], [{ order_id: 'm', awb: 'M', return_type: 'CUSTOMER_RETURN', restored_at: null }], new Set(), [line('mr', 'Meesho', -80), line('fr', 'Flipkart', -120)]);
+    expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))).toMatchObject({ returnPercent: 50, averageReturnCost: 80 });
+    expect(stats.get(pricingSourceKey('(s)tvr', 'Flipkart'))).toMatchObject({ returnPercent: 0, averageReturnCost: 120 });
+  });
+  it('keeps seller references separate and offsets refunded charges without changing positive delivered average', () => {
+    const stats = pricingSources(masters, [], [], [], [], new Set(), [line('ref', 'Meesho', -80), { ...line('refund', 'Meesho', 20, 20), ref: 'ref' }, { ...line('ref', 'Meesho', -100), firm: 'Krishivanta' }, line('d1', 'Meesho', 0, 200), line('d2', 'Meesho', 0, 100)]);
+    expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))).toMatchObject({ chargedReturns: 2, averageReturnCost: 80, positiveSettlementAverage: 320 / 3 });
+  });
+  it('does not auto-merge suffixes but honors explicit staff mapping', () => {
+    const row = { ...order('v', 'V'), sku: '(S) TVR*' };
+    expect(pricingSources(masters, [], [row], [], [], new Set(), []).size).toBe(0);
+    const stats = pricingSources(masters, [{ raw_sku: '(S) TVR*', master_code: '(S) TVR' }], [row], [], [], new Set(), []);
+    expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
+  });
+  it('does not pull a same-number parcel from another seller account', () => {
+    const stats = pricingSources(masters, [], [order('one', 'A')], [{ order_number: 'one', awb: 'B', platform: 'Meesho', firm: 'Krishivanta', sku: '(S) TVR' }], [], new Set(), []);
+    expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
+  });
+});

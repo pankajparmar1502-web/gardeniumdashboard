@@ -260,6 +260,20 @@
       "when": 1795879359785,
       "tag": "0036_disable_claim_first_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795925072160,
+      "tag": "0037_sku_pricing_and_bag_dimensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795925369272,
+      "tag": "0038_preserve_pricing_on_master_edit",
+      "breakpoints": true
     }
   ]
 }

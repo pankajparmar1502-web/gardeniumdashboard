@@ -6,6 +6,7 @@ export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag
 export const BUBBLE_VARIANTS = ['3.5', '4.5', '6.5'] as const;
 export const materialSchema = z.object({
   kind: z.enum(MATERIAL_KINDS), size: z.string().trim().min(1).max(80), rate: z.coerce.number().finite().min(0).max(1000000),
+  bag_size: z.string().trim().max(80).nullable().optional(),
   pricing_mode: z.enum(['unit', 'kg', 'roll']).optional(),
   purchase_price: z.number().finite().min(0).max(1000000).nullable().optional(),
   pieces_per_kg: z.number().int().positive().nullable().optional(),
