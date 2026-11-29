@@ -23,7 +23,13 @@ export type PricingSources = { dispatches: number; customerReturns: number; retu
 export const emptySources = (): PricingSources => ({ dispatches: 0, customerReturns: 0, returnPercent: null, averageReturnCost: null, chargedReturns: 0, positiveSettlementAverage: null });
 // Business rules (user): fixed cost is always ₹10; Seeds always cost ₹7 per pack.
 export function effectiveInput(input: PricingInput, category: string): PricingInput {
-  return { ...input, fixed_cost: FIXED_COST, purchase_cost: isSeeds(category) ? SEEDS_PURCHASE_COST : input.purchase_cost };
+  return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, purchase_cost: isSeeds(category) ? SEEDS_PURCHASE_COST : input.purchase_cost };
+}
+export function defaultHsnCode(category: string): string {
+  const normalized = category.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (normalized === 'plants') return '0602';
+  if (normalized === 'seeds' || normalized === 'vegetable seeds') return '1209';
+  return '';
 }
 export const isSeeds = (category: string) => category.trim().toLowerCase() === 'seeds';
 export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && category.trim().toLowerCase() === 'plants';

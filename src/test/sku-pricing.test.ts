@@ -72,6 +72,18 @@ import { effectiveInput, effectiveSources } from '@/lib/sku-pricing';
 describe('pricing business rules', () => {
   const base = { sku: 'X', purchase_cost: 50, hsn_code: '', gst_percent: 0, fixed_cost: 0, transport_cost: 0 };
   it('fixed cost is always ₹10', () => expect(effectiveInput(base, 'Tools').fixed_cost).toBe(10));
+  it('defaults every Plants SKU with blank HSN to 0602, retaining the leading zero', () => {
+    expect(effectiveInput(base, 'Plants').hsn_code).toBe('0602');
+    expect(effectiveInput({ ...base, hsn_code: '  ' }, ' plants ').hsn_code).toBe('0602');
+  });
+  it('defaults vegetable seed SKUs to 1209, including the current Seeds category', () => {
+    expect(effectiveInput(base, 'Seeds').hsn_code).toBe('1209');
+    expect(effectiveInput(base, 'Vegetable Seeds').hsn_code).toBe('1209');
+  });
+  it('preserves manually entered HSN and does not default unrelated categories', () => {
+    expect(effectiveInput({ ...base, hsn_code: '060290' }, 'Plants').hsn_code).toBe('060290');
+    expect(effectiveInput(base, 'Tools').hsn_code).toBe('');
+  });
   it('seeds purchase cost is always ₹7', () => expect(effectiveInput(base, 'Seeds').purchase_cost).toBe(7));
   it('uses 5% until 5 customer returns', () => {
     expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4, returnPercent: 4 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 5, averageReturnCost: 60, basis: 'default' });

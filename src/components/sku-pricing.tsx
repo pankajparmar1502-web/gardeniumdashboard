@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { inr } from '@/lib/finance';
 import { packagingCost, type Material, type Recipe } from '@/lib/packaging';
 import { skuPricingQuery, saveSkuPricing } from '@/lib/sku-pricing-query';
-import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, FIXED_COST, SEEDS_PURCHASE_COST, DEFAULT_RETURN_PERCENT, MIN_CUSTOMER_RETURNS, PLATFORM_AVERAGE_SKU, effectiveInput, effectiveSources, isSeeds, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, type PricingInput, type PricingSources, type PricingPlatform } from '@/lib/sku-pricing';
+import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, FIXED_COST, SEEDS_PURCHASE_COST, DEFAULT_RETURN_PERCENT, MIN_CUSTOMER_RETURNS, PLATFORM_AVERAGE_SKU, defaultHsnCode, effectiveInput, effectiveSources, isSeeds, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, type PricingInput, type PricingSources, type PricingPlatform } from '@/lib/sku-pricing';
 import { skuIdentity } from '@/lib/sku-resolution';
 
 const money = (v: number | null | undefined) => v == null ? 'Not available' : inr(v);
@@ -50,7 +50,7 @@ function PricingEditor({ master, saved, recipe, materials, sources, onClose }: {
   const { isStaff } = useAuth(); const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const seeds = isSeeds(master.category);
-  const [form, setForm] = useState({ purchase_cost: seeds ? String(SEEDS_PURCHASE_COST) : saved ? String(saved.purchase_cost) : '', hsn_code: saved?.hsn_code ?? '', gst_percent: saved ? String(saved.gst_percent) : '', fixed_cost: String(FIXED_COST), transport_cost: String(saved?.transport_cost ?? 0) });
+  const [form, setForm] = useState({ purchase_cost: seeds ? String(SEEDS_PURCHASE_COST) : saved ? String(saved.purchase_cost) : '', hsn_code: saved?.hsn_code.trim() || defaultHsnCode(master.category), gst_percent: saved ? String(saved.gst_percent) : '', fixed_cost: String(FIXED_COST), transport_cost: String(saved?.transport_cost ?? 0) });
   const number = (v: string) => v.trim() ? Number(v) : NaN;
   const raw = pricingInputSchema.safeParse({ sku: master.code, purchase_cost: number(form.purchase_cost), hsn_code: form.hsn_code, gst_percent: number(form.gst_percent), fixed_cost: number(form.fixed_cost), transport_cost: number(form.transport_cost) });
   const parsed = raw.success ? { success: true as const, data: effectiveInput(raw.data, master.category) } : raw;
