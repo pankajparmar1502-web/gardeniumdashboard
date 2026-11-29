@@ -68,3 +68,21 @@ describe('SKU pricing rules', () => {
     expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
   });
 });
+import { effectiveInput, effectiveSources } from '@/lib/sku-pricing';
+describe('pricing business rules', () => {
+  const base = { sku: 'X', purchase_cost: 50, hsn_code: '', gst_percent: 0, fixed_cost: 0, transport_cost: 0 };
+  it('fixed cost is always ₹10', () => expect(effectiveInput(base, 'Tools').fixed_cost).toBe(10));
+  it('seeds purchase cost is always ₹7', () => expect(effectiveInput(base, 'Seeds').purchase_cost).toBe(7));
+  it('uses 5% until 5 customer returns', () => {
+    expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4, returnPercent: 4 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 5, averageReturnCost: 60, basis: 'default' });
+    expect(effectiveSources(emptySources(), 'Tools', 'Meesho', 60).returnPercent).toBe(5);
+  });
+  it('uses actual % from 5 customer returns', () => {
+    expect(effectiveSources({ ...emptySources(), dispatches: 50, customerReturns: 5, returnPercent: 10, averageReturnCost: 40 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 10, averageReturnCost: 40, basis: 'actual' });
+  });
+  it('Flipkart plants carry no return cost, Meesho plants do', () => {
+    const s = { ...emptySources(), dispatches: 50, customerReturns: 10, returnPercent: 20, averageReturnCost: 40 };
+    expect(calculatePricing(base, 0, effectiveSources(s, 'Plants', 'Flipkart', 60)).returnBurden).toBe(0);
+    expect(calculatePricing(base, 0, effectiveSources(s, 'Plants', 'Meesho', 60)).returnBurden).toBe(8);
+  });
+});

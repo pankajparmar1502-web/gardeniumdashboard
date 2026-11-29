@@ -5,6 +5,10 @@ import { expandParcels, parcelAwbMap } from './parcels';
 
 export const ADVERTISEMENT_PERCENT = 15;
 export const MARGIN_PERCENT = 55;
+export const FIXED_COST = 10;
+export const SEEDS_PURCHASE_COST = 7;
+export const DEFAULT_RETURN_PERCENT = 5;
+export const MIN_CUSTOMER_RETURNS = 5;
 export const pricingInputSchema = z.object({
   sku: z.string().trim().min(1),
   purchase_cost: z.number().finite().min(0).max(10000000),
@@ -17,6 +21,21 @@ export type PricingInput = z.infer<typeof pricingInputSchema>;
 export type PricingPlatform = 'Meesho' | 'Flipkart';
 export type PricingSources = { dispatches: number; customerReturns: number; returnPercent: number | null; averageReturnCost: number | null; chargedReturns: number; positiveSettlementAverage: number | null };
 export const emptySources = (): PricingSources => ({ dispatches: 0, customerReturns: 0, returnPercent: null, averageReturnCost: null, chargedReturns: 0, positiveSettlementAverage: null });
+// Business rules (user): fixed cost is always ₹10; Seeds always cost ₹7 per pack.
+export function effectiveInput(input: PricingInput, category: string): PricingInput {
+  return { ...input, fixed_cost: FIXED_COST, purchase_cost: isSeeds(category) ? SEEDS_PURCHASE_COST : input.purchase_cost };
+}
+export const isSeeds = (category: string) => category.trim().toLowerCase() === 'seeds';
+export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && category.trim().toLowerCase() === 'plants';
+export const PLATFORM_AVERAGE_SKU = '__platform_average__';
+export type ReturnBasis = 'actual' | 'default' | 'non-returnable';
+// Below 5 customer returns use 5%; Flipkart plants are non-returnable (no burden).
+// SKUs without their own settlement return charges use the platform-wide average.
+export function effectiveSources(s: PricingSources, category: string, platform: PricingPlatform, platformAverageCost: number | null): PricingSources & { basis: ReturnBasis } {
+  if (isFlipkartNonReturnable(category, platform)) return { ...s, returnPercent: 0, averageReturnCost: 0, basis: 'non-returnable' };
+  const actual = s.customerReturns >= MIN_CUSTOMER_RETURNS && s.returnPercent !== null;
+  return { ...s, returnPercent: actual ? s.returnPercent : DEFAULT_RETURN_PERCENT, averageReturnCost: s.averageReturnCost ?? platformAverageCost, basis: actual ? 'actual' : 'default' };
+}
 const round = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const key = (sku: string, platform: string) => JSON.stringify([skuIdentity(sku), platform.toLowerCase()]);
 export const pricingSourceKey = key;
@@ -95,12 +114,16 @@ export function pricingSources(masters: Master[], mappings: Mapping[], orders: P
     returnGroups.set(groupKey, g);
   }
   const costs = new Map<string, number>();
+  const platformTotals = new Map<string, { total: number; count: number }>();
   for (const g of returnGroups.values()) {
     if (!g.returned) continue;
     const s = get(g.sku, g.platform); if (!s) continue;
     const k = key(resolve(g.sku).code, g.platform);
     s.chargedReturns++;
-    costs.set(k, (costs.get(k) ?? 0) + Math.max(0, -g.signedCharge));
+    const cost = Math.max(0, -g.signedCharge);
+    costs.set(k, (costs.get(k) ?? 0) + cost);
+    const pk = g.platform.toLowerCase() === 'meesho' ? 'Meesho' : 'Flipkart';
+    const t = platformTotals.get(pk) ?? { total: 0, count: 0 }; t.total += cost; t.count++; platformTotals.set(pk, t);
   }
   for (const [k, s] of out) {
     s.returnPercent = s.dispatches ? s.customerReturns / s.dispatches * 100 : null;
@@ -108,5 +131,6 @@ export function pricingSources(masters: Master[], mappings: Mapping[], orders: P
     const p = positive.get(k);
     s.positiveSettlementAverage = p?.count ? p.total / p.count : null;
   }
+  for (const [platform, t] of platformTotals) out.set(key(PLATFORM_AVERAGE_SKU, platform), { ...emptySources(), chargedReturns: t.count, averageReturnCost: t.total / t.count });
   return out;
 }
