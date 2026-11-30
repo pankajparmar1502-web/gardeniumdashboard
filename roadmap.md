@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Pricing margin and dispatch-based returns
+- [x] Set margin to 45%, retain advertisement at 15%; below 5 platform dispatches use 0% returns, from 5 use actual customer return percentage.
+- [x] 24 pricing tests pass; signed-in BHAJI G shows 0% return burden, 45% margin, Meesho ₹47.33 and Flipkart ₹47.20, with no page errors; build OK.
+
 ## SKU pricing defaults and combo editing (30 Nov)
 - [x] Seeds transport cost is always ₹0.10; Plants and seeds start at 0% GST; Plants HSN 0602 and seeds HSN 1209 stay the defaults.
 - [x] Combo seed packs (12 IN 1 WNTR, CCBRT 7 IN 1, LEAF 7 IN 1, VEG6CMB-TBCSLB) can have their purchase cost edited; ₹7 remains only the starting value.

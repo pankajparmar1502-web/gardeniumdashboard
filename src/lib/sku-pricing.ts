@@ -4,12 +4,11 @@ import { dispatchDate } from './dispatch-report';
 import { expandParcels, parcelAwbMap } from './parcels';
 
 export const ADVERTISEMENT_PERCENT = 15;
-export const MARGIN_PERCENT = 55;
+export const MARGIN_PERCENT = 45;
 export const FIXED_COST = 10;
 export const SEEDS_PURCHASE_COST = 7;
 export const SEEDS_TRANSPORT_COST = 0.1;
-export const DEFAULT_RETURN_PERCENT = 5;
-export const MIN_CUSTOMER_RETURNS = 5;
+export const MIN_DISPATCHES = 5;
 export const pricingInputSchema = z.object({
   sku: z.string().trim().min(1),
   purchase_cost: z.number().finite().min(0).max(10000000),
@@ -42,12 +41,12 @@ export function effectiveInput(input: PricingInput, category: string): PricingIn
 export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && isPlants(category);
 export const PLATFORM_AVERAGE_SKU = '__platform_average__';
 export type ReturnBasis = 'actual' | 'default' | 'non-returnable';
-// Below 5 customer returns use 5%; Flipkart plants are non-returnable (no burden).
+// Below 5 dispatched parcels use 0%; thereafter use actual customer returns.
 // SKUs without their own settlement return charges use the platform-wide average.
 export function effectiveSources(s: PricingSources, category: string, platform: PricingPlatform, platformAverageCost: number | null): PricingSources & { basis: ReturnBasis } {
   if (isFlipkartNonReturnable(category, platform)) return { ...s, returnPercent: 0, averageReturnCost: 0, basis: 'non-returnable' };
-  const actual = s.customerReturns >= MIN_CUSTOMER_RETURNS && s.returnPercent !== null;
-  return { ...s, returnPercent: actual ? s.returnPercent : DEFAULT_RETURN_PERCENT, averageReturnCost: s.averageReturnCost ?? platformAverageCost, basis: actual ? 'actual' : 'default' };
+  const actual = s.dispatches >= MIN_DISPATCHES;
+  return { ...s, returnPercent: actual ? s.customerReturns / s.dispatches * 100 : 0, averageReturnCost: s.averageReturnCost ?? platformAverageCost, basis: actual ? 'actual' : 'default' };
 }
 const round = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const key = (sku: string, platform: string) => JSON.stringify([skuIdentity(sku), platform.toLowerCase()]);

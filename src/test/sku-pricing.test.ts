@@ -11,13 +11,13 @@ describe('SKU pricing rules', () => {
   it('includes advertising equal to 15% of final selling price', () => {
     const result = calculatePricing(input, 10, sources);
     expect(ADVERTISEMENT_PERCENT).toBe(15);
-    expect(result.sellingPrice).toBe(500);
-    expect(result.advertising).toBe(75);
+    expect(result.sellingPrice).toBe(375);
+    expect(result.advertising).toBe(56.25);
   });
-  it('includes margin equal to 55% of final selling price, not a cost markup', () => {
+  it('includes margin equal to 45% of final selling price, not a cost markup', () => {
     const result = calculatePricing(input, 10, sources);
-    expect(MARGIN_PERCENT).toBe(55);
-    expect(result.margin).toBe(275);
+    expect(MARGIN_PERCENT).toBe(45);
+    expect(result.margin).toBe(168.75);
     expect(result.subtotal).toBe(150);
   });
   it('calculates GST on purchase cost and weights return charge by customer return percentage', () => {
@@ -28,8 +28,8 @@ describe('SKU pricing rules', () => {
   it('uses the correct platform packaging cost in each selling price', () => {
     const materials: Material[] = [{ id: 'm', kind: 'meesho', size: 'M1', rate: 1.05 }, { id: 'f', kind: 'flipkart', size: 'F0', rate: 1 }];
     const recipe = [{ material_id: 'm', quantity: 1 }, { material_id: 'f', quantity: 1 }];
-    expect(calculatePricing(input, packagingCost(recipe, materials, 'meesho'), sources).sellingPrice).toBe(470.17);
-    expect(calculatePricing(input, packagingCost(recipe, materials, 'flipkart'), sources).sellingPrice).toBe(470);
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'meesho'), sources).sellingPrice).toBe(352.63);
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'flipkart'), sources).sellingPrice).toBe(352.5);
   });
   it('never invents missing packaging or return data', () => {
     expect(calculatePricing(input, null, sources).sellingPrice).toBeNull();
@@ -109,12 +109,26 @@ describe('pricing business rules', () => {
     expect(isSeeds('SEEDS')).toBe(true);
     expect(isSeeds('Tools')).toBe(false);
   });
-  it('uses 5% until 5 customer returns', () => {
-    expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4, returnPercent: 4 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 5, averageReturnCost: 60, basis: 'default' });
-    expect(effectiveSources(emptySources(), 'Tools', 'Meesho', 60).returnPercent).toBe(5);
+  it('uses 0% below 5 dispatches even when a customer return exists', () => {
+    for (const platform of ['Meesho', 'Flipkart'] as const) {
+      expect(effectiveSources({ ...emptySources(), dispatches: 4, customerReturns: 1, returnPercent: 25 }, 'Seeds', platform, 60)).toMatchObject({ returnPercent: 0, averageReturnCost: 60, basis: 'default' });
+      expect(effectiveSources(emptySources(), 'Seeds', platform, 60).returnPercent).toBe(0);
+    }
   });
-  it('uses actual % from 5 customer returns', () => {
-    expect(effectiveSources({ ...emptySources(), dispatches: 50, customerReturns: 5, returnPercent: 10, averageReturnCost: 40 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 10, averageReturnCost: 40, basis: 'actual' });
+  it('uses actual % from exactly 5 dispatches without requiring 5 returns', () => {
+    for (const platform of ['Meesho', 'Flipkart'] as const) {
+      expect(effectiveSources({ ...emptySources(), dispatches: 5, customerReturns: 1 }, 'Seeds', platform, 60)).toMatchObject({ returnPercent: 20, averageReturnCost: 60, basis: 'actual' });
+      expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4 }, 'Seeds', platform, 60).returnPercent).toBe(4);
+    }
+  });
+  it('BHAJI G with 5 dispatches and zero returns has no return burden and a ₹47.33 price', () => {
+    const s = effectiveSources({ ...emptySources(), dispatches: 5, customerReturns: 0 }, 'Seeds', 'Meesho', 195.87);
+    const result = calculatePricing({ ...base, sku: '(S) BHAJI G', purchase_cost: 7, fixed_cost: 10, transport_cost: 0.1 }, 1.83, s);
+    expect(s.returnPercent).toBe(0);
+    expect(result.returnBurden).toBe(0);
+    expect(result.sellingPrice).toBe(47.33);
+    expect(result.advertising).toBe(7.1);
+    expect(result.margin).toBe(21.3);
   });
   it('Flipkart plants carry no return cost, Meesho plants do', () => {
     const s = { ...emptySources(), dispatches: 50, customerReturns: 10, returnPercent: 20, averageReturnCost: 40 };
