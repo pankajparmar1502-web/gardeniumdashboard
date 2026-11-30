@@ -7,6 +7,7 @@ export const ADVERTISEMENT_PERCENT = 15;
 export const MARGIN_PERCENT = 55;
 export const FIXED_COST = 10;
 export const SEEDS_PURCHASE_COST = 7;
+export const SEEDS_TRANSPORT_COST = 0.1;
 export const DEFAULT_RETURN_PERCENT = 5;
 export const MIN_CUSTOMER_RETURNS = 5;
 export const pricingInputSchema = z.object({
@@ -21,18 +22,24 @@ export type PricingInput = z.infer<typeof pricingInputSchema>;
 export type PricingPlatform = 'Meesho' | 'Flipkart';
 export type PricingSources = { dispatches: number; customerReturns: number; returnPercent: number | null; averageReturnCost: number | null; chargedReturns: number; positiveSettlementAverage: number | null };
 export const emptySources = (): PricingSources => ({ dispatches: 0, customerReturns: 0, returnPercent: null, averageReturnCost: null, chargedReturns: 0, positiveSettlementAverage: null });
-// Business rules (user): fixed cost is always ₹10; Seeds always cost ₹7 per pack.
-export function effectiveInput(input: PricingInput, category: string): PricingInput {
-  return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, purchase_cost: isSeeds(category) ? SEEDS_PURCHASE_COST : input.purchase_cost };
-}
+const normalizeCategory = (category: string) => category.trim().toLowerCase().replace(/\s+/g, ' ');
+export const isSeeds = (category: string) => ['seeds', 'vegetable seeds'].includes(normalizeCategory(category));
+export const isPlants = (category: string) => normalizeCategory(category) === 'plants';
 export function defaultHsnCode(category: string): string {
-  const normalized = category.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (normalized === 'plants') return '0602';
-  if (normalized === 'seeds' || normalized === 'vegetable seeds') return '1209';
+  if (isPlants(category)) return '0602';
+  if (isSeeds(category)) return '1209';
   return '';
 }
-export const isSeeds = (category: string) => category.trim().toLowerCase() === 'seeds';
-export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && category.trim().toLowerCase() === 'plants';
+// Plants and vegetable seeds carry no GST; the value stays editable per SKU.
+export const defaultGstPercent = (category: string) => isPlants(category) || isSeeds(category) ? 0 : null;
+// Combo seed packs cost more than a plain ₹7 pack, so purchase cost is only a starting value.
+export const defaultPurchaseCost = (category: string) => isSeeds(category) ? SEEDS_PURCHASE_COST : null;
+export const defaultTransportCost = (category: string) => isSeeds(category) ? SEEDS_TRANSPORT_COST : null;
+// Business rules (user): fixed cost is always ₹10; Seeds transport is always ₹0.10.
+export function effectiveInput(input: PricingInput, category: string): PricingInput {
+  return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, transport_cost: isSeeds(category) ? SEEDS_TRANSPORT_COST : input.transport_cost };
+}
+export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && isPlants(category);
 export const PLATFORM_AVERAGE_SKU = '__platform_average__';
 export type ReturnBasis = 'actual' | 'default' | 'non-returnable';
 // Below 5 customer returns use 5%; Flipkart plants are non-returnable (no burden).

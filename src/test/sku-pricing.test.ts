@@ -68,7 +68,7 @@ describe('SKU pricing rules', () => {
     expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
   });
 });
-import { effectiveInput, effectiveSources } from '@/lib/sku-pricing';
+import { effectiveInput, effectiveSources, defaultGstPercent, defaultPurchaseCost, defaultTransportCost, isSeeds } from '@/lib/sku-pricing';
 describe('pricing business rules', () => {
   const base = { sku: 'X', purchase_cost: 50, hsn_code: '', gst_percent: 0, fixed_cost: 0, transport_cost: 0 };
   it('fixed cost is always ₹10', () => expect(effectiveInput(base, 'Tools').fixed_cost).toBe(10));
@@ -84,7 +84,31 @@ describe('pricing business rules', () => {
     expect(effectiveInput({ ...base, hsn_code: '060290' }, 'Plants').hsn_code).toBe('060290');
     expect(effectiveInput(base, 'Tools').hsn_code).toBe('');
   });
-  it('seeds purchase cost is always ₹7', () => expect(effectiveInput(base, 'Seeds').purchase_cost).toBe(7));
+  it('seeds transport cost is always ₹0.10, other categories keep their own value', () => {
+    expect(effectiveInput({ ...base, transport_cost: 2 }, 'Seeds').transport_cost).toBe(0.1);
+    expect(effectiveInput({ ...base, transport_cost: 2 }, 'Vegetable Seeds').transport_cost).toBe(0.1);
+    expect(effectiveInput({ ...base, transport_cost: 2 }, 'Tools').transport_cost).toBe(2);
+  });
+  it('seeds purchase cost starts at ₹7 but stays editable for combo packs', () => {
+    expect(defaultPurchaseCost('Seeds')).toBe(7);
+    expect(defaultPurchaseCost('Plants')).toBeNull();
+    expect(effectiveInput({ ...base, purchase_cost: 45 }, 'Seeds').purchase_cost).toBe(45);
+  });
+  it('plants and seeds start at 0% GST while other categories have no GST default', () => {
+    expect(defaultGstPercent('Plants')).toBe(0);
+    expect(defaultGstPercent('Seeds')).toBe(0);
+    expect(defaultGstPercent('Vegetable Seeds')).toBe(0);
+    expect(defaultGstPercent('Tools')).toBeNull();
+  });
+  it('seeds transport default is ₹0.10 and other categories have none', () => {
+    expect(defaultTransportCost('Seeds')).toBe(0.1);
+    expect(defaultTransportCost('Tools')).toBeNull();
+  });
+  it('recognizes the seeds category regardless of case or extra spacing', () => {
+    expect(isSeeds('  vegetable   seeds ')).toBe(true);
+    expect(isSeeds('SEEDS')).toBe(true);
+    expect(isSeeds('Tools')).toBe(false);
+  });
   it('uses 5% until 5 customer returns', () => {
     expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4, returnPercent: 4 }, 'Tools', 'Meesho', 60)).toMatchObject({ returnPercent: 5, averageReturnCost: 60, basis: 'default' });
     expect(effectiveSources(emptySources(), 'Tools', 'Meesho', 60).returnPercent).toBe(5);

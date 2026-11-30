@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## SKU pricing defaults and combo editing (30 Nov)
+- [x] Seeds transport cost is always ₹0.10; Plants and seeds start at 0% GST; Plants HSN 0602 and seeds HSN 1209 stay the defaults.
+- [x] Combo seed packs (12 IN 1 WNTR, CCBRT 7 IN 1, LEAF 7 IN 1, VEG6CMB-TBCSLB) can have their purchase cost edited; ₹7 remains only the starting value.
+- [x] 23 pricing tests pass; signed-in preview verified editable purchase cost, 0% GST and locked ₹0.10 transport for a seeds combo, editable transport and blank GST for a Tools SKU, and saved-value reload; temporary test row removed.
+
 ## Finance pricing and packaging bag details
 - [x] Add persistent Master-SKU pricing inputs, separate Meesho/Flipkart breakdowns and automatic packaging/return cost sources; preserve pricing on Master SKU rename.
 - [x] Calculate selling price with 15% advertising and 55% margin included; 40 focused tests pass, including SKU/platform and parcel attribution.
