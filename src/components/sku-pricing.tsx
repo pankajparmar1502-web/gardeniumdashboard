@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAuth } from '@/hooks/use-auth';
 import { inr } from '@/lib/finance';
 import { packagingCost, type Material, type Recipe } from '@/lib/packaging';
-import { skuPricingQuery, saveSkuPricing } from '@/lib/sku-pricing-query';
-import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, FIXED_COST, SEEDS_PURCHASE_COST, SEEDS_TRANSPORT_COST, MIN_DISPATCHES, PLATFORM_AVERAGE_SKU, defaultGstPercent, defaultHsnCode, defaultPurchaseCost, defaultTransportCost, effectiveInput, effectiveSources, isPlants, isSeeds, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, pricingPending, type PricingInput, type PricingSources, type PricingPlatform } from '@/lib/sku-pricing';
+import { skuPricingQuery, saveSkuPricing, saveDefaultSkuPricing } from '@/lib/sku-pricing-query';
+import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, FIXED_COST, SEEDS_PURCHASE_COST, SEEDS_TRANSPORT_COST, MIN_DISPATCHES, PLATFORM_AVERAGE_SKU, defaultGstPercent, defaultHsnCode, defaultPurchaseCost, defaultPricingInput, defaultTransportCost, effectiveInput, effectiveSources, isPlants, isSeeds, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, pricingPending, type PricingInput, type PricingSources, type PricingPlatform } from '@/lib/sku-pricing';
 import { skuIdentity } from '@/lib/sku-resolution';
 
 const money = (v: number | null | undefined) => v == null ? 'Not available' : inr(v);
@@ -22,6 +22,8 @@ const ruleSources = (sources: Map<string, PricingSources>, sku: string, category
 export function SkuPricingPanel() {
   const { data, isFetching } = useSuspenseQuery(skuPricingQuery);
   const qc = useQueryClient();
+  const { isStaff } = useAuth();
+  const autoSaved = useRef(new Set<string>());
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [page, setPage] = useState(0);
@@ -37,6 +39,23 @@ export function SkuPricingPanel() {
     const packaging = recipe ? packagingCost(recipe.items, data.materials, platform === 'Meesho' ? 'meesho' : 'flipkart') : null;
     return calculatePricing(effectiveInput(input, category), packaging, ruleSources(data.sources, sku, category, platform)).sellingPrice;
   };
+  // SKUs whose inputs are fully fixed by rule (Seeds) save themselves once packaging is set.
+  const autoSave = data.masters.flatMap(m => {
+    if (data.inputs.has(m.code) || autoSaved.current.has(m.code)) return [];
+    const input = defaultPricingInput(m.code, m.category); const recipe = data.recipes.get(m.code);
+    if (!input || !recipe) return [];
+    const ready = (['Meesho', 'Flipkart'] as const).every(platform => calculatePricing(input, packagingCost(recipe.items, data.materials, platform === 'Meesho' ? 'meesho' : 'flipkart'), ruleSources(data.sources, m.code, m.category, platform)).sellingPrice !== null);
+    return ready ? [input] : [];
+  });
+  const autoSaveKey = autoSave.map(i => i.sku).join('\n');
+  useEffect(() => {
+    if (!isStaff || !autoSave.length) return;
+    autoSave.forEach(i => autoSaved.current.add(i.sku));
+    saveDefaultSkuPricing(autoSave)
+      .then(() => qc.invalidateQueries({ queryKey: ['sku-pricing'] }))
+      .catch(e => toast.error(e instanceof Error ? e.message : 'Pricing save failed'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSaveKey, isStaff, qc]);
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-lg font-semibold"><Calculator className="size-5 text-primary" />SKU Pricing Breakdown</h2><p className="mt-1 text-sm text-muted-foreground">Till date · Customer returns and synced marketplace payments · INR / SKU pack</p></div><Button size="icon" variant="outline" aria-label="Refresh pricing data" title="Refresh pricing data" disabled={isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['sku-pricing'] })}><RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} /></Button></div>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Master SKUs', data.masters.length], ['Pricing saved', data.masters.filter(m => data.inputs.has(m.code)).length], ['Advertisement budget', `${ADVERTISEMENT_PERCENT}%`], ['Margin', `${MARGIN_PERCENT}%`]].map(([label, value]) => label === 'Pricing saved' ? <Button key={label} variant="outline" aria-pressed={savedOnly} onClick={() => { setSavedOnly(v => !v); setPage(0); }} className={`h-auto flex-col items-start gap-0 whitespace-normal p-4 text-left ${savedOnly ? 'border-primary bg-primary/10' : 'bg-card'}`}><span className="text-xs font-normal text-muted-foreground">{label}</span><span className="mt-2 text-xl font-semibold tabular-nums">{value}</span></Button> : <div key={label} className="rounded-md border bg-card p-4"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-2 text-xl font-semibold tabular-nums">{value}</div></div>)}</div>

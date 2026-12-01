@@ -68,7 +68,7 @@ describe('SKU pricing rules', () => {
     expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
   });
 });
-import { effectiveInput, effectiveSources, defaultGstPercent, defaultPurchaseCost, defaultTransportCost, isSeeds, pricingPending } from '@/lib/sku-pricing';
+import { effectiveInput, effectiveSources, defaultGstPercent, defaultPurchaseCost, defaultTransportCost, defaultPricingInput, isSeeds, pricingPending } from '@/lib/sku-pricing';
 describe('pending pricing', () => {
   it('marks unsaved inputs as pending even when default calculations exist', () => expect(pricingPending(false, 47.33, 47.2)).toBe(true));
   it('marks saved but incomplete marketplace pricing as pending', () => {
@@ -143,4 +143,9 @@ describe('pricing business rules', () => {
     expect(calculatePricing(base, 0, effectiveSources(s, 'Plants', 'Flipkart', 60)).returnBurden).toBe(0);
     expect(calculatePricing(base, 0, effectiveSources(s, 'Plants', 'Meesho', 60)).returnBurden).toBe(8);
   });
+});
+
+describe('automatic default pricing', () => {
+  it('Seeds save with ₹7 purchase, 0% GST, HSN 1209, ₹10 fixed and ₹0.10 transport', () => expect(defaultPricingInput('(S) TVR', 'Seeds')).toEqual({ sku: '(S) TVR', purchase_cost: 7, hsn_code: '1209', gst_percent: 0, fixed_cost: 10, transport_cost: 0.1 }));
+  it('other categories need manual pricing', () => expect(defaultPricingInput('(P) ROSE', 'Plants')).toBeNull());
 });

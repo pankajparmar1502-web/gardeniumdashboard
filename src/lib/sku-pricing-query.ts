@@ -43,3 +43,9 @@ export async function saveSkuPricing(input: PricingInput) {
   const { error } = await supabase.from('sku_pricing').upsert(validated);
   if (error) throw new Error(error.message);
 }
+export async function saveDefaultSkuPricing(inputs: PricingInput[]) {
+  const validated = inputs.map(i => pricingInputSchema.parse(i));
+  // Never overwrite a row someone saved meanwhile.
+  const { error } = await supabase.from('sku_pricing').upsert(validated, { onConflict: 'sku', ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
+}

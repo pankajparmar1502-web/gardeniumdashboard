@@ -38,6 +38,11 @@ export const defaultTransportCost = (category: string) => isSeeds(category) ? SE
 export function effectiveInput(input: PricingInput, category: string): PricingInput {
   return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, transport_cost: isSeeds(category) ? SEEDS_TRANSPORT_COST : input.transport_cost };
 }
+// Seeds have every pricing input fixed by rule, so they can be saved without manual entry.
+export function defaultPricingInput(sku: string, category: string): PricingInput | null {
+  if (!isSeeds(category)) return null;
+  return { sku, purchase_cost: SEEDS_PURCHASE_COST, hsn_code: defaultHsnCode(category), gst_percent: 0, fixed_cost: FIXED_COST, transport_cost: SEEDS_TRANSPORT_COST };
+}
 export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && isPlants(category);
 export const PLATFORM_AVERAGE_SKU = '__platform_average__';
 export type ReturnBasis = 'actual' | 'default' | 'non-returnable';
