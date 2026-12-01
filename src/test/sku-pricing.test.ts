@@ -68,7 +68,15 @@ describe('SKU pricing rules', () => {
     expect(stats.get(pricingSourceKey('(S) TVR', 'Meesho'))?.dispatches).toBe(1);
   });
 });
-import { effectiveInput, effectiveSources, defaultGstPercent, defaultPurchaseCost, defaultTransportCost, isSeeds } from '@/lib/sku-pricing';
+import { effectiveInput, effectiveSources, defaultGstPercent, defaultPurchaseCost, defaultTransportCost, isSeeds, pricingPending } from '@/lib/sku-pricing';
+describe('pending pricing', () => {
+  it('marks unsaved inputs as pending even when default calculations exist', () => expect(pricingPending(false, 47.33, 47.2)).toBe(true));
+  it('marks saved but incomplete marketplace pricing as pending', () => {
+    expect(pricingPending(true, null, 47.2)).toBe(true);
+    expect(pricingPending(true, 47.33, null)).toBe(true);
+  });
+  it('clears pending only when saved and both marketplace calculations are complete', () => expect(pricingPending(true, 47.33, 47.2)).toBe(false));
+});
 describe('pricing business rules', () => {
   const base = { sku: 'X', purchase_cost: 50, hsn_code: '', gst_percent: 0, fixed_cost: 0, transport_cost: 0 };
   it('fixed cost is always ₹10', () => expect(effectiveInput(base, 'Tools').fixed_cost).toBe(10));

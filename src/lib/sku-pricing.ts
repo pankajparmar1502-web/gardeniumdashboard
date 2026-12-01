@@ -52,6 +52,10 @@ const round = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const key = (sku: string, platform: string) => JSON.stringify([skuIdentity(sku), platform.toLowerCase()]);
 export const pricingSourceKey = key;
 
+export function pricingPending(saved: boolean, meeshoPrice: number | null, flipkartPrice: number | null) {
+  return !saved || meeshoPrice === null || flipkartPrice === null;
+}
+
 // Ad budget and margin are shares of the final selling price, not markups on cost.
 // Preserve precision until final price; displayed rows reconcile to that price.
 export function calculatePricing(input: PricingInput, packaging: number | null, sources: PricingSources) {

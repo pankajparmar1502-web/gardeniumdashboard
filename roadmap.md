@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Pricing saved filter and automatic saving
+- [x] Make Pricing saved clickable to filter saved SKUs; highlight all incomplete pricing rows.
+- [x] Automatically save valid completed marketplace pricing in the editor; 27 tests pass and signed-in save/reload, saved filter toggle and pending highlights verified. Original purchase cost restored; no page errors.
+
 ## Pricing margin and dispatch-based returns
 - [x] Set margin to 45%, retain advertisement at 15%; below 5 platform dispatches use 0% returns, from 5 use actual customer return percentage.
 - [x] 24 pricing tests pass; signed-in BHAJI G shows 0% return burden, 45% margin, Meesho ₹47.33 and Flipkart ₹47.20, with no page errors; build OK.
