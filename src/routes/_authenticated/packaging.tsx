@@ -59,13 +59,13 @@ function PackagingPage() {
   const [rate, setRate] = useState<Material | 'new' | null>(null);
   const materials = data.data?.materials ?? [];
   const recipes = useMemo(() => new Map((data.data?.recipes ?? []).map(r => [r.sku, r])), [data.data]);
-  const refresh = () => qc.invalidateQueries({ queryKey: ['packaging'] });
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['packaging'] }); void qc.invalidateQueries({ queryKey: ['sku-pricing'] }); };
   const categories = [...new Set((data.data?.skus ?? []).map(s => s.category))].sort();
   const rows = (data.data?.skus ?? []).filter(r =>
     r.sku.toLowerCase().includes(search.toLowerCase().trim()) && (category === 'All' || r.category === category) &&
     (status === 'All' || (status === 'Saved' ? recipes.has(r.sku) : !recipes.has(r.sku)))
   );
-  const detail = (items: RecipeItem[], kind: MaterialKind) => items.flatMap(item => {
+  const detail = (items: RecipeItem[], kind: MaterialKind) => kind === 'printing' ? `1 pcs · ${money(materials.find(m => m.kind === 'printing')?.rate ?? 0)}` : items.flatMap(item => {
     const material = materials.find(m => m.id === item.material_id && m.kind === kind);
     return material ? [`${material.size.replaceAll('*', ' × ')}${material.pricing_mode === 'roll' ? ` · ${item.width_cm ?? '?'} × ${item.length_cm ?? '?'} cm` : ''} · ${item.quantity} pcs`] : [];
   }).join(' + ') || '—';
@@ -93,7 +93,7 @@ function PackagingPage() {
               <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'flipkart')) : 'Not set'}</td>
               {MATERIAL_KINDS.map(k => <td key={k} className="whitespace-nowrap p-3">{detail(items, k)}</td>)}
               <td className="p-3"><Button size="sm" variant="outline" aria-label={`Edit packaging ${r.sku}`} onClick={() => setEditing(r.sku)}><Pencil className="mr-1 h-3 w-3" />{recipe ? 'Edit' : 'Fill'}</Button></td></tr>;
-          })}{!rows.length && <tr><td colSpan={10} className="p-8 text-center text-muted-foreground">No SKUs found.</td></tr>}</tbody>
+          })}{!rows.length && <tr><td colSpan={11} className="p-8 text-center text-muted-foreground">No SKUs found.</td></tr>}</tbody>
         </table>
       </div>
       <div className="flex items-center justify-end gap-3 text-sm"><span>{rows.length} SKUs · Page {page + 1} / {Math.max(1, Math.ceil(rows.length / 25))}</span><Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" variant="outline" disabled={(page + 1) * 25 >= rows.length} onClick={() => setPage(page + 1)}>Next</Button></div>
@@ -134,7 +134,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
         <Button size="icon" variant="ghost" aria-label={`Remove loose bag ${index + 1}`} title="Remove loose bag" onClick={() => setItems(prev => prev.filter(i => i.material_id !== item.material_id))}><Trash2 className="h-4 w-4" /></Button>
       </div>)}
     </section>
-    <div className="space-y-4">{MATERIAL_KINDS.filter(k => k !== 'loose').map(kind => {
+    <div className="space-y-4">{MATERIAL_KINDS.filter(k => k !== 'loose' && k !== 'printing').map(kind => {
       const options = materials.filter(m => m.kind === kind);
       const item = items.find(i => options.some(m => m.id === i.material_id));
       const selected = options.find(m => m.id === item?.material_id);
@@ -144,7 +144,7 @@ function RecipeDialog({ sku, recipe, materials, onClose, onSaved }: { sku: strin
         {selected?.pricing_mode === 'roll' && item && <div className="col-span-2 grid grid-cols-2 gap-3 border-l-2 pl-3">{(['width_cm', 'length_cm'] as const).map(field => <label key={field} className="space-y-1 text-sm"><span>{field === 'width_cm' ? 'Cut width (cm)' : 'Cut length (cm)'}</span><Input aria-label={field === 'width_cm' ? 'Cut width (cm)' : 'Cut length (cm)'} type="number" min="0.001" step="any" value={item[field] ?? ''} onChange={e => setItems(prev => prev.map(i => i.material_id === item.material_id ? { ...i, [field]: Number(e.target.value) } : i))} /></label>)}<div className="col-span-2 text-sm text-muted-foreground">Bubble cost: {money(materialUsageCost(item, selected))}</div></div>}
       </div>;
     })}</div>
-    <div className="grid grid-cols-2 gap-4 border-t pt-4 text-sm"><div>Meesho final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'meesho'))}</div></div><div>Flipkart final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'flipkart'))}</div></div></div>
+    <div className="text-sm">Printing Label · 1 per order · {money(materials.find(m => m.kind === 'printing')?.rate ?? 0)}</div><div className="grid grid-cols-2 gap-4 border-t pt-4 text-sm"><div>Meesho final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'meesho'))}</div></div><div>Flipkart final material price<div className="mt-1 text-xl font-semibold">{money(packagingCost(items, materials, 'flipkart'))}</div></div></div>
     <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}><Save className="mr-2 h-4 w-4" />{busy ? 'Saving…' : 'Save packaging'}</Button></DialogFooter>
   </DialogContent></Dialog>;
 }
@@ -188,7 +188,7 @@ function RateDialog({ material, recipes, onClose, onSaved }: { material: Materia
     </>}
     {material && <div className="border-t pt-3">
       {usedBy.length > 0 && <p className="mb-2 break-words text-xs text-muted-foreground">Used in {usedBy.length} SKU(s): {usedBy.join(', ')}. Remove this material from these SKUs before deleting.</p>}
-      {confirmDelete ? <div className="space-y-2"><p className="text-sm text-destructive">Permanently delete {material.size}?</p><div className="flex gap-2"><Button variant="destructive" disabled={busy} onClick={async () => { setBusy(true); try { const result = await supabase.from('packaging_materials').delete().eq('id', material.id).select('id').single(); if (result.error) throw result.error; toast.success('Material deleted'); onSaved(); onClose(); } catch (error) { toast.error(error instanceof Error ? error.message : 'Delete failed'); } finally { setBusy(false); } }}>Confirm delete</Button><Button variant="outline" onClick={() => setConfirmDelete(false)}>Keep material</Button></div></div> : <Button variant="destructive" disabled={busy || usedBy.length > 0} onClick={() => setConfirmDelete(true)}><Trash2 className="mr-2 h-4 w-4" />Delete material</Button>}
+      {confirmDelete ? <div className="space-y-2"><p className="text-sm text-destructive">Permanently delete {material.size}?</p><div className="flex gap-2"><Button variant="destructive" disabled={busy} onClick={async () => { setBusy(true); try { const result = await supabase.from('packaging_materials').delete().eq('id', material.id).select('id').single(); if (result.error) throw result.error; toast.success('Material deleted'); onSaved(); onClose(); } catch (error) { toast.error(error instanceof Error ? error.message : 'Delete failed'); } finally { setBusy(false); } }}>Confirm delete</Button><Button variant="outline" onClick={() => setConfirmDelete(false)}>Keep material</Button></div></div> : <Button variant="destructive" disabled={busy || usedBy.length > 0 || material.kind === 'printing'} onClick={() => setConfirmDelete(true)}><Trash2 className="mr-2 h-4 w-4" />Delete material</Button>}
     </div>}
     <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save rate'}</Button></DialogFooter>
   </DialogContent></Dialog>;

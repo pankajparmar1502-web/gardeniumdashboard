@@ -118,3 +118,11 @@
 - [x] Add Amount (₹) everywhere date-wise dispatch shows Orders/Units: trend tooltip, firm graph tooltip/totals, selected-date breakdown, exports
 - [x] Move Top SKU and Top state out of the Report tab into Date-wise dispatch as unique visual rankings (bar graph + ranked list, Orders/Units/Amount toggle)
 - [x] Seeds pricing auto-saves from the pricing list once packaging is set (35 existing Seeds saved)
+
+## Approved December pricing/dashboard/catalog batch
+- [ ] Editable SKU advertisement 10% and margin 30%.
+- [ ] Exclude Shop B2C from order counts, retain revenue/units.
+- [ ] Universal Printing Label material and cost (rate awaiting user).
+- [ ] Activation Pending label and combined catalog/SKU card; remove Mixed card.
+- [ ] Ticketed suspicious orders become dashboard Normal without erasing risk history.
+- Unmatched pricing SKUs excluded by request.

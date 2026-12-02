@@ -6,7 +6,7 @@ export type DispatchOrder = {
   drive_platform?: string | null; marketplace?: string | null;
   firm?: string | null; seller_gstin?: string | null; sku?: string | null;
   product?: string | null; quantity?: number | null; parcel_awb?: string | null;
-  amount?: number | null;
+  amount?: number | null; __shop?: boolean;
 };
 
 const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -37,7 +37,8 @@ export function dispatchDate(row: DispatchOrder): string | null {
 export function companyOf(row: DispatchOrder) { return row.firm?.trim() || "Unknown firm"; }
 export function platformOf(row: DispatchOrder) { return row.drive_platform || row.marketplace || "Unknown platform"; }
 function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), row.seller_gstin, platformOf(row), row.order_number || row.id, row.parcel_awb ?? null]); }
-export function orderCount(rows: DispatchOrder[]) { return new Set(rows.map(orderKey)).size; }
+export function ecommerceOrderContribution(row: { __shop?: boolean; drive_platform?: string | null; marketplace?: string | null }) { return row.__shop || platformOf(row).toLowerCase() === "shop" ? 0 : 1; }
+export function orderCount(rows: DispatchOrder[]) { return new Set(rows.filter(ecommerceOrderContribution).map(orderKey)).size; }
 export type DispatchGroup = { date: string; firm: string; gstin: string; platform: string; sku: string; product: string; orders: number; lines: number; units: number; amount: number };
 
 export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "master"): DispatchGroup[] {
@@ -47,7 +48,7 @@ export function groupDispatch(rows: DispatchOrder[], mode: "date" | "sku" | "mas
     const gstin = r.seller_gstin || "—", sku = r.sku?.trim() || "SKU missing";
     const key = JSON.stringify(mode === "master" ? [sku] : mode === "date" ? [date, firm, gstin, platform] : [firm, gstin, platform, sku]);
     const g = groups.get(key) ?? { row: { date, firm, gstin, platform, sku, product: r.product || "—", orders: 0, lines: 0, units: 0, amount: 0 }, ids: new Set<string>() };
-    g.ids.add(orderKey(r)); g.row.orders = g.ids.size; g.row.lines++;
+    if (ecommerceOrderContribution(r)) g.ids.add(orderKey(r)); g.row.orders = g.ids.size; g.row.lines++;
     g.row.units += Number(r.quantity) || 0;
     g.row.amount += Number(r.amount) || 0;
     groups.set(key, g);

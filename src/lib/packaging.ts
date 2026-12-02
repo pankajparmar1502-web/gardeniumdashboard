@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart'] as const;
+export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart', 'printing'] as const;
 export type MaterialKind = typeof MATERIAL_KINDS[number];
-export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag' };
+export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag', printing: 'Printing Label' };
 export const BUBBLE_VARIANTS = ['3.5', '4.5', '6.5'] as const;
 export const materialSchema = z.object({
   kind: z.enum(MATERIAL_KINDS), size: z.string().trim().min(1).max(80), rate: z.coerce.number().finite().min(0).max(1000000),
@@ -42,10 +42,11 @@ export function packagingMasterList(masters: { code: string; category: string }[
 }
 
 export function packagingCost(items: RecipeItem[], materials: Material[], platform: 'meesho' | 'flipkart') {
-  let total = 0;
+  let total = materials.filter(m => m.kind === 'printing').reduce((sum, m) => sum + Number(m.rate), 0);
   for (const item of items) {
     const material = materials.find(m => m.id === item.material_id);
     if (!material) return null;
+    if (material.kind === 'printing') continue; // Included once automatically, never double-charge recipes.
     if (material.kind === 'meesho' || material.kind === 'flipkart') {
       if (material.kind !== platform) continue;
     }

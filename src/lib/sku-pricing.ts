@@ -3,8 +3,8 @@ import { createSkuResolver, skuIdentity } from './sku-resolution';
 import { dispatchDate } from './dispatch-report';
 import { expandParcels, parcelAwbMap } from './parcels';
 
-export const ADVERTISEMENT_PERCENT = 15;
-export const MARGIN_PERCENT = 45;
+export const ADVERTISEMENT_PERCENT = 10;
+export const MARGIN_PERCENT = 30;
 export const FIXED_COST = 10;
 export const SEEDS_PURCHASE_COST = 7;
 export const SEEDS_TRANSPORT_COST = 0.1;
@@ -16,8 +16,10 @@ export const pricingInputSchema = z.object({
   gst_percent: z.number().finite().min(0).max(100),
   fixed_cost: z.number().finite().min(0).max(10000000),
   transport_cost: z.number().finite().min(0).max(10000000),
-});
-export type PricingInput = z.infer<typeof pricingInputSchema>;
+  advertisement_percent: z.number().finite().min(0).max(99).default(ADVERTISEMENT_PERCENT),
+  margin_percent: z.number().finite().min(0).max(99).default(MARGIN_PERCENT),
+}).refine(i => i.advertisement_percent + i.margin_percent < 100, { message: 'Advertisement and margin together must be below 100%' });
+export type PricingInput = z.input<typeof pricingInputSchema>;
 export type PricingPlatform = 'Meesho' | 'Flipkart';
 export type PricingSources = { dispatches: number; customerReturns: number; returnPercent: number | null; averageReturnCost: number | null; chargedReturns: number; positiveSettlementAverage: number | null };
 export const emptySources = (): PricingSources => ({ dispatches: 0, customerReturns: 0, returnPercent: null, averageReturnCost: null, chargedReturns: 0, positiveSettlementAverage: null });
@@ -67,9 +69,11 @@ export function calculatePricing(input: PricingInput, packaging: number | null, 
   const gst = input.purchase_cost * input.gst_percent / 100;
   const returnBurden = sources.returnPercent === null ? null : sources.returnPercent === 0 ? 0 : sources.averageReturnCost === null ? null : sources.averageReturnCost * sources.returnPercent / 100;
   const subtotal = packaging === null || returnBurden === null ? null : input.purchase_cost + gst + input.fixed_cost + input.transport_cost + packaging + returnBurden;
-  const sellingPrice = subtotal === null ? null : round(subtotal / (1 - (ADVERTISEMENT_PERCENT + MARGIN_PERCENT) / 100));
-  const advertising = sellingPrice === null ? null : round(sellingPrice * ADVERTISEMENT_PERCENT / 100);
-  const margin = sellingPrice === null ? null : round(sellingPrice * MARGIN_PERCENT / 100);
+  const adPercent = input.advertisement_percent ?? ADVERTISEMENT_PERCENT;
+  const marginPercent = input.margin_percent ?? MARGIN_PERCENT;
+  const sellingPrice = subtotal === null || adPercent + marginPercent >= 100 ? null : round(subtotal / (1 - (adPercent + marginPercent) / 100));
+  const advertising = sellingPrice === null ? null : round(sellingPrice * adPercent / 100);
+  const margin = sellingPrice === null ? null : round(sellingPrice * marginPercent / 100);
   const rounding = sellingPrice === null || subtotal === null || advertising === null || margin === null ? null : round(sellingPrice - (round(input.purchase_cost) + round(gst) + round(input.fixed_cost) + round(input.transport_cost) + round(packaging ?? 0) + round(returnBurden ?? 0) + advertising + margin));
   return { gst: round(gst), returnBurden: returnBurden === null ? null : round(returnBurden), subtotal: subtotal === null ? null : round(subtotal), sellingPrice, advertising, margin, rounding };
 }

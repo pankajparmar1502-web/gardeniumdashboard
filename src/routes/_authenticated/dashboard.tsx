@@ -17,6 +17,7 @@ import { activeOrderIds } from "@/lib/returns";
 import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { groupRelated, inRange, istDate, riskRows, sharePercents, tally } from "@/lib/dashboard-stats";
 import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
+import { ticketRiskResolver } from "@/lib/suspicious-tickets";
 import { DuplicateOrders } from "@/components/duplicate-orders";
 
 const todayIST = () => istDate(new Date().toISOString()) ?? "";
@@ -66,7 +67,8 @@ function Dashboard() {
       const excluded = activeOrderIds(ex.data ?? [], []);
       // Each distinct tracking ID is one dispatched order; a return removes only its own parcel.
       const live = expandParcels(all, parcelAwbMap(labels), returns).map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
-      const rows = live.filter((o) => inRange(o.d, day, dayTo));
+      const tickets = await qc.fetchQuery(ticketsQuery);
+      const rows = live.filter((o) => inRange(o.d, day, dayTo)).map(ticketRiskResolver(tickets));
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];

@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { syncDrive, logExport } from "@/lib/api.functions";
 import { exportCsv, exportPdf, exportXlsx, type ExportRow } from "@/lib/order-export";
 import { cn } from "@/lib/utils";
-import { dispatchDate } from "@/lib/dispatch-report";
+import { ecommerceOrderContribution, dispatchDate } from "@/lib/dispatch-report";
 import { lastDays } from "@/lib/dashboard-stats";
 import { inDispatchRange } from "@/lib/report-date-filter";
 import { DispatchReport } from "@/components/dispatch-report";
@@ -139,12 +139,12 @@ function Reports() {
     const sum = (k: string) => filtered.reduce((a, r) => a + (Number(r[k]) || 0), 0);
     const group = (fn: (r: Row) => string) => {
       const m = new Map<string, { orders: number; qty: number; amount: number }>();
-      for (const r of filtered) { const k = fn(r) || "—"; const g = m.get(k) ?? { orders: 0, qty: 0, amount: 0 }; g.orders++; g.qty += r.quantity ?? 0; g.amount += Number(r.amount) || 0; m.set(k, g); }
+      for (const r of filtered) { const k = fn(r) || "—"; const g = m.get(k) ?? { orders: 0, qty: 0, amount: 0 }; g.orders += ecommerceOrderContribution(r); g.qty += r.quantity ?? 0; g.amount += Number(r.amount) || 0; m.set(k, g); }
       return [...m.entries()].sort((a, b) => b[1].amount - a[1].amount);
     };
     return {
-      orders: filtered.length, units: sum("quantity"), revenue: sum("amount"), tax: sum("tax_amount"),
-      cod: filtered.filter((r) => r.payment === "COD").length, prepaid: filtered.filter((r) => r.payment === "PREPAID").length,
+      orders: filteredOrders.length, units: sum("quantity"), revenue: sum("amount"), tax: sum("tax_amount"),
+      cod: filtered.filter((r) => r.payment === "COD").length, prepaid: filteredOrders.filter((r) => r.payment === "PREPAID").length,
       byPlatform: group(platOf), byFirm: group(firmOf), byProduct: group((r) => r.sku ?? r.product), byState: group((r) => r.state),
       byDay: group((r) => (r as any).__shop ? (r as any).dispatch_date : isDispatch || dateMode === "dispatch" ? dispatchDate(r) ?? "Date missing" : (r.order_date ?? r.created_at)?.slice(0, 10)).sort((a, b) => a[0].localeCompare(b[0])),
     };
@@ -248,7 +248,7 @@ function Reports() {
             ))}
           </div>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(0); }}>
-            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders - shopCount}{shopCount ? ` · Shop sales: ${shopCount}` : ""}</div>
+            <div className="mb-3 text-xs text-muted-foreground">Gross dispatch: {grossRows.length} · Returns received: {scopedReturns.length} · Net active orders: {summary.orders}{shopCount ? ` · B2C sales entries: ${shopCount}` : ""}</div>
             {shopCount > 0 && (() => { const shopAmt = shopRows.reduce((a, r) => a + (Number(r.amount) || 0), 0); const evOnline = filteredOrders.filter((r) => firmOf(r) === SHOP_FIRM).reduce((a, r) => a + (Number(r.amount) || 0), 0); return (
               <div className="mb-3 grid grid-cols-3 gap-3 rounded-lg border bg-card p-3 text-sm"><div><div className="text-xs text-muted-foreground">Evergreen total</div><div className="font-semibold">{inr(evOnline + shopAmt)}</div></div><div><div className="text-xs text-muted-foreground">Online (Flipkart)</div><div className="font-semibold">{inr(evOnline)}</div></div><div><div className="text-xs text-muted-foreground">Shop / walk-in</div><div className="font-semibold">{inr(shopAmt)}</div></div></div>); })()}
             <TabsList className="h-auto flex flex-wrap justify-start"><TabsTrigger value="orders">Order details</TabsTrigger><TabsTrigger value="dispatch">Date-wise dispatch</TabsTrigger><TabsTrigger value="sku">Master SKU Packing List</TabsTrigger><TabsTrigger value="exceptions">Exceptions / Cancelled{(()=>{const n=(exclusions.data??[]).filter((e:any)=>{const d=istDate(e.created_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="returns">Returns{(()=>{const n=(returns.data??[]).filter((r:any)=>{const d=istDate(r.returned_at)??"";return d>=from&&d<=to;}).length;return n?` (${n})`:"";})()}</TabsTrigger><TabsTrigger value="shop">Shop sales</TabsTrigger></TabsList>

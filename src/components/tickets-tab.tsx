@@ -51,6 +51,7 @@ function TicketRow({ t }: { t: Ticket }) {
     if (error) { toast.error(error.message); return; }
     toast.success("Ticket updated");
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
   const remove = async () => {
     if (!confirm(`Delete ticket for order ${t.order_number}?`)) return;
@@ -58,6 +59,7 @@ function TicketRow({ t }: { t: Ticket }) {
     if (error) { toast.error(error.message); return; }
     toast.success("Ticket deleted");
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
   return (
     <tr className="border-t">
@@ -117,6 +119,7 @@ function AddTicket({ orders, initialOrder }: { orders: any[]; initialOrder?: Tic
     setF({ ...blank, ticket_date: f.ticket_date, platform: f.platform, seller: f.seller });
     setSelected(initialOrder ? [initialOrder.order_number] : []);
     qc.invalidateQueries({ queryKey: ticketsQuery.queryKey });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
   return (
     <div className="mb-4 border-b pb-4">

@@ -14,3 +14,9 @@ export function groupTicketReferences<T extends { id: string; platform: string; 
   }
   return [...groups.values()];
 }
+const identity = (value: string | null | undefined) => (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+export function ticketRiskResolver(tickets: { order_number: string; seller: string; platform: string }[]) {
+  const key = (order: string, seller: string | null | undefined, platform: string | null | undefined) => JSON.stringify([identity(order), identity(seller), identity(platform)]);
+  const references = new Set(tickets.map(t => key(t.order_number, t.seller, t.platform)));
+  return <T extends { order_number: string; firm?: string | null; marketplace?: string | null; drive_platform?: string | null; risk_level: string | null }>(order: T): T => references.has(key(order.order_number, order.firm, order.drive_platform || order.marketplace)) && (order.risk_level === 'RED' || order.risk_level === 'YELLOW') ? { ...order, risk_level: 'GREEN' } : order;
+}

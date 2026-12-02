@@ -69,13 +69,13 @@ export function SkuPricingPanel() {
 function PricingEditor({ master, saved, recipe, materials, sources, onClose }: { master: { code: string; category: string }; saved: PricingInput | undefined; recipe: Recipe | undefined; materials: Material[]; sources: Map<string, PricingSources>; onClose: () => void }) {
   const { isStaff } = useAuth(); const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const lastSaved = useRef(saved ? JSON.stringify(effectiveInput(saved, master.category)) : '');
+  const lastSaved = useRef(saved ? JSON.stringify(effectiveInput(pricingInputSchema.parse(saved), master.category)) : '');
   const failedSave = useRef('');
   const [saveStatus, setSaveStatus] = useState(saved ? 'Saved' : '');
   const seeds = isSeeds(master.category);
-  const [form, setForm] = useState({ purchase_cost: saved ? String(saved.purchase_cost) : String(defaultPurchaseCost(master.category) ?? ''), hsn_code: saved?.hsn_code.trim() || defaultHsnCode(master.category), gst_percent: saved ? String(saved.gst_percent) : String(defaultGstPercent(master.category) ?? ''), fixed_cost: String(FIXED_COST), transport_cost: saved ? String(saved.transport_cost) : String(defaultTransportCost(master.category) ?? 0) });
+  const [form, setForm] = useState({ purchase_cost: saved ? String(saved.purchase_cost) : String(defaultPurchaseCost(master.category) ?? ''), hsn_code: saved?.hsn_code.trim() || defaultHsnCode(master.category), gst_percent: saved ? String(saved.gst_percent) : String(defaultGstPercent(master.category) ?? ''), fixed_cost: String(FIXED_COST), transport_cost: saved ? String(saved.transport_cost) : String(defaultTransportCost(master.category) ?? 0), advertisement_percent: String(saved?.advertisement_percent ?? ADVERTISEMENT_PERCENT), margin_percent: String(saved?.margin_percent ?? MARGIN_PERCENT) });
   const number = (v: string) => v.trim() ? Number(v) : NaN;
-  const raw = pricingInputSchema.safeParse({ sku: master.code, purchase_cost: number(form.purchase_cost), hsn_code: form.hsn_code, gst_percent: number(form.gst_percent), fixed_cost: number(form.fixed_cost), transport_cost: number(form.transport_cost) });
+  const raw = pricingInputSchema.safeParse({ sku: master.code, purchase_cost: number(form.purchase_cost), hsn_code: form.hsn_code, gst_percent: number(form.gst_percent), fixed_cost: number(form.fixed_cost), transport_cost: number(form.transport_cost), advertisement_percent: number(form.advertisement_percent), margin_percent: number(form.margin_percent) });
   const parsed = raw.success ? { success: true as const, data: effectiveInput(raw.data, master.category) } : raw;
   const payload = parsed.success ? JSON.stringify(parsed.data) : '';
   const complete = parsed.success && (['Meesho', 'Flipkart'] as const).every(platform => {
@@ -100,10 +100,10 @@ function PricingEditor({ master, saved, recipe, materials, sources, onClose }: {
     }, 800);
     return () => clearTimeout(timer);
   }, [payload, complete, isStaff, busy, qc]);
-  const fields = [['purchase_cost', 'Purchase cost, excl. GST (₹)'], ['hsn_code', 'HSN Code'], ['gst_percent', 'GST %'], ['fixed_cost', 'Fixed cost (₹)'], ['transport_cost', 'Transport cost (₹)']] as const;
+  const fields = [['purchase_cost', 'Purchase cost, excl. GST (₹)'], ['hsn_code', 'HSN Code'], ['gst_percent', 'GST %'], ['fixed_cost', 'Fixed cost (₹)'], ['transport_cost', 'Transport cost (₹)'], ['advertisement_percent', 'Advertisement budget (%)'], ['margin_percent', 'Business margin (%)']] as const;
   async function save() {
     if (!isStaff || busy) return;
-    if (!parsed.success) { toast.error('Purchase cost, GST %, fixed cost aur transport sahi bharein'); return; }
+    if (!parsed.success) { toast.error('Inputs sahi bharein; Advertisement aur Margin ka total 100% se kam rakhein'); return; }
     setBusy(true);
     try { await saveSkuPricing(parsed.data); lastSaved.current = payload; setSaveStatus('Saved'); await qc.invalidateQueries({ queryKey: ['sku-pricing'] }); toast.success('SKU pricing saved'); onClose(); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Pricing save failed'); }
@@ -111,12 +111,12 @@ function PricingEditor({ master, saved, recipe, materials, sources, onClose }: {
   }
   return <Dialog open onOpenChange={v => !v && !busy && onClose()}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle className="break-words">{master.code}</DialogTitle><p className="text-sm text-muted-foreground">{master.category} · Pricing Breakdown · Till date</p></DialogHeader>
     <form onSubmit={e => { e.preventDefault(); void save(); }} className="space-y-5">
-      <section className="space-y-3"><h3 className="text-sm font-semibold">Common purchase costs</h3><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{fields.map(([field, label]) => <label key={field} className="min-w-0 space-y-1.5 text-sm"><span className="block">{label}</span><Input aria-label={label} disabled={!isStaff || busy || field === 'fixed_cost' || (seeds && field === 'transport_cost')} type={field === 'hsn_code' ? 'text' : 'number'} {...(field === 'hsn_code' ? { maxLength: 20 } : { min: 0, max: field === 'gst_percent' ? 100 : 10000000, step: 'any' })} value={form[field]} onChange={e => setForm(v => ({ ...v, [field]: e.target.value }))} /></label>)}<div className="space-y-1.5 text-sm"><span className="block text-muted-foreground">GST amount (₹)</span><div className="flex h-9 items-center font-semibold tabular-nums">{parsed.success ? inr(parsed.data.purchase_cost * parsed.data.gst_percent / 100) : '—'}</div></div></div></section>
+      <section className="space-y-3"><h3 className="text-sm font-semibold">Common purchase costs</h3><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{fields.map(([field, label]) => <label key={field} className="min-w-0 space-y-1.5 text-sm"><span className="block">{label}</span><Input aria-label={label} disabled={!isStaff || busy || field === 'fixed_cost' || (seeds && field === 'transport_cost')} type={field === 'hsn_code' ? 'text' : 'number'} {...(field === 'hsn_code' ? { maxLength: 20 } : { min: 0, max: ['gst_percent', 'advertisement_percent', 'margin_percent'].includes(field) ? 100 : 10000000, step: 'any' })} value={form[field]} onChange={e => setForm(v => ({ ...v, [field]: e.target.value }))} /></label>)}<div className="space-y-1.5 text-sm"><span className="block text-muted-foreground">GST amount (₹)</span><div className="flex h-9 items-center font-semibold tabular-nums">{parsed.success ? inr(parsed.data.purchase_cost * parsed.data.gst_percent / 100) : '—'}</div></div></div></section>
       <Tabs defaultValue="Meesho"><TabsList className="grid w-full grid-cols-2"><TabsTrigger value="Meesho">Meesho</TabsTrigger><TabsTrigger value="Flipkart">Flipkart</TabsTrigger></TabsList>{(['Meesho', 'Flipkart'] as const).map(platform => {
         const s = ruleSources(sources, master.code, master.category, platform);
         const packaging = recipe ? packagingCost(recipe.items, materials, platform === 'Meesho' ? 'meesho' : 'flipkart') : null;
         const result = parsed.success ? calculatePricing(parsed.data, packaging, s) : null;
-        const missing = [...(!parsed.success ? ['Purchase cost / GST inputs'] : []), ...(packaging === null ? ['Packaging recipe'] : []), ...(s.returnPercent !== null && s.returnPercent > 0 && s.averageReturnCost === null ? ['Marketplace return charges'] : [])];
+        const missing = [...(!parsed.success ? ['Purchase / GST / advertisement / margin inputs'] : []), ...(packaging === null ? ['Packaging recipe'] : []), ...(s.returnPercent !== null && s.returnPercent > 0 && s.averageReturnCost === null ? ['Marketplace return charges'] : [])];
         return <TabsContent key={platform} value={platform} className="space-y-4">
           <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-b py-3 text-sm sm:grid-cols-3">{[['Customer Return %', percent(s.returnPercent)], ['Avg. return charge', money(s.averageReturnCost)], ['Packaging cost', money(packaging)], ['Dispatched parcels', s.dispatches], ['Customer return parcels', s.customerReturns], ['Settlement return samples', s.chargedReturns]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums">{value}</dd></div>)}</dl>
           <div role="note" className="text-xs text-muted-foreground">{s.basis === 'non-returnable' ? 'Flipkart Plants are non-returnable — no return cost added.' : s.basis === 'default' ? `Fewer than ${MIN_DISPATCHES} dispatched parcels — using 0% return rate.` : 'At least 5 dispatched parcels — actual customer returns ÷ dispatched parcels × 100.'}{seeds ? ` Seeds transport cost is fixed at ₹${SEEDS_TRANSPORT_COST}. Purchase cost starts at ₹${SEEDS_PURCHASE_COST} — change it for combo packs.` : ''}{isPlants(master.category) || seeds ? ' GST starts at 0% for plants and seeds.' : ''} Fixed cost is always ₹{FIXED_COST}.</div>
@@ -125,7 +125,7 @@ function PricingEditor({ master, saved, recipe, materials, sources, onClose }: {
             ['Purchase cost', parsed.success ? parsed.data.purchase_cost : null],
             ['GST amount', result?.gst], ['Fixed cost', parsed.success ? parsed.data.fixed_cost : null], ['Transport cost', parsed.success ? parsed.data.transport_cost : null],
             [`${platform} packaging`, packaging], ['Return burden (return % × avg. return charge)', result?.returnBurden],
-            ['Total cost before ads & margin', result?.subtotal], [`Advertisement · ${ADVERTISEMENT_PERCENT}% of selling price`, result?.advertising], [`Margin · ${MARGIN_PERCENT}% of selling price`, result?.margin],
+            ['Total cost before ads & margin', result?.subtotal], [`Advertisement · ${form.advertisement_percent}% of selling price`, result?.advertising], [`Margin · ${form.margin_percent}% of selling price`, result?.margin],
             ...(result?.rounding ? [['Rounding adjustment', result.rounding]] : []),
           ].map(([label, value]) => <div key={String(label)} className="flex items-center justify-between gap-4 px-4 py-2.5"><dt className="min-w-0">{label}</dt><dd className="shrink-0 font-mono tabular-nums">{money(typeof value === 'number' ? value : null)}</dd></div>)}<div className="flex flex-wrap items-center justify-between gap-3 bg-primary/10 px-4 py-4 text-primary"><dt className="font-semibold">{platform} Selling Price</dt><dd className="text-2xl font-bold tabular-nums" aria-label={`${platform} calculated selling price`}>{result?.sellingPrice == null ? 'Incomplete' : inr(result.sellingPrice)}</dd></div></dl></div>
           {missing.length > 0 && <div role="status" className="text-sm text-muted-foreground">Not set: {missing.join(' · ')}</div>}
