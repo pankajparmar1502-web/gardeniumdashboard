@@ -41,7 +41,7 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
       agg.set(l.key, r);
     }
     const list = [...agg.entries()].map(([sku, r]) => ({ sku, r, all: r["All"] ?? ([0, 0] as [number, number]) })).filter((x) => x.sku.toLowerCase().includes(ql) && (cat === "All" || catOf.get(x.sku) === cat));
-    return sortSkuRows(list, sort, (x) => x.all[0], (x) => x.all[1] / x.all[0], (x) => x.sku);
+    return sortSkuRows(list, sort, (x) => x.all[0], (x) => x.all[1] / x.all[0], (x) => x.sku, (x) => x.all[1]);
   }, [base, firm, plat, q, cat, sort, catOf]);
   const avg = (c?: [number, number]) => c && c[0] ? `${inr(c[1] / c[0])} (${c[0]})` : "—";
   const card = (key: string, label: string, active: boolean, v: { n: number; t: number }, pick: () => void) => (
@@ -57,7 +57,7 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{["All", ...FIRMS].map((f) => card(f, f === "Vanyora" ? "VANYORA HUB" : f, firm === f, sumOf(base.filter((l) => (f === "All" || l.firm === f) && (plat === "All" || l.platform === plat))), () => setFirm(f)))}</div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{["All", ...PLATS].map((p) => card(p, p, plat === p, sumOf(base.filter((l) => (firm === "All" || l.firm === firm) && (p === "All" || l.platform === p))), () => setPlat(p)))}</div>
     <div className="flex flex-wrap gap-2">{["All", ...SKU_CATEGORIES].map((c) => <Button key={c} size="sm" variant={cat === c ? "secondary" : "ghost"} onClick={() => { setCat(c); setPage(0); }}>{c}</Button>)}</div>
-    <div className="flex flex-wrap items-center gap-2"><SkuSortButtons value={sort} onChange={(s) => { setSort(s); setPage(0); }} valueLabel="Avg" /><Input aria-label="Search SKU" className="h-8 w-56 sm:ml-auto" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
+    <div className="flex flex-wrap items-center gap-2"><SkuSortButtons value={sort} onChange={(s) => { setSort(s); setPage(0); }} valueLabel="Avg" amountLabel="Settlement Amount" /><Input aria-label="Search SKU" className="h-8 w-56 sm:ml-auto" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
     <div className="overflow-x-auto rounded-md border bg-card"><table className="w-full text-sm">
       <thead className="bg-muted/50 text-left"><tr>{["Master SKU", "Category", "Delivered Units", "Total Settlement", "Avg / Unit", "Meesho Avg", "Flipkart Avg", "Amazon Avg"].map((h) => <th key={h} className="whitespace-nowrap p-2 font-medium">{h}</th>)}</tr></thead>
       <tbody>

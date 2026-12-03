@@ -11,6 +11,8 @@ import { AMOUNT_FIELDS, AMOUNT_LABELS, totals, type AmountField } from "@/lib/se
 import { exportSummaryTable } from "@/lib/order-export";
 const SHOWN = AMOUNT_FIELDS.filter((f) => f !== "sale" && f !== "sale_return");
 import { inr } from "@/lib/finance";
+import { SkuSortButtons } from "@/components/sku-sort-buttons";
+import { sortSkuRows, type SkuSort } from "@/lib/sku-sort";
 
 const CARDS: AmountField[] = ["settlement", "commission", "return_charges", "ads", "tax", "recovery", "compensation"];
 
@@ -19,14 +21,16 @@ export function SettlementsPanel({ from, to }: { from: string; to: string }) {
   const q = useQuery({ queryKey: ["settlements", from, to], queryFn: () => load({ data: { from, to } }) });
   const [platform, setPlatform] = useState("All platforms"); const [firm, setFirm] = useState("All firms"); const [search, setSearch] = useState(""); const [busy, setBusy] = useState(false); const [page, setPage] = useState(0);
   const [open, setOpen] = useState<AmountField | null>(null); const [dPage, setDPage] = useState(0);
+  const [sort, setSort] = useState<SkuSort>("amount-high");
+  const [detailSort, setDetailSort] = useState<SkuSort>("value-high");
   const label = (f: AmountField) => f === "commission" ? "Marketplace fees & commission" : f === "return_charges" ? "Return shipping" : AMOUNT_LABELS[f];
   const all = q.data?.lines ?? [];
   const firms = useMemo(() => [...new Set(all.map((l) => l.firm))].sort(), [all]);
   const s = search.trim().toLowerCase();
   const rows = all.filter((l) => (platform === "All platforms" || l.platform === platform) && (firm === "All firms" || l.firm === firm) && (!s || [l.ref, l.sku, l.status].some((v) => v?.toLowerCase().includes(s))));
   const t = totals(rows);
-  const groups = useMemo(() => { const m = new Map<string, typeof rows>(); for (const r of rows) { const k = `${r.firm}|${r.platform}`; m.set(k, [...(m.get(k) ?? []), r]); } return [...m].map(([k, v]) => ({ firm: v[0]?.firm ?? k, platform: v[0]?.platform ?? "", orders: v.filter((x) => x.kind === "order").length, t: totals(v) })).sort((a, b) => b.t.settlement - a.t.settlement); }, [rows]);
-  const orders = rows.filter((r) => r.kind === "order"); const pages = Math.max(1, Math.ceil(orders.length / 25)); const cur = Math.min(page, pages - 1);
+  const groups = useMemo(() => { const m = new Map<string, typeof rows>(); for (const r of rows) { const k = `${r.firm}|${r.platform}`; m.set(k, [...(m.get(k) ?? []), r]); } return sortSkuRows([...m].map(([k, v]) => ({ firm: v[0]?.firm ?? k, platform: v[0]?.platform ?? "", orders: v.filter((x) => x.kind === "order").length, t: totals(v) })), sort, g => g.orders, g => g.t.settlement, g => `${g.firm}|${g.platform}`); }, [rows, sort]);
+  const orders = sortSkuRows(rows.filter((r) => r.kind === "order"), sort, () => 1, r => r.settlement, r => r.ref ?? ""); const pages = Math.max(1, Math.ceil(orders.length / 25)); const cur = Math.min(page, pages - 1);
 
   async function runSync() {
     setBusy(true);
@@ -55,8 +59,10 @@ export function SettlementsPanel({ from, to }: { from: string; to: string }) {
     {q.isLoading ? <div className="py-16 text-center text-muted-foreground">Loading payments…</div> : q.isError ? <div className="py-16 text-center text-destructive">Could not load payments.</div> : <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{CARDS.map((f) => { const v = f === "commission" ? t.commission + t.shipping : t[f]; return <button type="button" key={f} onClick={() => { setOpen(open === f ? null : f); setDPage(0); }} className={`rounded-lg border p-3 text-left transition-colors hover:border-primary ${open === f ? "border-primary bg-primary/10 ring-1 ring-primary" : f === "settlement" ? "border-primary bg-primary/5" : ""}`}><div className="text-xs text-muted-foreground">{label(f)}</div><div className={`mt-1 font-mono text-lg font-semibold ${v < 0 ? "text-destructive" : ""}`}>{inr(v)}</div></button>; })}</div>
       <p className="text-xs text-muted-foreground">Payment date wise · {orders.length} order lines · Other adjustments {inr(t.other)}. Minus (−) means money deducted by the platform. Click any card to see its details.</p>
-      {open && (() => { const val = (r: typeof rows[number]) => open === "commission" ? r.commission + r.shipping : r[open]; const det = rows.filter((r) => Math.abs(val(r)) > 0.001).sort((a, b) => Math.abs(val(b)) - Math.abs(val(a))); const dp = Math.max(1, Math.ceil(det.length / 25)); const dc = Math.min(dPage, dp - 1);
+      <SkuSortButtons value={sort} onChange={v => { setSort(v); setPage(0); }} showOrders={false} amountLabel="Settlement Amount" />
+      {open && (() => { const val = (r: typeof rows[number]) => open === "commission" ? r.commission + r.shipping : r[open]; const det = sortSkuRows(rows.filter((r) => Math.abs(val(r)) > 0.001), detailSort, () => 1, r => Math.abs(val(r)), r => r.ref ?? "", r => r.settlement); const dp = Math.max(1, Math.ceil(det.length / 25)); const dc = Math.min(dPage, dp - 1);
         return <section className="rounded-lg border border-primary p-3"><div className="mb-2 flex flex-wrap items-center gap-2"><h2 className="font-semibold">{label(open)} details · {det.length} lines · {inr(det.reduce((a, r) => a + val(r), 0))}</h2><div className="ml-auto flex gap-2"><Button size="sm" variant="outline" disabled={!det.length} onClick={() => exportSummaryTable("xlsx", ["Date", "Firm", "Platform", "Type", "Order / Ref", "SKU", "Status / Reason", label(open), "Settlement"], det.map((r) => [r.payment_date ?? "", r.firm ?? "", r.platform ?? "", r.kind ?? "", r.ref ?? "", r.sku ?? "", r.status ?? "", val(r), r.settlement]), [["Period", `${from} to ${to}`]], `${label(open)} details`, `${open}_${from}_${to}`)}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button><Button size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Button></div></div>
+          <div className="mb-2"><SkuSortButtons value={detailSort} onChange={v => { setDetailSort(v); setDPage(0); }} showOrders={false} valueLabel="Charge Size" amountLabel="Settlement Amount" /></div>
           <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="border-b text-left text-muted-foreground"><tr><th className="py-2">Date</th><th>Firm</th><th>Platform</th><th>Type</th><th>Order / Ref</th><th>SKU</th><th>Status / Reason</th><th className="text-right">{label(open)}</th><th className="text-right">Settlement</th></tr></thead>
             <tbody>{det.slice(dc * 25, dc * 25 + 25).map((r, i) => <tr key={`${r.ref}-${i}`} className="border-b"><td className="whitespace-nowrap py-2 pr-2">{r.payment_date}</td><td>{r.firm}</td><td>{r.platform}</td><td className="capitalize">{r.kind}</td><td className="font-mono text-xs">{r.ref}</td><td>{r.sku}</td><td>{r.status}</td><td className={`text-right font-mono ${val(r) < 0 ? "text-destructive" : ""}`}>{inr(val(r))}</td><td className="text-right font-mono">{inr(r.settlement)}</td></tr>)}
               {!det.length && <tr><td colSpan={9} className="py-6 text-muted-foreground">No lines for this item.</td></tr>}</tbody></table></div>

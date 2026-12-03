@@ -13,6 +13,17 @@ describe('SKU table sorting', () => {
     expect(sorted('value-high')).toEqual(['C', 'B', 'A']);
     expect(sorted('value-low')).toEqual(['A', 'B', 'C']);
   });
+  it('sorts total settlement independently of average and order count', () => {
+    const byAmount = (sort: 'amount-high' | 'amount-low') => sortSkuRows(rows, sort, r => r.orders, r => r.avg, r => r.sku, r => r.orders * r.avg).map(r => r.sku);
+    expect(byAmount('amount-high')).toEqual(['A', 'C', 'B']);
+    expect(byAmount('amount-low')).toEqual(['B', 'C', 'A']);
+  });
+  it('sorts signed payment amounts numerically without subtracting or changing values', () => {
+    const payments = [{ sku: 'A', amount: -200 }, { sku: 'B', amount: 50 }, { sku: 'C', amount: -10 }];
+    expect(sortSkuRows(payments, 'amount-high', () => 1, r => r.amount, r => r.sku).map(r => r.amount)).toEqual([50, -10, -200]);
+    expect(sortSkuRows(payments, 'amount-low', () => 1, r => r.amount, r => r.sku).map(r => r.amount)).toEqual([-200, -10, 50]);
+    expect(payments.map(r => r.amount)).toEqual([-200, 50, -10]);
+  });
 });
 describe('Listing Kit tax', () => {
   it('uses the category rule until pricing is saved', () => {

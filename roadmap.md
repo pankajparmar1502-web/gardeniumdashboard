@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Settlement amount sorting (3 Dec)
+- [x] Add independent Total Settlement High/Low sorting alongside Orders/Avg in SKU Wise Settlement; signed-in real data and combined Seeds filter verified.
+- [x] Add amount sorting to marketplace payout/order/detail tables; 10 tests pass and signed-in payout/order High/Low sorting verified.
+
 ## Listing Kit, printing label roll and monthly order CSV (3 Dec)
 - [x] Printing Label costs roll price ÷ 500 labels, added once per order; roll price ₹165, editable in Packaging → Material Rates.
 - [x] Listing Kit popup in SKU's → Master SKUs with copy buttons; dk.csv imported for 150 matching Master SKUs (63 sheet SKUs have no exact Master SKU and were skipped). Signed-in import, popup and copy verified.
