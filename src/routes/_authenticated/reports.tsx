@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, FileSpreadsheet, FileText, FileDown, RefreshCw, Folder, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronRight, FileSpreadsheet, FileText, FileDown, RefreshCw, Folder, ExternalLink, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { fmtIST } from "@/components/risk";
@@ -28,6 +28,7 @@ import { receivedInRange } from "@/lib/return-receipts";
 import { activeOrderIds } from "@/lib/returns";
 import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
+import { OrderCsvImportDialog } from "@/components/order-csv-import";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   component: Reports,
@@ -57,6 +58,7 @@ function Reports() {
   const qc = useQueryClient();
   const sync = useServerFn(syncDrive);
   const log = useServerFn(logExport);
+  const [csvImport, setCsvImport] = useState(false);
   const [from, setFrom] = useState(iso(today));
   const [to, setTo] = useState(iso(today));
   const [sel, setSel] = useState<Sel>({});
@@ -214,11 +216,13 @@ function Reports() {
         subtitle={<>Drive folder “{s?.drive_root_folder ?? "ORDER DATA"}” · last synced {fmtIST(s?.drive_last_sync_at)}{s?.drive_last_error && <span className="ml-2 text-destructive">· {s.drive_last_error}</span>}</>}
         actions={<>
           <Button onClick={doSync} disabled={!!syncing}><RefreshCw className={cn("mr-2 h-4 w-4", syncing && "animate-spin")} />{syncing ?? "Sync from Drive now"}</Button>
+          <Button variant="outline" onClick={() => setCsvImport(true)}><Upload className="mr-2 h-4 w-4" />Monthly CSV import</Button>
           <Button variant="outline" onClick={() => runExport("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel</Button>
           <Button variant="outline" onClick={() => runExport("csv")}><FileDown className="mr-2 h-4 w-4" />CSV</Button>
           <Button variant="outline" onClick={() => runExport("pdf")}><FileText className="mr-2 h-4 w-4" />PDF</Button>
         </>}
       />
+      {csvImport && <OrderCsvImportDialog onClose={() => setCsvImport(false)} />}
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <select className="h-9 rounded-md border bg-card px-3 text-sm font-medium" value={dateMode} onChange={(e) => { setDateMode(e.target.value as "dispatch" | "order"); setPage(0); }}>

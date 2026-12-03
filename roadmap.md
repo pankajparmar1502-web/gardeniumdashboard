@@ -2,9 +2,9 @@
 
 ## Listing Kit, printing label roll and monthly order CSV (3 Dec)
 - [x] Printing Label costs roll price ÷ 500 labels, added once per order; roll price ₹165, editable in Packaging → Material Rates.
-- [ ] Listing Kit: per-SKU popup in SKU's → Master SKUs with copy buttons for title, description, keywords, package size/weight and Meesho/Flipkart price; import dk.csv content.
-- [ ] Monthly Meesho order CSV import per firm in Order Details & Reporting; load September Baghban Mart file.
-- [ ] Bag-only parcel height for Listing Kit: waiting on the user's answer (manual per SKU until then).
+- [x] Listing Kit popup in SKU's → Master SKUs with copy buttons; dk.csv imported for 150 matching Master SKUs (63 sheet SKUs have no exact Master SKU and were skipped). Signed-in import, popup and copy verified.
+- [x] Monthly Meesho order CSV import per firm in Order Details & Reporting; September Baghban Mart loaded: 1,511 dispatched orders, 209 cancelled skipped. Other firms' files still to be uploaded by the user.
+- [x] Bag-only parcels use a 5 cm default height (user: 5–8 cm), editable per SKU in the Listing Kit.
 
 ## Pricing saved filter and automatic saving
 - [x] Make Pricing saved clickable to filter saved SKUs; highlight all incomplete pricing rows.

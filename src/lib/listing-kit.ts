@@ -15,6 +15,8 @@ export type Listing = z.infer<typeof listingSchema>;
 export const emptyListing = (sku: string): Listing => ({ sku, product_title: '', description: '', keywords: '', listing_category: '', length_cm: null, width_cm: null, height_cm: null, weight_g: null });
 
 const INCH_CM = 2.54;
+// User rule: a bag-only parcel is 5–8 cm high; 5 cm is the starting value, editable per SKU.
+export const BAG_PARCEL_HEIGHT_CM = 5;
 const round1 = (v: number) => Math.round((v + Number.EPSILON) * 10) / 10;
 /** "5*3*3", "6.5 × 8" → numbers; anything unreadable gives none rather than a guess. */
 export function parseSize(text: string | null | undefined): number[] {
@@ -25,7 +27,7 @@ export function parseSize(text: string | null | undefined): number[] {
 export type PackageSize = { length_cm: number | null; width_cm: number | null; height_cm: number | null; source: string | null };
 /**
  * Parcel size from the SKU's packaging: the box when one is used, otherwise the
- * marketplace bag (flat, so its height is unknown). Supplied sizes are inches unless they say cm.
+ * marketplace bag with the default bag-parcel height. Supplied sizes are inches unless they say cm.
  */
 export function packagingSize(items: RecipeItem[], materials: Material[], platform: 'meesho' | 'flipkart'): PackageSize {
   const used = items.flatMap(i => { const m = materials.find(x => x.id === i.material_id); return m ? [m] : []; });
@@ -41,7 +43,7 @@ export function packagingSize(items: RecipeItem[], materials: Material[], platfo
   const d = parseSize(bag?.bag_size);
   if (bag && d.length === 2) {
     const [a, b] = d.map(n => toCm(n, bag.bag_size)).sort((x, y) => y - x);
-    return { length_cm: a ?? null, width_cm: b ?? null, height_cm: null, source: `Bag ${bag.size}` };
+    return { length_cm: a ?? null, width_cm: b ?? null, height_cm: BAG_PARCEL_HEIGHT_CM, source: `Bag ${bag.size}` };
   }
   return { length_cm: null, width_cm: null, height_cm: null, source: null };
 }

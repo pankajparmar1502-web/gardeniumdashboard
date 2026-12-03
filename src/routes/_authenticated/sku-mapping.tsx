@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Link2, Unlink, Pencil, FileDown } from "lucide-react";
+import { Plus, Link2, Unlink, Pencil, FileDown, ClipboardList, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { matchesSkuAccount, SKU_CATEGORIES, validateMasterEdit } from "@/lib/master-sku-edit";
 import { exportSummaryTable } from "@/lib/order-export";
+import { ListingKitDialog, ListingImportDialog } from "@/components/listing-kit";
+import { listingSkusQuery } from "@/lib/listing-kit-query";
 
 export const Route = createFileRoute("/_authenticated/sku-mapping")({
   component: SkuMappingPage,
@@ -84,6 +86,8 @@ function SkuMappingPage() {
   const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
   const [masterFirm, setMasterFirm] = useState("All"); const [masterPlatform, setMasterPlatform] = useState("All");
   const [editing, setEditing] = useState<Master | null>(null);
+  const [listing, setListing] = useState<Master | null>(null); const [importing, setImporting] = useState(false);
+  const listed = useQuery({ ...listingSkusQuery, enabled: tab === "master" });
   const [editCode, setEditCode] = useState(""); const [editCat, setEditCat] = useState("Seeds"); const [saving, setSaving] = useState(false);
 
   const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => skuIdentity(m.code))), [masters.data]);
@@ -328,7 +332,8 @@ function SkuMappingPage() {
             <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
             <Button size="sm" onClick={addMaster}><Plus className="mr-1 h-4 w-4" />Add</Button>
-            <Button size="sm" variant="outline" className="ml-auto" disabled={!masterRows.length} onClick={() => exportSummaryTable("pdf", ["Master SKU", "Category", "Orders", "Merged SKUs"], masterRows.map((m) => [m.code, m.category, masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length]), [["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Master SKUs", masterRows.length]], "Master SKU List", "master_sku_list").catch(() => toast.error("PDF download failed"))}><FileDown className="mr-1 h-4 w-4" />Download PDF</Button>
+            <Button size="sm" variant="outline" className="ml-auto" disabled={!masters.data?.length} onClick={() => setImporting(true)}><Upload className="mr-1 h-4 w-4" />Import listing content</Button>
+            <Button size="sm" variant="outline" disabled={!masterRows.length} onClick={() => exportSummaryTable("pdf", ["Master SKU", "Category", "Orders", "Merged SKUs"], masterRows.map((m) => [m.code, m.category, masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length]), [["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Master SKUs", masterRows.length]], "Master SKU List", "master_sku_list").catch(() => toast.error("PDF download failed"))}><FileDown className="mr-1 h-4 w-4" />Download PDF</Button>
           </div>
           <DateBar />
           <Table head={["Master SKU", "Category", "Orders", "Merged SKUs", ""]}>
@@ -337,13 +342,15 @@ function SkuMappingPage() {
               return (
                 <tr key={m.code} className="border-t">
                   <td className="p-2 font-mono">{m.code}</td><td className="p-2">{m.category}</td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
-                  <td className="p-2"><div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${m.code}`} title="Edit Master SKU" onClick={() => { setEditing(m); setEditCode(m.code); setEditCat(m.category); }}><Pencil className="h-4 w-4" /></Button>{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</div></td>
+                  <td className="p-2"><div className="flex items-center gap-1"><Button size="sm" variant={listed.data?.has(m.code) ? "outline" : "ghost"} aria-label={`Listing Kit ${m.code}`} onClick={() => setListing(m)}><ClipboardList className="mr-1 h-4 w-4" />{listed.data?.has(m.code) ? "Listing" : "Add listing"}</Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${m.code}`} title="Edit Master SKU" onClick={() => { setEditing(m); setEditCode(m.code); setEditCat(m.category); }}><Pencil className="h-4 w-4" /></Button>{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</div></td>
                 </tr>
               );
             })}
           </Table>
         </div>
       )}
+      {listing && <ListingKitDialog key={listing.code} master={listing} onClose={() => setListing(null)} />}
+      {importing && <ListingImportDialog masters={masters.data ?? []} onClose={() => setImporting(false)} />}
       <Dialog open={!!editing} onOpenChange={open => { if (!open && !saving) setEditing(null); }}>
         <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-lg">
           <DialogHeader><DialogTitle>Edit Master SKU</DialogTitle><DialogDescription>{editing?.code}</DialogDescription></DialogHeader>

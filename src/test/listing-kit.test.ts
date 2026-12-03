@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { listingPackage, matchListingRows, packagingSize, skuNameWeightGrams, volumetricWeightGrams } from '@/lib/listing-kit';
+import type { Material } from '@/lib/packaging';
+
+const materials: Material[] = [
+  { id: 'box', kind: 'box', size: '5*3*3', rate: 2 },
+  { id: 'm1', kind: 'meesho', size: 'M1', rate: 1.05, bag_size: '6.5 × 8' },
+  { id: 'f0', kind: 'flipkart', size: 'F0', rate: 1, bag_size: '6 × 7' },
+];
+describe('Listing Kit', () => {
+  it('reads Media weight from the SKU name: 0.9 is 900 g, 250/400 are grams', () => {
+    expect(skuNameWeightGrams('(M) BON 0.9', 'Media')).toBe(900);
+    expect(skuNameWeightGrams('(M) VRMI 1.8', 'Media')).toBe(1800);
+    expect(skuNameWeightGrams('(M) KOKO 4.5', 'Media')).toBe(4500);
+    expect(skuNameWeightGrams('(M) LEKA 250', 'Media')).toBe(250);
+    expect(skuNameWeightGrams('(M) COCHIP 400', 'Media')).toBe(400);
+    expect(skuNameWeightGrams('(M) NIM+BONE 0.9 EACH', 'Media')).toBe(1800);
+    expect(skuNameWeightGrams('(S) TVR', 'Seeds')).toBeNull();
+  });
+  it('volumetric weight is L × W × H cm ÷ 5000 kg and needs all three sides', () => {
+    expect(volumetricWeightGrams(20, 15, 5)).toBe(300);
+    expect(volumetricWeightGrams(20, 15, null)).toBeNull();
+  });
+  it('takes parcel size from the box, else from the marketplace bag with a 5 cm starting height', () => {
+    expect(packagingSize([{ material_id: 'box', quantity: 1 }, { material_id: 'm1', quantity: 1 }], materials, 'meesho')).toMatchObject({ length_cm: 12.7, width_cm: 7.6, height_cm: 7.6 });
+    expect(packagingSize([{ material_id: 'm1', quantity: 1 }, { material_id: 'f0', quantity: 1 }], materials, 'meesho')).toMatchObject({ length_cm: 20.3, width_cm: 16.5, height_cm: 5 });
+    expect(packagingSize([{ material_id: 'm1', quantity: 1 }, { material_id: 'f0', quantity: 1 }], materials, 'flipkart')).toMatchObject({ length_cm: 17.8, width_cm: 15.2, height_cm: 5 });
+  });
+  it('lists the higher of actual and volumetric weight; seeds use volumetric, and a height entered for the SKU replaces the 5 cm default', () => {
+    const items = [{ material_id: 'm1', quantity: 1 }];
+    const base = { sku: '(S) TVR', product_title: '', description: '', keywords: '', listing_category: '', length_cm: null, width_cm: null, weight_g: null };
+    expect(listingPackage({ code: '(S) TVR', category: 'Seeds' }, { ...base, height_cm: null }, items, materials, 'meesho').listing_g).toBe(335);
+    expect(listingPackage({ code: '(S) TVR', category: 'Seeds' }, { ...base, height_cm: 8 }, items, materials, 'meesho').listing_g).toBe(536);
+    expect(listingPackage({ code: '(S) TVR', category: 'Seeds' }, { ...base, height_cm: 1 }, items, materials, 'meesho').listing_g).toBe(67);
+    expect(listingPackage({ code: '(M) BON 0.9', category: 'Media' }, { ...base, height_cm: 1 }, items, materials, 'meesho').listing_g).toBe(900);
+    expect(listingPackage({ code: '(M) BON 0.9', category: 'Media' }, { ...base, height_cm: 30 }, items, materials, 'meesho').listing_g).toBe(2010);
+  });
+  it('matches sheet rows to Master SKUs ignoring only case and spacing', () => {
+    const rows = [
+      { 'Product SKU': '(m)bon 0.9', 'SEO Optimized Product Title': 'Bone Meal', 'Product Description': 'Desc', Keywords: 'bone', 'Product Category': 'Fertilizers' },
+      { 'Product SKU': '(M) BON 0.9*', 'SEO Optimized Product Title': 'Other', 'Product Description': 'D', Keywords: 'k', 'Product Category': 'c' },
+    ];
+    const r = matchListingRows(rows, [{ code: '(M) BON 0.9' }]);
+    expect(r.matched).toEqual([{ sku: '(M) BON 0.9', product_title: 'Bone Meal', description: 'Desc', keywords: 'bone', listing_category: 'Fertilizers' }]);
+    expect(r.unmatched).toEqual(['(M) BON 0.9*']);
+    expect(matchListingRows([{ SKU: 'x' }], []).missing).toEqual(['title', 'description', 'keywords']);
+  });
+});

@@ -35,7 +35,7 @@ export function dispatchDate(row: DispatchOrder): string | null {
 }
 
 export function companyOf(row: DispatchOrder) { return row.firm?.trim() || "Unknown firm"; }
-export function platformOf(row: DispatchOrder) { return row.drive_platform || row.marketplace || "Unknown platform"; }
+export function platformOf(row: Pick<DispatchOrder, "drive_platform" | "marketplace">) { return row.drive_platform || row.marketplace || "Unknown platform"; }
 function orderKey(row: DispatchOrder) { return JSON.stringify([companyOf(row), row.seller_gstin, platformOf(row), row.order_number || row.id, row.parcel_awb ?? null]); }
 export function ecommerceOrderContribution(row: { __shop?: boolean; drive_platform?: string | null; marketplace?: string | null }) { return row.__shop || platformOf(row).toLowerCase() === "shop" ? 0 : 1; }
 export function orderCount(rows: DispatchOrder[]) { return new Set(rows.filter(ecommerceOrderContribution).map(orderKey)).size; }
