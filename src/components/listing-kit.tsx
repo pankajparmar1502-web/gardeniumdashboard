@@ -89,7 +89,8 @@ export function ListingImportDialog({ masters, onClose }: { masters: Master[]; o
     if (!file) return;
     try {
       const XLSX = await import('xlsx');
-      const wb = XLSX.read(await file.arrayBuffer());
+      // CSV bytes are UTF-8; reading them as a workbook buffer would garble bullets and ₹.
+      const wb = /\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: 'string' }) : XLSX.read(await file.arrayBuffer());
       const sheet = wb.Sheets[wb.SheetNames[0] ?? ''];
       if (!sheet) throw new Error('File me koi sheet nahi mili');
       setResult(matchListingRows(XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' }), masters)); setName(file.name);
