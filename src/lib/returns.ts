@@ -19,3 +19,7 @@ export function unmatchedReturnRefs(refs: string[], orders: { order_number: stri
 export function activeOrderIds(exclusions: { order_id: string | null }[], returns: { order_id: string | null; restored_at?: string | null }[]) {
   return new Set([...exclusions, ...returns.filter((r) => !r.restored_at)].map((r) => r.order_id));
 }
+// A return taken from a marketplace order file that carries no return date: it sits on the
+// dispatch date until staff record the parcel's real receipt date.
+export const RETURN_DATE_PENDING = "RTO date pending";
+export const returnDatePending = (r: { remark?: string | null }) => r.remark === RETURN_DATE_PENDING;

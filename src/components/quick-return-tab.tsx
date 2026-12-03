@@ -6,7 +6,7 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { recordReturns, restoreReturn } from "@/lib/returns.functions";
-import { RETURN_REASONS, RETURN_CONDITIONS, splitReturnRefs } from "@/lib/returns";
+import { RETURN_REASONS, RETURN_CONDITIONS, splitReturnRefs, returnDatePending } from "@/lib/returns";
 import { returnsQuery } from "@/lib/returns-query";
 import { useRefreshReturns } from "@/components/returns";
 import { istDate } from "@/lib/dashboard-stats";
@@ -78,7 +78,7 @@ export function QuickReturnTab({ orders, scopedOrderIds, from, to }: { orders: a
           <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground"><tr>{["Date", "Platform", "Seller", "Order ID / AWB", "SKU", "Type", "Reason", "Condition", "Remark", ""].map((h) => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
           <tbody>{list.map((r) => (
             <tr key={r.id} className="border-t">
-              <td className="px-2 py-2 font-mono">{r.day}</td>
+              <td className="px-2 py-2 font-mono">{returnDatePending(r) ? <span className="font-sans font-medium text-destructive">Date pending</span> : r.day}</td>
               <td className="px-2 py-2">{r.o ? platformOf(r.o) : "—"}</td>
               <td className="px-2 py-2">{r.o?.firm ?? "—"}</td>
               <td className="px-2 py-2 font-mono">{r.order_number}<div className="text-muted-foreground">{r.awb ?? ""}</div></td>

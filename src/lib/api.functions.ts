@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { MEESHO_FIRMS } from "./firms";
+import { ORDER_FILE_FIRMS } from "./firms";
 
 type Ctx = { supabase: any; userId: string; claims: any };
 
@@ -31,12 +31,13 @@ export const uploadPdf = createServerFn({ method: "POST" })
 
 export const importMonthlyOrderCsv = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ firm: z.enum(MEESHO_FIRMS), filename: z.string().trim().min(1).max(300), text: z.string().min(1).max(8_000_000) }).parse(d))
+  .inputValidator((d) => z.object({ platform: z.enum(["Meesho", "Flipkart"]), firm: z.string().max(100), filename: z.string().trim().min(1).max(300), text: z.string().min(1).max(8_000_000) }).refine((v) => (ORDER_FILE_FIRMS[v.platform] as readonly string[]).includes(v.firm), { message: "This firm has no account on that marketplace" }).parse(d))
   .handler(async ({ data, context }) => {
     await requireStaff(context as Ctx);
     const { importOrderCsv } = await import("./pipeline.server");
-    const r = await importOrderCsv(data.text, { firm: data.firm, filename: data.filename, uploaded_by: context.userId });
-    await audit(context as Ctx, "order_csv_import", "file", null, { filename: data.filename, firm: data.firm, result: r });
+    const email = (context as Ctx).claims?.email;
+    const r = await importOrderCsv(data.text, { platform: data.platform, firm: data.firm, filename: data.filename, uploaded_by: context.userId, uploaded_by_email: typeof email === "string" ? email : null });
+    await audit(context as Ctx, "order_csv_import", "file", null, { filename: data.filename, platform: data.platform, firm: data.firm, result: r });
     return r;
   });
 

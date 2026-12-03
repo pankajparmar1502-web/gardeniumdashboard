@@ -22,3 +22,6 @@ export function firmOf(...texts: (string | null | undefined)[]): string | null {
 }
 /** Firms that sell on Meesho (Evergreen has no Meesho account). */
 export const MEESHO_FIRMS = ["Baghban Mart", "Vrikshaaa", "Krishivanta", "Vanyora"] as const;
+export const FLIPKART_FIRMS = ["Baghban Mart", "Vrikshaaa", "Krishivanta", "Vanyora", "Evergreen Agro And Gardening Mall"] as const;
+export const ORDER_FILE_FIRMS = { Meesho: MEESHO_FIRMS, Flipkart: FLIPKART_FIRMS } as const;
+export type OrderFilePlatform = keyof typeof ORDER_FILE_FIRMS;

@@ -40,6 +40,10 @@ export const defaultTransportCost = (category: string) => isSeeds(category) ? SE
 export function effectiveInput(input: PricingInput, category: string): PricingInput {
   return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, transport_cost: isSeeds(category) ? SEEDS_TRANSPORT_COST : input.transport_cost };
 }
+/** HSN code and GST % as Finance pricing holds them for a SKU; the category rule applies until pricing is saved. */
+export function skuTax(input: PricingInput | undefined, category: string): { hsn: string | null; gst: number | null } {
+  return { hsn: (input ? effectiveInput(input, category).hsn_code : defaultHsnCode(category)) || null, gst: input ? input.gst_percent : defaultGstPercent(category) };
+}
 // Seeds have every pricing input fixed by rule, so they can be saved without manual entry.
 export function defaultPricingInput(sku: string, category: string): PricingInput | null {
   if (!isSeeds(category)) return null;

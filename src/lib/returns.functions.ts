@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { returnInput } from "./returns";
+import { returnDatePending, returnInput } from "./returns";
 import { findOrdersByRefs } from "./order-lookup";
 import { receiptTimestamp } from "./return-receipts";
 
@@ -22,15 +22,26 @@ export const recordReturns = createServerFn({ method: "POST" })
     const returnedAt = data.received_date ? receiptTimestamp(data.received_date) : new Date().toISOString();
     const ids = orders.map((o) => o.id);
     const [existing, exclusions] = await Promise.all([
-      supabase.from("order_returns").select("order_id, awb").in("order_id", ids).is("restored_at", null),
+      supabase.from("order_returns").select("id, order_id, awb, remark").in("order_id", ids).is("restored_at", null),
       supabase.from("order_exclusions").select("order_id, awb").in("order_id", ids).is("restored_at", null),
     ]);
     if (existing.error || exclusions.error) throw new Error("Unable to check existing returns.");
     const key = (id: string, awb: string | null) => `${id}:${(awb ?? "").toUpperCase()}`;
     const returned = new Set((existing.data ?? []).map((r) => key(r.order_id, r.awb)));
     const excluded = new Set((exclusions.data ?? []).map((r) => r.order_id));
+    // A return held as "date pending" from an order file gets its real receipt date instead of counting as a duplicate.
+    const pending = new Map((existing.data ?? []).filter(returnDatePending).map((r) => [r.order_id, r.id]));
     let recorded = 0, already = 0, excludedCount = 0;
     for (const o of orders) {
+      const pendingId = pending.get(o.id);
+      if (pendingId) {
+        const { error } = await supabase.from("order_returns").update({
+          returned_at: returnedAt, return_type: data.return_type, reason: data.reason, remark: data.remark || null, condition: data.return_type === "RTO" ? null : data.condition ?? null,
+          marked_by: userId, marked_by_email: typeof claims.email === "string" ? claims.email : null,
+        }).eq("id", pendingId).is("restored_at", null);
+        if (error) throw new Error(`Could not record all returns; ${recorded} saved. Refresh and retry remaining entries.`);
+        pending.delete(o.id); recorded++; continue;
+      }
       if (returned.has(key(o.id, o.awb)) || (!o.awb && [...returned].some((k) => k.startsWith(`${o.id}:`)))) { already++; continue; }
       if (excluded.has(o.id)) { excludedCount++; continue; }
       const { error } = await supabase.from("order_returns").insert({

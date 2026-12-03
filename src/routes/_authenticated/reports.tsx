@@ -216,7 +216,7 @@ function Reports() {
         subtitle={<>Drive folder “{s?.drive_root_folder ?? "ORDER DATA"}” · last synced {fmtIST(s?.drive_last_sync_at)}{s?.drive_last_error && <span className="ml-2 text-destructive">· {s.drive_last_error}</span>}</>}
         actions={<>
           <Button onClick={doSync} disabled={!!syncing}><RefreshCw className={cn("mr-2 h-4 w-4", syncing && "animate-spin")} />{syncing ?? "Sync from Drive now"}</Button>
-          <Button variant="outline" onClick={() => setCsvImport(true)}><Upload className="mr-2 h-4 w-4" />Monthly CSV import</Button>
+          <Button variant="outline" onClick={() => setCsvImport(true)}><Upload className="mr-2 h-4 w-4" />Monthly order file import</Button>
           <Button variant="outline" onClick={() => runExport("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel</Button>
           <Button variant="outline" onClick={() => runExport("csv")}><FileDown className="mr-2 h-4 w-4" />CSV</Button>
           <Button variant="outline" onClick={() => runExport("pdf")}><FileText className="mr-2 h-4 w-4" />PDF</Button>

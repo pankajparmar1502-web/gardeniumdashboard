@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { inr } from '@/lib/finance';
 import { packagingCost } from '@/lib/packaging';
 import { skuPricingQuery } from '@/lib/sku-pricing-query';
-import { listedSellingPrice } from '@/lib/sku-pricing';
+import { listedSellingPrice, skuTax } from '@/lib/sku-pricing';
 import { emptyListing, formatSize, formatWeight, listingPackage, listingSchema, matchListingRows, type Listing } from '@/lib/listing-kit';
 import { importListings, listingQuery, saveListing } from '@/lib/listing-kit-query';
 
@@ -64,7 +64,10 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
       <TextBlock label="Product title" value={saved?.product_title ?? ''} />
       <TextBlock label="Description" value={saved?.description ?? ''} />
       <TextBlock label="Keywords" value={saved?.keywords ?? ''} />
-      {pricing.isLoading ? <p className="text-sm text-muted-foreground">Loading size, weight and price…</p> : pricing.isError ? <p role="alert" className="text-sm text-destructive">{pricing.error.message}</p> : <div className="grid gap-4 sm:grid-cols-2">{PLATFORMS.map(([name, key]) => {
+      {pricing.isLoading ? <p className="text-sm text-muted-foreground">Loading size, weight and price…</p> : pricing.isError ? <p role="alert" className="text-sm text-destructive">{pricing.error.message}</p> : <>{(() => { const tax = skuTax(pricing.data?.inputs.get(master.code), master.category); return <section className="rounded-md border p-3"><h3 className="text-sm font-semibold">Tax</h3>
+        <Row label="HSN code" value={tax.hsn ?? 'Finance pricing me bharein'} copy={tax.hsn} />
+        <Row label="GST %" value={tax.gst === null ? 'Finance pricing me bharein' : `${tax.gst}%`} copy={tax.gst === null ? null : String(tax.gst)} />
+      </section>; })()}<div className="grid gap-4 sm:grid-cols-2">{PLATFORMS.map(([name, key]) => {
         const pack = listingPackage(master, saved, recipe?.items ?? null, materials, key);
         const price = listedSellingPrice(pricing.data?.inputs.get(master.code), master.category, recipe ? packagingCost(recipe.items, materials, key) : null, pricing.data?.sources ?? new Map(), name);
         const complete = pack.length_cm !== null && pack.width_cm !== null && pack.height_cm !== null;
@@ -74,7 +77,7 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
           <Row label={`${name} listing weight`} value={formatWeight(pack.listing_g)} copy={pack.listing_g === null ? null : String(pack.listing_g)} />
           <p className="pt-2 text-xs text-muted-foreground">Actual {formatWeight(pack.actual_g)} · Volumetric {formatWeight(pack.volumetric_g)}{pack.height_cm === null ? ' · Height bharein' : ''}</p>
         </section>;
-      })}</div>}
+      })}</div></>}
       <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={edit}><Pencil className="size-4" />Edit listing</Button></DialogFooter>
     </div>}
   </DialogContent></Dialog>;

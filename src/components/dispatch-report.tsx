@@ -9,6 +9,8 @@ import { exportSummaryTable } from "@/lib/order-export";
 import { CATEGORIES, detectCategory } from "@/lib/meesho-import";
 import { DispatchOverview } from "@/components/dispatch-overview";
 import { dispatchMatrix } from "@/lib/dispatch-matrix";
+import { sortSkuRows, type SkuSort } from "@/lib/sku-sort";
+import { SkuSortButtons } from "@/components/sku-sort-buttons";
 
 export function DispatchReport({ rows, mode, from, to, scope, payment, search, onExport }: {
   rows: DispatchOrder[]; mode: "date" | "sku" | "master"; from: string; to: string; scope: string; payment: string; search: string;
@@ -16,6 +18,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
 }) {
   const [exporting, setExporting] = useState(false);
   const [cat, setCat] = useState("ALL");
+  const [sort, setSort] = useState<SkuSort>("value-high");
   const matrix = useMemo(() => dispatchMatrix(rows), [rows]);
   const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code"); if (error) throw error; return data; } });
   const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
@@ -23,7 +26,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
   const masterCat = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
   const catOf = (sku: string) => masterCat.get(sku) ?? detectCategory(sku);
   const allGroups = useMemo(() => groupDispatch(mode === "master" ? applySkuMapping(rows, mapping, masters.data ?? []) : rows, mode), [rows, mode, mapping, masters.data]);
-  const groups = mode === "master" && cat !== "ALL" ? allGroups.filter((g) => catOf(g.sku) === cat) : allGroups;
+  const groups = mode === "master" ? sortSkuRows(cat === "ALL" ? allGroups : allGroups.filter((g) => catOf(g.sku) === cat), sort, (g) => g.orders, (g) => g.units, (g) => g.sku) : allGroups;
   const catCounts = new Map<string, number>(); if (mode === "master") for (const g of allGroups) { const c = catOf(g.sku); catCounts.set(c, (catCounts.get(c) ?? 0) + g.units); }
   const missing = rows.filter((r) => !dispatchDate(r));
   const dated = rows.filter((r) => dispatchDate(r));
@@ -67,6 +70,7 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
       </div>
     </div>
     {mode === "master" && <div className="mb-3 flex flex-wrap gap-2">{["ALL", ...CATEGORIES.filter((c) => catCounts.has(c))].map((c) => <Button key={c} size="sm" variant={cat === c ? "default" : "outline"} onClick={() => setCat(c)}>{c === "ALL" ? "All Categories" : c}{c !== "ALL" ? ` (${catCounts.get(c)})` : ""}</Button>)}</div>}
+    {mode === "master" && <div className="mb-3"><SkuSortButtons value={sort} onChange={setSort} valueLabel="Units" /></div>}
     <p className="mb-3 text-xs text-muted-foreground">{scope} · Dispatch dates {from} to {to} · {orderCount(rows)} orders · {rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0)} units</p>
     {missing.length > 0 && <p className="mb-3 border-l-2 border-destructive pl-3 text-sm text-muted-foreground">Drive date missing: {orderCount(missing)} orders. These are included without an assumed dispatch date.</p>}
     {mode === "date" && <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Dispatch view"><BarChart3 className="h-4 w-4 text-muted-foreground" aria-hidden="true" /><span className="text-sm font-medium">Date-wise dispatch summary</span></div>}

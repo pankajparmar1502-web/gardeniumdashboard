@@ -13,6 +13,7 @@ import { ExpenseDialog, ExpenseSelect } from "@/components/expense-dialog";
 import { FinanceDatePicker } from "@/components/finance-date-picker";
 import { SettlementsPanel } from "@/components/settlements";
 import { SkuPricingPanel } from "@/components/sku-pricing";
+import { SkuSettlementPanel } from "@/components/sku-settlement";
 import { expensesQuery } from "@/lib/finance-query";
 import { deleteExpense } from "@/lib/finance.functions";
 import { exportExpenses } from "@/lib/finance-export";
@@ -30,12 +31,13 @@ function Finance() {
     <div className="flex flex-wrap items-center gap-2">{financePresets(todayIST()).map((p) => <Button key={p.label} size="sm" variant={range.from === p.from && range.to === p.to ? "default" : "outline"} onClick={() => setRange(p)}>{p.label}</Button>)}
       <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">From</span><FinanceDatePicker label="From Date" value={range.from} onChange={(from) => setRange({ from, to: from > range.to ? from : range.to })} /><span className="text-sm text-muted-foreground">To</span><FinanceDatePicker label="To Date" value={range.to} onChange={(to) => setRange({ to, from: to < range.from ? to : range.from })} /></div>
     </div>
-    <Tabs defaultValue="expenses"><TabsList className="h-auto flex-wrap"><TabsTrigger value="expenses">Manual Expenses</TabsTrigger><TabsTrigger value="settlements">Marketplace Settlements</TabsTrigger><TabsTrigger value="pricing">SKU Pricing Breakdown</TabsTrigger></TabsList>
+    <Tabs defaultValue="expenses"><TabsList className="h-auto flex-wrap"><TabsTrigger value="expenses">Manual Expenses</TabsTrigger><TabsTrigger value="settlements">Marketplace Settlements</TabsTrigger><TabsTrigger value="sku-settlement">SKU Wise Settlement</TabsTrigger><TabsTrigger value="pricing">SKU Pricing Breakdown</TabsTrigger></TabsList>
     <TabsContent value="expenses" className="space-y-5">
     <div className="grid gap-3 sm:grid-cols-2"><ExpenseSelect label="Filter by Category" value={category} values={["All categories", ...EXPENSE_CATEGORIES]} onChange={setCategory} /><label className="space-y-1.5 text-sm">Search<Input aria-label="Search expenses" placeholder="Vendor or remark" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>
     <Suspense fallback={<div className="py-16 text-center text-muted-foreground">Loading expenses…</div>}><FinanceResults from={range.from} to={range.to} category={category} search={search} /></Suspense>
     </TabsContent>
     <TabsContent value="settlements"><SettlementsPanel from={range.from} to={range.to} /></TabsContent>
+    <TabsContent value="sku-settlement"><SkuSettlementPanel from={range.from} to={range.to} /></TabsContent>
     <TabsContent value="pricing"><Suspense fallback={<div className="py-16 text-center text-muted-foreground">Loading SKU pricing…</div>}><SkuPricingPanel /></Suspense></TabsContent></Tabs>
   </div>;
 }

@@ -1,4 +1,5 @@
 import { gstinForFirm } from "./firms";
+import { RETURN_DATE_PENDING } from "./returns";
 
 /** Minimal RFC-4180 reader: quoted cells may hold commas, quotes and line breaks. */
 export function parseCsv(text: string): string[][] {
@@ -20,9 +21,11 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export type CsvOrder = { order_number: string; awb: string | null; sku: string | null; product: string | null; quantity: number; amount: number | null; state: string | null; order_date: string; status: string };
+export type CsvReturn = { type: "RTO" | "CUSTOMER_RETURN"; date: string | null; remark: string | null };
+export type CsvOrder = { order_number: string; awb: string | null; sku: string | null; product: string | null; quantity: number; amount: number | null; state: string | null; order_date: string; dispatch_date: string; status: string; ret: CsvReturn | null };
 // A parcel that was cancelled or never left is not a dispatch; delivered, RTO, lost and exchanged parcels are.
 export const isDispatchedStatus = (status: string) => status.trim() !== "" && !/cancel|pending|ready[_ ]?to[_ ]?ship|hold/i.test(status);
+export const isRtoStatus = (status: string) => /rto/i.test(status);
 
 function isoDate(value: string): string | null {
   const v = value.trim();
@@ -33,45 +36,86 @@ function isoDate(value: string): string | null {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-/** Reads a Meesho seller-panel order report. Only dispatched rows become orders. */
-export function parseMeeshoOrderCsv(text: string) {
+type Columns = Record<string, number>;
+function readOrderFile(text: string, columns: Record<string, RegExp>, required: [string, string][], toOrder: (at: (key: string) => string, status: string) => CsvOrder | "skip" | "unreadable") {
   const [header, ...lines] = parseCsv(text);
   const heads = (header ?? []).map((h) => h.trim().toLowerCase());
-  const col = (re: RegExp) => heads.findIndex((h) => re.test(h));
-  const c = { status: col(/^reason for credit entry$/), order: col(/^sub order no/), date: col(/^order date$/), state: col(/^customer state$/), product: col(/^product name$/), sku: col(/^sku$/), qty: col(/^quantity$/), price: col(/^supplier discounted price/), awb: col(/^packet id$/) };
-  const missing = ([["Reason for Credit Entry", c.status], ["Sub Order No", c.order], ["Order Date", c.date], ["SKU", c.sku], ["Quantity", c.qty]] as const).filter(([, i]) => i < 0).map(([name]) => name);
-  const statusCounts: Record<string, number> = {}; const errors: string[] = []; const orders = new Map<string, CsvOrder>();
+  const c: Columns = Object.fromEntries(Object.entries(columns).map(([key, re]) => [key, heads.findIndex((h) => re.test(h))]));
+  const missing = required.filter(([, key]) => (c[key] ?? -1) < 0).map(([name]) => name);
+  const statusCounts: Record<string, number> = {}, importedCounts: Record<string, number> = {}; const errors: string[] = []; const orders = new Map<string, CsvOrder>();
   let duplicates = 0;
-  if (missing.length) return { orders: [] as CsvOrder[], statusCounts, errors: [`Missing column(s): ${missing.join(", ")}`], duplicates, rows: lines.length, from: null as string | null, to: null as string | null };
-  const at = (line: string[], i: number) => i < 0 ? "" : (line[i] ?? "").trim();
+  const done = () => { const list = [...orders.values()]; const dates = list.map((o) => o.dispatch_date).sort(); return { orders: list, statusCounts, importedCounts, errors, duplicates, rows: lines.length, returns: list.filter((o) => o.ret).length, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null }; };
+  if (missing.length) { errors.push(`Missing column(s): ${missing.join(", ")}`); return done(); }
   lines.forEach((line, index) => {
-    const status = at(line, c.status) || "(blank)";
+    const at = (key: string) => { const i = c[key] ?? -1; return i < 0 ? "" : (line[i] ?? "").replace(/"/g, "").trim(); };
+    const status = at("status") || "(blank)";
     statusCounts[status] = (statusCounts[status] ?? 0) + 1;
-    if (!isDispatchedStatus(at(line, c.status))) return;
-    const order_number = at(line, c.order), order_date = isoDate(at(line, c.date)), quantity = Number(at(line, c.qty));
-    if (!order_number || !order_date || !Number.isInteger(quantity) || quantity < 1) { if (errors.length < 20) errors.push(`Row ${index + 2}: order number, date or quantity is not readable`); return; }
-    if (orders.has(order_number)) { duplicates++; return; }
-    const price = Number(at(line, c.price));
-    orders.set(order_number, { order_number, awb: at(line, c.awb) || null, sku: at(line, c.sku) || null, product: at(line, c.product) || null, quantity, amount: at(line, c.price) && Number.isFinite(price) ? Math.round(price * quantity * 100) / 100 : null, state: at(line, c.state) || null, order_date, status });
+    const order = toOrder(at, status);
+    if (order === "skip") return;
+    if (order === "unreadable") { if (errors.length < 20) errors.push(`Row ${index + 2}: order number, date or quantity is not readable`); return; }
+    if (orders.has(order.order_number)) { duplicates++; return; }
+    importedCounts[status] = (importedCounts[status] ?? 0) + 1;
+    orders.set(order.order_number, order);
   });
-  const dates = [...orders.values()].map((o) => o.order_date).sort();
-  return { orders: [...orders.values()], statusCounts, errors, duplicates, rows: lines.length, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
+  return done();
+}
+export type ParsedOrderFile = ReturnType<typeof readOrderFile>;
+
+/** Reads a Meesho seller-panel order report. Only dispatched rows become orders; RTO rows also become returns without a date. */
+export function parseMeeshoOrderCsv(text: string): ParsedOrderFile {
+  return readOrderFile(text,
+    { status: /^reason for credit entry$/, order: /^sub order no/, date: /^order date$/, state: /^customer state$/, product: /^product name$/, sku: /^sku$/, qty: /^quantity$/, price: /^supplier discounted price/, awb: /^packet id$/ },
+    [["Reason for Credit Entry", "status"], ["Sub Order No", "order"], ["Order Date", "date"], ["SKU", "sku"], ["Quantity", "qty"]],
+    (at, status) => {
+      if (!isDispatchedStatus(at("status"))) return "skip";
+      const order_number = at("order"), order_date = isoDate(at("date")), quantity = Number(at("qty"));
+      if (!order_number || !order_date || !Number.isInteger(quantity) || quantity < 1) return "unreadable";
+      const price = Number(at("price"));
+      return { order_number, awb: at("awb") || null, sku: at("sku") || null, product: at("product") || null, quantity, amount: at("price") && Number.isFinite(price) ? Math.round(price * quantity * 100) / 100 : null, state: at("state") || null, order_date, dispatch_date: order_date, status, ret: isRtoStatus(status) ? { type: "RTO", date: null, remark: null } : null };
+    });
+}
+
+/**
+ * Reads the Orders sheet of a Flipkart seller order report. A row is a dispatch once it has a
+ * dispatched date; RETURNED rows that were never delivered are RTO, delivered ones customer returns.
+ * The report carries no prices, so amounts stay empty.
+ */
+export function parseFlipkartOrderCsv(text: string): ParsedOrderFile {
+  return readOrderFile(text,
+    { status: /^order_item_status$/, order: /^order_id$/, date: /^order_date$/, dispatched: /^dispatched_date$/, product: /^product_title$/, sku: /^sku$/, qty: /^quantity$/, awb: /^delivery_tracking_id$/, delivered: /^order_delivery_date$/, returned: /^order_return_approval_date$/, reason: /^return_reason$/, subReason: /^return_sub_reason$/ },
+    [["order_item_status", "status"], ["order_id", "order"], ["order_date", "date"], ["dispatched_date", "dispatched"], ["sku", "sku"], ["quantity", "qty"]],
+    (at, status) => {
+      const dispatch_date = isoDate(at("dispatched"));
+      if (!isDispatchedStatus(at("status")) || !dispatch_date) return "skip";
+      const order_number = at("order"), order_date = isoDate(at("date")), quantity = Number(at("qty"));
+      if (!order_number || !order_date || !Number.isInteger(quantity) || quantity < 1) return "unreadable";
+      const reasons = [...new Set([at("reason"), at("subReason")].filter(Boolean))].join(" / ").slice(0, 500);
+      const ret: CsvReturn | null = /return/i.test(status) ? { type: isoDate(at("delivered")) ? "CUSTOMER_RETURN" : "RTO", date: isoDate(at("returned")), remark: reasons || null } : null;
+      return { order_number, awb: at("awb").replace(/^[A-Za-z]{1,5}:\s*/, "") || null, sku: at("sku").replace(/^SKU:\s*/i, "").trim() || null, product: at("product") || null, quantity, amount: null, state: null, order_date, dispatch_date, status, ret };
+    });
+}
+export const parseOrderFile = (text: string, platform: "Meesho" | "Flipkart") => platform === "Flipkart" ? parseFlipkartOrderCsv(text) : parseMeeshoOrderCsv(text);
+
+/** The return entry for a file row: on its own return date, or held on the dispatch date as "RTO date pending". */
+export function csvReturnFields(o: CsvOrder) {
+  if (!o.ret) return null;
+  return { return_type: o.ret.type, reason: "None", condition: null, remark: o.ret.date ? o.ret.remark : RETURN_DATE_PENDING, returned_at: `${o.ret.date ?? o.dispatch_date}T12:00:00+05:30` };
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /**
- * The report has no dispatch date, so the order date stands in for it, written as the
- * same dated folder path that Drive imports use — every report then reads it the same way.
+ * Orders are written with the same dated folder path that Drive imports use, so every report
+ * reads the dispatch date the same way: the file's dispatched date, or the order date when it has none.
  */
-export function csvOrderRows(orders: CsvOrder[], meta: { firm: string; filename: string; source_file_id: string }) {
+export function csvOrderRows(orders: CsvOrder[], meta: { marketplace: "Meesho" | "Flipkart"; firm: string; filename: string; source_file_id: string }) {
   const file = meta.filename.replace(/\s*\/\s*/g, "-");
   return orders.map((o) => {
-    const [y, m, d] = o.order_date.split("-") as [string, string, string];
+    const [y, m, d] = o.dispatch_date.split("-") as [string, string, string];
     const month = MONTHS[Number(m) - 1]!;
     return {
-      order_number: o.order_number, marketplace: "Meesho", awb: o.awb, sku: o.sku, product: o.product, quantity: o.quantity, amount: o.amount, state: o.state,
+      order_number: o.order_number, marketplace: meta.marketplace, awb: o.awb, sku: o.sku, product: o.product, quantity: o.quantity, amount: o.amount, state: o.state,
       order_date: `${o.order_date}T00:00:00+05:30`, firm: meta.firm, seller_gstin: gstinForFirm(meta.firm),
-      drive_year: y, drive_month: month, drive_platform: "Meesho", drive_path: `${y} / ${month.toUpperCase()} / ${d}-${m}-${y} / MEESHO / ${file}`,
+      drive_year: y, drive_month: month, drive_platform: meta.marketplace, drive_path: `${y} / ${month.toUpperCase()} / ${d}-${m}-${y} / ${meta.marketplace.toUpperCase()} / ${file}`,
       source_file_id: meta.source_file_id, source_pdf: file, extraction_method: "CSV",
     };
   });

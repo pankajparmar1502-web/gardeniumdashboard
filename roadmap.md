@@ -132,3 +132,11 @@
 - [ ] Activation Pending label and combined catalog/SKU card; remove Mixed card.
 - [ ] Ticketed suspicious orders become dashboard Normal without erasing risk history.
 - Unmatched pricing SKUs excluded by request.
+
+## Finance settlement move, order sorting, Listing Kit tax, CSV returns and Flipkart file (3 Dec)
+- [x] Marketplace Settlement moved from SKU's to Finance as "SKU Wise Settlement" (uses Finance's date range).
+- [x] Orders High/Low sorting on SKU Wise Settlement, Customer Returns, Master SKUs and Master SKU Packing List; signed-in sorting verified.
+- [x] Listing Kit shows HSN code and GST % with copy buttons from Finance SKU pricing; verified on (C) PROGAN (38089390, 18%).
+- [x] Meesho CSV RTO orders become RTO returns marked "RTO date pending"; September Baghban Mart backfilled (125).
+- [x] Flipkart monthly order file import; September Krishivanta loaded: 162 orders, 14 customer returns, 26 RTO. Amounts empty (file has no prices).
+- [ ] Recording a real receipt date over a "date pending" return is built but not exercised on live data.
