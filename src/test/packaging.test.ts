@@ -52,6 +52,14 @@ describe('manual packaging costs', () => {
   it('does not invent material use for unconfigured SKUs', () => {
     expect(packagingCost([], materials, 'meesho')).toBe(0);
   });
+  it('printing label costs roll price ÷ 500 labels and is added once to every order', () => {
+    const label: Material = { id: 'label', kind: 'printing', size: 'Printing Label', rate: 0, pricing_mode: 'kg', purchase_price: 250, pieces_per_kg: 500 };
+    expect(materialUnitRate(label)).toBe(0.5);
+    expect(packagingCost([], [...materials, label], 'meesho')).toBe(0.5);
+    expect(packagingCost(items, [...materials, label], 'meesho')).toBe(5);
+    expect(packagingCost([...items, { material_id: 'label', quantity: 3 }], [...materials, label], 'flipkart')).toBe(4.95);
+    expect(materialSchema.safeParse({ kind: 'printing', size: 'Printing Label', rate: 0, pricing_mode: 'kg', purchase_price: 250, pieces_per_kg: 500 }).success).toBe(true);
+  });
   it('rejects negative rates and invalid quantities', () => {
     expect(materialSchema.safeParse({ kind: 'box', size: '5*3*3', rate: -2 }).success).toBe(false);
     expect(recipeSchema.safeParse({ sku: 'TEST', items: [{ material_id: '0cba9b4b-f034-47eb-a6a0-9fb0c507c942', quantity: 0 }] }).success).toBe(false);

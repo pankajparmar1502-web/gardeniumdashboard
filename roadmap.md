@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Listing Kit, printing label roll and monthly order CSV (3 Dec)
+- [x] Printing Label costs roll price ÷ 500 labels, added once per order; roll price ₹165, editable in Packaging → Material Rates.
+- [ ] Listing Kit: per-SKU popup in SKU's → Master SKUs with copy buttons for title, description, keywords, package size/weight and Meesho/Flipkart price; import dk.csv content.
+- [ ] Monthly Meesho order CSV import per firm in Order Details & Reporting; load September Baghban Mart file.
+- [ ] Bag-only parcel height for Listing Kit: waiting on the user's answer (manual per SKU until then).
+
 ## Pricing saved filter and automatic saving
 - [x] Make Pricing saved clickable to filter saved SKUs; highlight all incomplete pricing rows.
 - [x] Automatically save valid completed marketplace pricing in the editor; 27 tests pass and signed-in save/reload, saved filter toggle and pending highlights verified. Original purchase cost restored; no page errors.

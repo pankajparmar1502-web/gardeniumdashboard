@@ -8,16 +8,16 @@ const order = (id: string, awb: string, platform = 'Meesho'): PricingOrder => ({
 const line = (id: string, platform: string, charge: number, settlement = -50): PricingSettlement => ({ id, ref: id, platform, firm: 'Vanyora', sku: '(s)tvr', return_charges: charge, settlement, status: charge < 0 ? 'Return' : 'Delivered' });
 const masters = [{ code: '(S) TVR', category: 'Seeds' }];
 describe('SKU pricing rules', () => {
-  it('includes advertising equal to 15% of final selling price', () => {
+  it('includes advertising equal to 10% of final selling price by default', () => {
     const result = calculatePricing(input, 10, sources);
-    expect(ADVERTISEMENT_PERCENT).toBe(15);
-    expect(result.sellingPrice).toBe(375);
-    expect(result.advertising).toBe(56.25);
+    expect(ADVERTISEMENT_PERCENT).toBe(10);
+    expect(result.sellingPrice).toBe(250);
+    expect(result.advertising).toBe(25);
   });
-  it('includes margin equal to 45% of final selling price, not a cost markup', () => {
+  it('includes margin equal to 30% of final selling price by default, not a cost markup', () => {
     const result = calculatePricing(input, 10, sources);
-    expect(MARGIN_PERCENT).toBe(45);
-    expect(result.margin).toBe(168.75);
+    expect(MARGIN_PERCENT).toBe(30);
+    expect(result.margin).toBe(75);
     expect(result.subtotal).toBe(150);
   });
   it('calculates GST on purchase cost and weights return charge by customer return percentage', () => {
@@ -28,8 +28,8 @@ describe('SKU pricing rules', () => {
   it('uses the correct platform packaging cost in each selling price', () => {
     const materials: Material[] = [{ id: 'm', kind: 'meesho', size: 'M1', rate: 1.05 }, { id: 'f', kind: 'flipkart', size: 'F0', rate: 1 }];
     const recipe = [{ material_id: 'm', quantity: 1 }, { material_id: 'f', quantity: 1 }];
-    expect(calculatePricing(input, packagingCost(recipe, materials, 'meesho'), sources).sellingPrice).toBe(352.63);
-    expect(calculatePricing(input, packagingCost(recipe, materials, 'flipkart'), sources).sellingPrice).toBe(352.5);
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'meesho'), sources).sellingPrice).toBe(235.08);
+    expect(calculatePricing(input, packagingCost(recipe, materials, 'flipkart'), sources).sellingPrice).toBe(235);
   });
   it('never invents missing packaging or return data', () => {
     expect(calculatePricing(input, null, sources).sellingPrice).toBeNull();
@@ -129,9 +129,11 @@ describe('pricing business rules', () => {
       expect(effectiveSources({ ...emptySources(), dispatches: 100, customerReturns: 4 }, 'Seeds', platform, 60).returnPercent).toBe(4);
     }
   });
-  it('BHAJI G with 5 dispatches and zero returns has no return burden and a ₹47.33 price', () => {
+  it('BHAJI G with 5 dispatches and zero returns has no return burden; 15% ad + 45% margin gives ₹47.33, the 10% + 30% default ₹31.55', () => {
     const s = effectiveSources({ ...emptySources(), dispatches: 5, customerReturns: 0 }, 'Seeds', 'Meesho', 195.87);
-    const result = calculatePricing({ ...base, sku: '(S) BHAJI G', purchase_cost: 7, fixed_cost: 10, transport_cost: 0.1 }, 1.83, s);
+    const bhaji = { ...base, sku: '(S) BHAJI G', purchase_cost: 7, fixed_cost: 10, transport_cost: 0.1 };
+    const result = calculatePricing({ ...bhaji, advertisement_percent: 15, margin_percent: 45 }, 1.83, s);
+    expect(calculatePricing(bhaji, 1.83, s).sellingPrice).toBe(31.55);
     expect(s.returnPercent).toBe(0);
     expect(result.returnBurden).toBe(0);
     expect(result.sellingPrice).toBe(47.33);

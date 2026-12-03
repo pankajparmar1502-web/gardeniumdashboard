@@ -281,6 +281,13 @@
       "when": 1796180271289,
       "tag": "0039_editable_pricing_shares_and_printing_label",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796264647969,
+      "tag": "0040_listing_kit_and_printing_roll",
+      "breakpoints": true
     }
   ]
 }

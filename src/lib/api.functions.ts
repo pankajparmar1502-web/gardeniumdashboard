@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { MEESHO_FIRMS } from "./firms";
 
 type Ctx = { supabase: any; userId: string; claims: any };
 
@@ -25,6 +26,17 @@ export const uploadPdf = createServerFn({ method: "POST" })
     const bytes = new Uint8Array(Buffer.from(data.base64, "base64"));
     const r = await runAnalysis("upload", { drive: false, uploads: [{ bytes, meta: { source: "upload", filename: data.filename, uploaded_by: context.userId } }] });
     await audit(context as Ctx, "manual_upload", "file", null, { filename: data.filename, result: r });
+    return r;
+  });
+
+export const importMonthlyOrderCsv = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ firm: z.enum(MEESHO_FIRMS), filename: z.string().trim().min(1).max(300), text: z.string().min(1).max(8_000_000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireStaff(context as Ctx);
+    const { importOrderCsv } = await import("./pipeline.server");
+    const r = await importOrderCsv(data.text, { firm: data.firm, filename: data.filename, uploaded_by: context.userId });
+    await audit(context as Ctx, "order_csv_import", "file", null, { filename: data.filename, firm: data.firm, result: r });
     return r;
   });
 

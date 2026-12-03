@@ -1173,6 +1173,54 @@ export type Database = {
         }
         Relationships: []
       }
+      sku_listings: {
+        Row: {
+          description: string
+          height_cm: number | null
+          keywords: string
+          length_cm: number | null
+          listing_category: string
+          product_title: string
+          sku: string
+          updated_at: string
+          weight_g: number | null
+          width_cm: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          description?: string
+          height_cm?: number | null
+          keywords?: string
+          length_cm?: number | null
+          listing_category?: string
+          product_title?: string
+          sku: string
+          updated_at?: string
+          weight_g?: number | null
+          width_cm?: number | null
+        }
+        Update: {
+          description?: string
+          height_cm?: number | null
+          keywords?: string
+          length_cm?: number | null
+          listing_category?: string
+          product_title?: string
+          sku?: string
+          updated_at?: string
+          weight_g?: number | null
+          width_cm?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sku_listings_sku_fkey"
+            columns: ["sku"]
+            isOneToOne: true
+            referencedRelation: "master_skus"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       sku_mappings: {
         Row: {
           created_at: string

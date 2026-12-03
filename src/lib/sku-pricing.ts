@@ -63,6 +63,13 @@ export function pricingPending(saved: boolean, meeshoPrice: number | null, flipk
   return !saved || meeshoPrice === null || flipkartPrice === null;
 }
 
+/** The selling price shown in Finance for one SKU and marketplace; null until pricing and packaging are set. */
+export function listedSellingPrice(input: PricingInput | undefined, category: string, packaging: number | null, sources: Map<string, PricingSources>, platform: PricingPlatform) {
+  if (!input) return null;
+  const average = sources.get(key(PLATFORM_AVERAGE_SKU, platform))?.averageReturnCost ?? null;
+  return calculatePricing(effectiveInput(input, category), packaging, effectiveSources(sources.get(key(input.sku, platform)) ?? emptySources(), category, platform, average)).sellingPrice;
+}
+
 // Ad budget and margin are shares of the final selling price, not markups on cost.
 // Preserve precision until final price; displayed rows reconcile to that price.
 export function calculatePricing(input: PricingInput, packaging: number | null, sources: PricingSources) {
