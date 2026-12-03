@@ -9,7 +9,7 @@ import { firmForGstin } from "./firms";
 import { PROVENANCE_REVISION, shouldRefreshProvenance } from "./drive-provenance";
 import { dispatchDate, type DispatchOrder } from "./dispatch-report";
 import { parcelLabels } from "./duplicate-orders";
-import { csvOrderRows, csvReturnFields, parseOrderFile } from "./order-csv";
+import { csvOrderRows, csvReturnFields, csvExclusionFields, isCancelledStatus, parseOrderFile } from "./order-csv";
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -297,7 +297,7 @@ export async function importOrderCsv(text: string, meta: { platform: "Meesho" | 
   const db = await admin();
   const parsed = parseOrderFile(text, meta.platform);
   if (parsed.errors.length) return { ok: false as const, errors: parsed.errors };
-  if (!parsed.orders.length) return { ok: false as const, errors: ["No dispatched orders found in this file"] };
+  if (!parsed.orders.length) return { ok: false as const, errors: ["No importable orders found in this file"] };
   const hash = createHash("sha256").update(text).digest("hex");
   const { data: rec, error: recErr } = await db.from("source_files").insert({ source: "csv", filename: meta.filename, file_hash: hash, status: "PROCESSING", uploaded_by: meta.uploaded_by }).select("id").single();
   if (recErr || !rec) return { ok: false as const, errors: [recErr?.message ?? "Could not record file"] };
@@ -319,8 +319,10 @@ export async function importOrderCsv(text: string, meta: { platform: "Meesho" | 
     }
     // Returned rows: one active return per order, never on a cancelled order and never a second time.
     const returned = parsed.orders.filter((o) => o.ret);
-    await readOrders(returned.filter((o) => !known.has(o.order_number)).map((o) => o.order_number));
-    const ids = returned.flatMap((o) => known.get(o.order_number)?.id ?? []);
+    const cancelled = parsed.orders.filter((o) => isCancelledStatus(o.status));
+    const inactive = [...returned, ...cancelled];
+    await readOrders(inactive.filter((o) => !known.has(o.order_number)).map((o) => o.order_number));
+    const ids = inactive.flatMap((o) => known.get(o.order_number)?.id ?? []);
     const closed = new Set<string>();
     for (let i = 0; i < ids.length; i += 100) {
       const part = ids.slice(i, i + 100);
@@ -339,8 +341,16 @@ export async function importOrderCsv(text: string, meta: { platform: "Meesho" | 
       const { error } = await db.from("order_returns").insert(returnRows.slice(i, i + 200));
       if (error) throw new Error(error.message);
     }
+    const exclusionRows = cancelled.flatMap((o) => {
+      const order = known.get(o.order_number), fields = csvExclusionFields(o);
+      return order && fields && !closed.has(order.id) ? [{ order_id: order.id, order_number: o.order_number, awb: order.awb, ...fields, marked_by: meta.uploaded_by }] : [];
+    });
+    for (let i = 0; i < exclusionRows.length; i += 200) {
+      const { error } = await db.from("order_exclusions").insert(exclusionRows.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
     await db.from("source_files").update({ status: "PROCESSED", orders_found: parsed.orders.length, processed_at: new Date().toISOString() }).eq("id", rec.id);
-    return { ok: true as const, imported: fresh.length, already, returns: returnRows.length, skipped: parsed.rows - parsed.orders.length, from: parsed.from, to: parsed.to };
+    return { ok: true as const, imported: fresh.length, already, returns: returnRows.length, cancelled: exclusionRows.length, skipped: parsed.rows - parsed.orders.length, from: parsed.from, to: parsed.to };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await db.from("source_files").update({ status: "FAILED", error: msg.slice(0, 500), processed_at: new Date().toISOString() }).eq("id", rec.id);

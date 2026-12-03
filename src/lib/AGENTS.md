@@ -4,3 +4,5 @@
 - Returned rows in those files insert order_returns only when the order has no active return or exclusion; a row without a return date carries the RETURN_DATE_PENDING remark, which recordReturns replaces with the real receipt date — re-imports stay idempotent and no schema flag is needed.
 - SKU tables order rows through pure src/lib/sku-sort.ts with the shared SkuSortButtons — one orders/value sort behaviour everywhere.
 - Printing label reuses the 'kg' pricing mode (pack price ÷ pieces) and is added once per order by packagingCost, never from recipes.
+
+- Monthly cancelled file rows retain order details with no dated dispatch provenance and insert active order_exclusions only if no active return/exclusion exists — preserves cancellation history without dispatch/stock consumption or duplicate replay.

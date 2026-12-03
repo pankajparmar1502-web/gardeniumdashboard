@@ -140,3 +140,7 @@
 - [x] Meesho CSV RTO orders become RTO returns marked "RTO date pending"; September Baghban Mart backfilled (125).
 - [x] Flipkart monthly order file import; September Krishivanta loaded: 162 orders, 14 customer returns, 26 RTO. Amounts empty (file has no prices).
 - [ ] Recording a real receipt date over a "date pending" return is built but not exercised on live data.
+
+## Monthly cancelled order import
+- [x] Import Meesho and Flipkart cancelled rows into orders with active exclusions and no dispatch provenance; preserve existing returns/exclusions on replay.
+- [x] 32 focused tests pass; signed-in real cancelled rows from September Baghban and Krishivanta imported/re-imported without duplicates and read back in Exceptions / Cancelled; preview build OK. Previously skipped cancellations in other files require re-import.

@@ -49,7 +49,7 @@ export function OrderCsvImportDialog({ onClose }: { onClose: () => void }) {
       const r = await run({ data: { platform, firm, filename: file.name, text: file.text } });
       if (!r.ok) { toast.error(r.errors[0] ?? "Import failed"); return; }
       await qc.invalidateQueries();
-      toast.success(`${r.imported} orders added${r.already ? ` · ${r.already} pehle se the` : ""}${r.returns ? ` · ${r.returns} returns bane` : ""}`);
+      toast.success(`${r.imported} orders added${r.already ? ` · ${r.already} pehle se the` : ""}${r.returns ? ` · ${r.returns} returns bane` : ""}${r.cancelled ? ` · ${r.cancelled} cancelled mark hue` : ""}`);
       onClose();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Import failed"); } finally { setBusy(false); }
   }
@@ -62,7 +62,8 @@ export function OrderCsvImportDialog({ onClose }: { onClose: () => void }) {
     <label className="block space-y-1 text-sm font-medium">Order report ({platform === "Meesho" ? "CSV" : "Excel / CSV"})<Input key={fileKey} aria-label="Order report file" type="file" accept={platform === "Meesho" ? ".csv" : ".xlsx,.xls,.csv"} disabled={busy} onChange={(e) => void read(e.target.files?.[0])} /></label>
     {p && <div className="space-y-2 text-sm">
       {p.errors.length > 0 ? <div role="alert" className="text-destructive">{p.errors.map((e) => <p key={e}>{e}</p>)}</div> : <>
-        <p><span className="font-semibold tabular-nums">{p.orders.length}</span> dispatched orders · {p.from} se {p.to}</p>
+        <p><span className="font-semibold tabular-nums">{p.dispatched}</span> dispatched orders{p.from && p.to ? ` · ${p.from} se ${p.to}` : ""}</p>
+        {p.cancelled > 0 && <p><span className="font-semibold tabular-nums">{p.cancelled}</span> cancelled orders · Cancelled / Exclusions me jayenge</p>}
         <table className="w-full text-sm"><tbody>{Object.entries(p.statusCounts).sort((a, b) => b[1] - a[1]).map(([status, count]) => <tr key={status} className="border-t"><td className="py-1.5">{status}</td><td className="py-1.5 text-right tabular-nums">{count}</td><td className={`py-1.5 pl-3 text-right text-xs ${p.importedCounts[status] ? "text-primary" : "text-muted-foreground"}`}>{p.importedCounts[status] ? "Import" : "Skip"}</td></tr>)}</tbody></table>
         {p.returns > 0 && <p><span className="font-semibold tabular-nums">{p.returns}</span> orders Returns me bhi jayenge{pending ? ` — ${pending} RTO "RTO date pending" ke saath, kyunki file me return ki tareekh nahi hai` : " — file ki return date ke saath"}.</p>}
         {p.duplicates > 0 && <p className="text-xs text-muted-foreground">{p.duplicates} repeat order number ek hi baar liye jayenge.</p>}
