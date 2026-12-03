@@ -1259,6 +1259,7 @@ export type Database = {
           hsn_code: string
           margin_percent: number
           purchase_cost: number
+          purchase_rate_per_kg: number | null
           sku: string
           transport_cost: number
         }
@@ -1270,6 +1271,7 @@ export type Database = {
           hsn_code?: string
           margin_percent?: number
           purchase_cost?: number
+          purchase_rate_per_kg?: number | null
           sku: string
           transport_cost?: number
         }
@@ -1280,6 +1282,7 @@ export type Database = {
           hsn_code?: string
           margin_percent?: number
           purchase_cost?: number
+          purchase_rate_per_kg?: number | null
           sku?: string
           transport_cost?: number
         }

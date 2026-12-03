@@ -85,9 +85,9 @@ function TicketRow({ t }: { t: Ticket }) {
 
 type TicketOrder = { order_number: string; firm?: string | null; marketplace?: string | null; drive_platform?: string | null; id: string };
 
-function AddTicket({ orders, initialOrder }: { orders: any[]; initialOrder?: TicketOrder }) {
+function AddTicket({ orders, initialOrder, initialIssue = "" }: { orders: any[]; initialOrder?: TicketOrder; initialIssue?: string }) {
   const qc = useQueryClient();
-  const blank = { ticket_date: today(), platform: initialOrder ? matchPlatform(platformOf(initialOrder)) : "", seller: initialOrder ? matchSeller(initialOrder.firm) : "", issue: "", order_number: initialOrder?.order_number ?? "", ticket_id: "", status: "OPEN", courier_partner: "" };
+  const blank = { ticket_date: today(), platform: initialOrder ? matchPlatform(platformOf(initialOrder)) : "", seller: initialOrder ? matchSeller(initialOrder.firm) : "", issue: initialIssue, order_number: initialOrder?.order_number ?? "", ticket_id: "", status: "OPEN", courier_partner: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>(initialOrder ? [initialOrder.order_number] : []);
@@ -145,13 +145,13 @@ function AddTicket({ orders, initialOrder }: { orders: any[]; initialOrder?: Tic
   );
 }
 
-export function OrderTicketDialog({ order, orders, onClose }: { order: TicketOrder | null; orders: TicketOrder[]; onClose: () => void }) {
+export function OrderTicketDialog({ order, orders, onClose, issue = "" }: { order: TicketOrder | null; orders: TicketOrder[]; onClose: () => void; issue?: string }) {
   const { data: tickets = [], isLoading, error } = useQuery({ ...ticketsQuery, enabled: !!order });
   const existing = order ? tickets.filter((t) => t.order_number === order.order_number && t.platform === matchPlatform(platformOf(order)) && t.seller === matchSeller(order.firm)) : [];
   return <Dialog open={!!order} onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
       <DialogHeader><DialogTitle>Suspicious Order Ticket</DialogTitle></DialogHeader>
-      {order && <AddTicket key={order.id} orders={orders} initialOrder={order} />}
+      {order && <AddTicket key={order.id} orders={orders} initialOrder={order} initialIssue={issue} />}
       {error && <div role="alert" className="text-sm text-destructive">Previous tickets could not be loaded.</div>}
       {isLoading && <div className="text-sm text-muted-foreground">Loading tickets…</div>}
       {!!existing.length && <div className="overflow-x-auto">

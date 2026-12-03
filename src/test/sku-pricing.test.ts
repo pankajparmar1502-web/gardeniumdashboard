@@ -151,3 +151,10 @@ describe('automatic default pricing', () => {
   it('Seeds save with ₹7 purchase, 0% GST, HSN 1209, ₹10 fixed and ₹0.10 transport', () => expect(defaultPricingInput('(S) TVR', 'Seeds')).toEqual({ sku: '(S) TVR', purchase_cost: 7, hsn_code: '1209', gst_percent: 0, fixed_cost: 10, transport_cost: 0.1 }));
   it('other categories need manual pricing', () => expect(defaultPricingInput('(P) ROSE', 'Plants')).toBeNull());
 });
+
+import { seedPacketGrams } from "@/lib/sku-pricing";
+describe("seeds packet weight", () => {
+  it("gives 10 gm for a ₹7 packet when seed costs ₹700 per kg", () => { expect(seedPacketGrams(7, 700)).toBe(10); });
+  it("gives 14 gm when the rate drops to ₹500 per kg", () => { expect(seedPacketGrams(7, 500)).toBe(14); });
+  it("has no weight until the 1 kg rate is entered", () => { expect(seedPacketGrams(7, null)).toBeNull(); expect(seedPacketGrams(7, 0)).toBeNull(); });
+});

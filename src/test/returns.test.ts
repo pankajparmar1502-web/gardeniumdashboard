@@ -22,3 +22,24 @@ describe("parcel return rules", () => {
     expect(["cancel", "rto", "customer", "restored", "active"].filter((id) => !blocked.has(id))).toEqual(["restored", "active"]);
   });
 });
+import { returnEditFields, returnEditInput, RETURN_DATE_PENDING } from "@/lib/returns";
+describe("editing a saved return", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const stamp = (day: string) => `${day}T06:30:00.000Z`;
+  it("saves the new type, date, reason and remark, and clears the condition for RTO", () => {
+    const edit = returnEditInput.parse({ id, return_type: "RTO", reason: "Missing", remark: "box open", condition: "Damaged", received_date: "2026-12-01" });
+    expect(returnEditFields(edit, stamp)).toEqual({ return_type: "RTO", reason: "Missing", condition: null, remark: "box open", returned_at: "2026-12-01T06:30:00.000Z" });
+  });
+  it("keeps the condition for a customer return", () => {
+    const edit = returnEditInput.parse({ id, return_type: "CUSTOMER_RETURN", reason: "None", condition: "Damaged", received_date: "2026-12-02" });
+    expect(returnEditFields(edit, stamp).condition).toBe("Damaged");
+  });
+  it("leaves a date-pending return pending when no date is given", () => {
+    const edit = returnEditInput.parse({ id, return_type: "RTO", reason: "None", keep_date_pending: true });
+    expect(returnEditFields(edit, stamp)).toEqual({ return_type: "RTO", reason: "None", condition: null, remark: RETURN_DATE_PENDING });
+  });
+  it("keeps the saved receipt time when the date is not changed", () => {
+    const edit = returnEditInput.parse({ id, return_type: "RTO", reason: "Missing", remark: "seal broken" });
+    expect(returnEditFields(edit, stamp)).toEqual({ return_type: "RTO", reason: "Missing", condition: null, remark: "seal broken" });
+  });
+});

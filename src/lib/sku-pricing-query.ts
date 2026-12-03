@@ -30,7 +30,7 @@ export const skuPricingQuery = queryOptions({
     ]);
     return {
       masters,
-      inputs: new Map(inputs.map(r => [r.sku, pricingInputSchema.parse({ ...r, purchase_cost: Number(r.purchase_cost), gst_percent: Number(r.gst_percent), fixed_cost: Number(r.fixed_cost), transport_cost: Number(r.transport_cost) })])),
+      inputs: new Map(inputs.map(r => [r.sku, pricingInputSchema.parse({ ...r, purchase_cost: Number(r.purchase_cost), gst_percent: Number(r.gst_percent), fixed_cost: Number(r.fixed_cost), transport_cost: Number(r.transport_cost), purchase_rate_per_kg: r.purchase_rate_per_kg === null ? null : Number(r.purchase_rate_per_kg) })])),
       recipes: new Map(recipes.map(r => [r.sku, recipeSchema.parse(r)])),
       materials: materials as Material[],
       sources: pricingSources(masters, mappings, orders, labels, returns, new Set(exclusions.flatMap(r => r.order_id ? [r.order_id] : [])), settlements),

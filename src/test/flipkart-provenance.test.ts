@@ -75,3 +75,10 @@ it("reconciles an already-processed Drive PDF rather than skipping its hash or d
   });
   expect(mocks.writes.some((w) => w.table === "orders" && Array.isArray(w.value))).toBe(false);
 });
+import { isRetiredSeller } from "@/lib/firms";
+describe("closed seller accounts", () => {
+  it("never imports Green Hub Garden Store labels again", () => {
+    expect(isRetiredSeller("Sold By: Green Hub Garden Store, Surat")).toBe(true);
+    expect(isRetiredSeller("Sold By: Evergreen Agro And Gardening Mall")).toBe(false);
+  });
+});

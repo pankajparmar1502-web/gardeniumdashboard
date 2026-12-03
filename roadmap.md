@@ -1,5 +1,15 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Seven-change batch (3 Dec, evening)
+- [x] Green Hub Garden Store: its 8 orders and 8 parcel labels deleted for good; its label pages are skipped on any later Drive sync.
+- [x] Finance: "Paid By · Firm-wise Split" card removed (only Evergreen Agro pays).
+- [x] Amazon: Drive "AMAZON" folders, tickets, SKU settlement and return counts already carry Amazon; added it to the Marketplace Settlements filter and to AI-read labels (Amazon order-number pattern). Amazon selling price, packaging cost, payment-file reading and monthly order-file import are not built — need a sample label / file.
+- [x] Duplicate orders show as HIGH RISK - MANUAL REVIEW on the dashboard with a "Duplicate" tag and a Raise ticket button; a raised ticket ("Duplicate Order" issue) moves them to Normal. Verified signed-in on 11-11-2026 (2 duplicate orders).
+- [x] Listing Kit: a SKU without a listing opens straight on the form; "Add / Edit title, description, keywords" button at the top. Signed-in add verified, test text removed.
+- [x] Returns tab: Edit button (type, received date, reason, condition, remark; "date pending" can stay pending). Signed-in edit and restore verified on a real return.
+- [x] Seeds: "1 kg purchase rate" in the pricing breakdown gives grams per packet (packet cost ÷ rate × 1000); shown in the pricing list, Listing Kit and Inventory → Link Master SKUs ("Use X gm"). Verified 700/kg → 10 gm; test rate removed.
+- [ ] Seeds: the user still has to enter each seed's real 1 kg rate; inventory links change only when staff press "Use X gm" and Save.
+
 ## Settlement amount sorting (3 Dec)
 - [x] Add independent Total Settlement High/Low sorting alongside Orders/Avg in SKU Wise Settlement; signed-in real data and combined Seeds filter verified.
 - [x] Add amount sorting to marketplace payout/order/detail tables; 10 tests pass and signed-in payout/order High/Low sorting verified.

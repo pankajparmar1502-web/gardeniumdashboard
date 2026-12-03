@@ -18,6 +18,8 @@ export const pricingInputSchema = z.object({
   transport_cost: z.number().finite().min(0).max(10000000),
   advertisement_percent: z.number().finite().min(0).max(99).default(ADVERTISEMENT_PERCENT),
   margin_percent: z.number().finite().min(0).max(99).default(MARGIN_PERCENT),
+  // Seeds only: what 1 kg of loose seed costs, used to work out how many grams go in a packet.
+  purchase_rate_per_kg: z.number().finite().positive().max(10000000).nullable().default(null),
 }).refine(i => i.advertisement_percent + i.margin_percent < 100, { message: 'Advertisement and margin together must be below 100%' });
 export type PricingInput = z.input<typeof pricingInputSchema>;
 export type PricingPlatform = 'Meesho' | 'Flipkart';
@@ -35,6 +37,11 @@ export function defaultHsnCode(category: string): string {
 export const defaultGstPercent = (category: string) => isPlants(category) || isSeeds(category) ? 0 : null;
 // Combo seed packs cost more than a plain ₹7 pack, so purchase cost is only a starting value.
 export const defaultPurchaseCost = (category: string) => isSeeds(category) ? SEEDS_PURCHASE_COST : null;
+/** Grams of seed in one packet: the packet's purchase cost ÷ the 1 kg rate × 1000 (user rule: ₹7 of seed per packet). */
+export function seedPacketGrams(purchaseCost: number, ratePerKg: number | null | undefined): number | null {
+  if (!ratePerKg || !(ratePerKg > 0) || !(purchaseCost > 0)) return null;
+  return Math.round(purchaseCost / ratePerKg * 1000 * 100) / 100;
+}
 export const defaultTransportCost = (category: string) => isSeeds(category) ? SEEDS_TRANSPORT_COST : null;
 // Business rules (user): fixed cost is always ₹10; Seeds transport is always ₹0.10.
 export function effectiveInput(input: PricingInput, category: string): PricingInput {

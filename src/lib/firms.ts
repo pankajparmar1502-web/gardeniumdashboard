@@ -17,7 +17,10 @@ export function firmForGstin(gstin: string | null | undefined): string | null {
 export function firmOf(...texts: (string | null | undefined)[]): string | null {
   for (const text of texts) if (text) for (const [re, firm] of FIRMS) if (re.test(text)) return firm;
   return null;
-}export function gstinForFirm(firm: string): string | null {
+}
+/** Seller accounts the user closed for good: their label pages are never imported again. */
+export const isRetiredSeller = (text: string | null | undefined) => /green\s*hub\s*garden/i.test(text ?? "");
+export function gstinForFirm(firm: string): string | null {
   return Object.entries(GSTIN_FIRMS).find(([, name]) => name === firm)?.[0] ?? null;
 }
 /** Firms that sell on Meesho (Evergreen has no Meesho account). */

@@ -91,7 +91,7 @@ export async function ocrPdf(bytes: Uint8Array, filename: string): Promise<Parse
       const pay = String(o["payment"] ?? "").toUpperCase();
       return {
         order_number: String(o["order_number"]).toUpperCase().replace(/\s/g, ""),
-        marketplace: /^OD\d/.test(String(o["order_number"])) ? "Flipkart" : "Unknown",
+        marketplace: /^OD\d/.test(String(o["order_number"])) ? "Flipkart" : /^\d{3}-\d{7}-\d{7}$/.test(String(o["order_number"]).trim()) ? "Amazon" : "Unknown",
         invoice_number: o["invoice_number"], order_date: null, invoice_date: null,
         awb: o["awb"], courier: o["courier"], route_code: null,
         payment: pay === "COD" ? "COD" : pay === "PREPAID" ? "PREPAID" : "UNKNOWN",

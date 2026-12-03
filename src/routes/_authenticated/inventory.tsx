@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { dispatchDate } from '@/lib/dispatch-report';
 import { createSkuResolver } from '@/lib/sku-resolution';
 import { istDate } from '@/lib/dashboard-stats';
+import { isSeeds, seedPacketGrams } from '@/lib/sku-pricing';
 import { computeStock, itemSchema, movementSchema, type InvItem, type InvLink, type InvMovement, type InvUnit, type InvUsage } from '@/lib/inventory';
 
 export const Route = createFileRoute('/_authenticated/inventory')({
@@ -38,13 +39,17 @@ async function readAll<T>(build: (from: number) => PromiseLike<{ data: unknown; 
 }
 
 async function load(qc0: QueryClient) {
-  const [items, links, moves, masters, maps] = await Promise.all([
+  const [items, links, moves, masters, maps, pricing] = await Promise.all([
     readAll<InvItem>(f => supabase.from('inventory_items').select('*').order('name').range(f, f + 999)),
     readAll<InvLink>(f => supabase.from('inventory_sku_links').select('*').range(f, f + 999)),
     readAll<InvMovement & { id: string; note: string | null }>(f => supabase.from('inventory_movements').select('*').order('movement_date', { ascending: false }).range(f, f + 999)),
     readAll<{ code: string; category: string }>(f => supabase.from('master_skus').select('code,category').order('code').range(f, f + 999)),
     readAll<{ raw_sku: string; master_code: string }>(f => supabase.from('sku_mappings').select('raw_sku,master_code').range(f, f + 999)),
+    readAll<{ sku: string; purchase_cost: number; purchase_rate_per_kg: number | null }>(f => supabase.from('sku_pricing').select('sku,purchase_cost,purchase_rate_per_kg').not('purchase_rate_per_kg', 'is', null).range(f, f + 999)),
   ]);
+  // Seeds: grams per packet worked out in Finance pricing, offered when linking the SKU to its bulk KG stock.
+  const seedCategory = new Set(masters.filter(m => isSeeds(m.category)).map(m => m.code));
+  const seedGrams = new Map(pricing.flatMap(p => { const g = seedCategory.has(p.sku) ? seedPacketGrams(Number(p.purchase_cost), Number(p.purchase_rate_per_kg)) : null; return g === null ? [] : [[p.sku, g] as const]; }));
   let usage: InvUsage[] = [];
   if (items.length && links.length) {
     type OrderRow = { id: string; order_number: string; awb: string | null; parcel_awb?: string | null; sku: string | null; quantity: number; drive_path: string | null; drive_year: string | null; drive_month: string | null; drive_platform: string | null };
@@ -88,7 +93,7 @@ async function load(qc0: QueryClient) {
     const shop = await readAll<{ sku: string; qty: number; sale_date: string; category: string }>(f => supabase.from('shop_sales').select('sku,qty,sale_date,category').range(f, f + 999));
     for (const s of shop) if (s.category !== 'Porter') usage.push({ sku: resolveSku(s.sku.trim()).code, quantity: s.qty, date: s.sale_date, excluded: false, returnCondition: null, returnedOn: null });
   }
-  return { items, links, moves, masters, usage };
+  return { items, links, moves, masters, usage, seedGrams };
 }
 
 const fmt = (n: number, unit: string) => `${Number(n.toFixed(3))} ${unit}`;
@@ -156,7 +161,7 @@ function InventoryPage() {
         <p className="text-xs text-muted-foreground">Har SKU ke liye chunein ki 1 pack me kitna stock lagta hai (jaise LECA 0.9 KG → Leca Balls Bulk, 0.9). Liquid ke liye litre item (jaise 0.5 L), box-wise item ke liye box item aur 1, tools jaise items ke liye pcs item aur 1.</p>
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
           <thead className="bg-muted/50 text-left"><tr>{['Master SKU', 'Category', 'Stock items (per pack)', ''].map(h => <th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead>
-          <tbody>{d.masters.filter(m => m.code.toLowerCase().includes(search.toLowerCase())).slice(0, 200).map(m => <LinkRow key={m.code + (linkBySku.get(m.code) ?? []).map(l => l.item_id + l.qty_per_unit).join()} sku={m.code} category={m.category} links={linkBySku.get(m.code) ?? []} items={d.items} onSave={saveLinks} />)}</tbody>
+          <tbody>{d.masters.filter(m => m.code.toLowerCase().includes(search.toLowerCase())).slice(0, 200).map(m => <LinkRow key={m.code + (linkBySku.get(m.code) ?? []).map(l => l.item_id + l.qty_per_unit).join()} sku={m.code} category={m.category} links={linkBySku.get(m.code) ?? []} items={d.items} seedGrams={d.seedGrams.get(m.code) ?? null} onSave={saveLinks} />)}</tbody>
         </table></div></div>)}
 
       {tab === 'history' && d && (<div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
@@ -174,15 +179,16 @@ function InventoryPage() {
   );
 }
 
-function LinkRow({ sku, category, links, items, onSave }: { sku: string; category: string; links: InvLink[]; items: InvItem[]; onSave: (s: string, rows: { item_id: string; qty: string }[]) => void }) {
+function LinkRow({ sku, category, links, items, seedGrams, onSave }: { sku: string; category: string; links: InvLink[]; items: InvItem[]; seedGrams: number | null; onSave: (s: string, rows: { item_id: string; qty: string }[]) => void }) {
   const [rows, setRows] = useState(links.length ? links.map(l => ({ item_id: l.item_id, qty: String(l.qty_per_unit) })) : [{ item_id: '', qty: '' }]);
   const set = (i: number, patch: Partial<{ item_id: string; qty: string }>) => setRows(rows.map((r, j) => j === i ? { ...r, ...patch } : r));
-  return (<tr className="border-t align-top"><td className="p-2 font-medium">{sku}</td><td className="p-2">{category}</td>
+  return (<tr className="border-t align-top"><td className="p-2 font-medium">{sku}{seedGrams !== null && <span className="block text-xs font-normal text-muted-foreground">Pricing: {seedGrams} gm / packet</span>}</td><td className="p-2">{category}</td>
     <td className="p-2"><div className="space-y-1">{rows.map((r, i) => { const unit = items.find(x => x.id === r.item_id)?.unit; return (
       <div key={i} className="flex flex-wrap items-center gap-1">
         <select aria-label="Stock item" className="h-9 max-w-56 rounded-md border bg-background px-2" value={r.item_id} onChange={e => { const u = items.find(x => x.id === e.target.value)?.unit; set(i, { item_id: e.target.value, qty: !r.qty && (u === 'pcs' || u === 'box') ? '1' : r.qty }); }}>
           <option value="">— Not tracked —</option>{items.map(x => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select>
-        <Input aria-label="Per pack" className="w-24" type="number" step="0.001" value={r.qty} onChange={e => set(i, { qty: e.target.value })} disabled={!r.item_id} /><span className="text-xs text-muted-foreground">{unit}</span>
+        <Input aria-label="Per pack" className="w-24" type="number" step="any" value={r.qty} onChange={e => set(i, { qty: e.target.value })} disabled={!r.item_id} /><span className="text-xs text-muted-foreground">{unit}{unit === 'kg' && Number(r.qty) > 0 ? ` = ${Number((Number(r.qty) * 1000).toFixed(2))} gm` : ''}</span>
+        {unit === 'kg' && seedGrams !== null && Number(r.qty) !== Number((seedGrams / 1000).toFixed(5)) && <Button size="sm" variant="outline" aria-label={`Use ${seedGrams} gm for ${sku}`} onClick={() => set(i, { qty: String(Number((seedGrams / 1000).toFixed(5))) })}>Use {seedGrams} gm</Button>}
         {rows.length > 1 && <Button size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button>}
       </div>); })}
       <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { item_id: '', qty: '' }])}>+ Add product</Button></div></td>

@@ -22,6 +22,13 @@ export function duplicateGroups(labels: ParcelLabel[], from: string, to: string)
   return [...groups.values()].filter((group) => group.size > 1).map((group) => [...group.values()]);
 }
 
+/** An order sent as several parcels is HIGH RISK - MANUAL REVIEW on the dashboard until staff raise its ticket. */
+export function duplicateRiskResolver(groups: ParcelLabel[][]) {
+  const numbers = new Set(groups.flatMap((group) => group[0] ? [normalized(group[0].order_number)] : []));
+  return <T extends { order_number: string; risk_level: string | null }>(order: T): T & { duplicate?: true } =>
+    numbers.has(normalized(order.order_number)) ? { ...order, risk_level: "RED", duplicate: true } : order;
+}
+
 export function parcelLabels(orders: ParsedOrder[], sourceId: string, path: string | null) {
   return orders.filter((order) => order.awb?.trim()).map((order) => ({
     source_file_id: sourceId, order_number: order.order_number,

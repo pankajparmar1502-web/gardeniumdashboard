@@ -9,6 +9,7 @@ import { firmForGstin } from "./firms";
 import { PROVENANCE_REVISION, shouldRefreshProvenance } from "./drive-provenance";
 import { dispatchDate, type DispatchOrder } from "./dispatch-report";
 import { parcelLabels } from "./duplicate-orders";
+import { isRetiredSeller } from "./firms";
 import { csvOrderRows, csvReturnFields, csvExclusionFields, isCancelledStatus, parseOrderFile } from "./order-csv";
 
 async function admin() {
@@ -79,6 +80,8 @@ export async function processPdf(bytes: Uint8Array, meta: FileMeta, runId: strin
     if (issues.length) {
       await db.from("extraction_issues").insert(issues.map((x) => ({ ...x, source_file_id: rec.id, source_pdf: meta.filename })));
     }
+    // Closed seller accounts (user rule) are never imported again.
+    parsed = parsed.filter((p) => !isRetiredSeller(p.raw_pdf_text));
     if (!parsed.length) {
       await db.from("source_files").update({ provenance_revision: PROVENANCE_REVISION, status: issues.length ? "FAILED" : "IGNORED", page_count: pages.length, error: issues.length ? "No orders could be read — see Extraction Review" : "No order labels recognised in this PDF", processed_at: new Date().toISOString() }).eq("id", rec.id);
       return { status: issues.length ? "FAILED" : "IGNORED", orders: 0, error: issues[0]?.reason ?? "No orders found" };

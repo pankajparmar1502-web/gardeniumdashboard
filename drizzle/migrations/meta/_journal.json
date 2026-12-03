@@ -288,6 +288,20 @@
       "when": 1796264647969,
       "tag": "0040_listing_kit_and_printing_roll",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796305963924,
+      "tag": "0041_seed_rate_per_kg",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796306031507,
+      "tag": "0042_duplicate_order_ticket_issue",
+      "breakpoints": true
     }
   ]
 }

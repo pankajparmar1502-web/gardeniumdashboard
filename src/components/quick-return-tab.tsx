@@ -2,13 +2,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { RotateCcw } from "lucide-react";
+import { Pencil, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { recordReturns, restoreReturn } from "@/lib/returns.functions";
 import { RETURN_REASONS, RETURN_CONDITIONS, splitReturnRefs, returnDatePending } from "@/lib/returns";
 import { returnsQuery } from "@/lib/returns-query";
-import { useRefreshReturns } from "@/components/returns";
+import { ReturnEditDialog, useRefreshReturns, type ReturnRow } from "@/components/returns";
 import { istDate } from "@/lib/dashboard-stats";
 import { platformOf } from "@/lib/dispatch-report";
 
@@ -60,7 +60,7 @@ export function QuickReturnTab({ orders, scopedOrderIds, from, to }: { orders: a
   const { data: returns = [], isLoading } = useQuery(returnsQuery);
   const undo = useServerFn(restoreReturn);
   const refresh = useRefreshReturns();
-  const [type, setType] = useState(""); const [q, setQ] = useState("");
+  const [type, setType] = useState(""); const [q, setQ] = useState(""); const [editing, setEditing] = useState<ReturnRow | null>(null);
   const map = new Map(orders.map((o) => [o.id, o]));
   const rows = returns.map((r) => ({ ...r, day: istDate(r.returned_at) ?? "", o: map.get(r.order_id) }));
   const list = rows.filter((r) => r.day >= from && r.day <= to && (!scopedOrderIds || scopedOrderIds.has(r.order_id)) && (!type || r.return_type === type) && (!q || `${r.order_number} ${r.awb ?? ""} ${r.remark ?? ""}`.toLowerCase().includes(q.toLowerCase())));
@@ -87,12 +87,13 @@ export function QuickReturnTab({ orders, scopedOrderIds, from, to }: { orders: a
               <td className="px-2 py-2">{r.reason}</td>
               <td className="px-2 py-2">{r.condition ?? "—"}</td>
               <td className="px-2 py-2 max-w-48 break-words">{r.remark ?? ""}</td>
-              <td className="px-2 py-2"><Button size="sm" variant="outline" className="h-8 text-xs" onClick={async () => { try { await undo({ data: { id: r.id } }); await refresh(); toast.success("Return undone"); } catch { toast.error("Undo failed"); } }}><RotateCcw className="h-3 w-3" />Undo</Button></td>
+              <td className="px-2 py-2"><div className="flex gap-1"><Button size="sm" variant="outline" className="h-8 text-xs" aria-label={`Edit return ${r.order_number}`} onClick={() => setEditing(r)}><Pencil className="h-3 w-3" />Edit</Button><Button size="sm" variant="outline" className="h-8 text-xs" onClick={async () => { try { await undo({ data: { id: r.id } }); await refresh(); toast.success("Return undone"); } catch { toast.error("Undo failed"); } }}><RotateCcw className="h-3 w-3" />Undo</Button></div></td>
             </tr>
           ))}</tbody>
         </table>
         {!list.length && <div className="px-5 py-10 text-center text-sm text-muted-foreground">{isLoading ? "Loading returns…" : "No returns yet. Fill the form above and press Add return."}</div>}
       </div>
+      {editing && <ReturnEditDialog key={editing.id} row={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

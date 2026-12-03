@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Pencil, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { inr } from '@/lib/finance';
 import { packagingCost } from '@/lib/packaging';
 import { skuPricingQuery } from '@/lib/sku-pricing-query';
-import { listedSellingPrice, skuTax } from '@/lib/sku-pricing';
+import { isSeeds, listedSellingPrice, seedPacketGrams, skuTax } from '@/lib/sku-pricing';
 import { emptyListing, formatSize, formatWeight, listingPackage, listingSchema, matchListingRows, type Listing } from '@/lib/listing-kit';
 import { importListings, listingQuery, saveListing } from '@/lib/listing-kit-query';
 
@@ -40,6 +40,9 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
   const saved = listing.data ?? null;
   const recipe = pricing.data?.recipes.get(master.code) ?? null;
   const materials = pricing.data?.materials ?? [];
+  // A SKU with no listing yet opens straight on the form, so the text can be typed in.
+  const autoOpened = useRef(false);
+  useEffect(() => { if (listing.isSuccess && !listing.data && !autoOpened.current) { autoOpened.current = true; edit(); } });
   const edit = () => { const l = saved ?? emptyListing(master.code); setDraft({ product_title: l.product_title, description: l.description, keywords: l.keywords, listing_category: l.listing_category, length_cm: String(l.length_cm ?? ''), width_cm: String(l.width_cm ?? ''), height_cm: String(l.height_cm ?? ''), weight_g: String(l.weight_g ?? '') }); };
   async function save() {
     if (!draft) return;
@@ -61,12 +64,14 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
         <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">{([['length_cm', 'Length (cm)'], ['width_cm', 'Width (cm)'], ['height_cm', 'Height (cm)'], ['weight_g', 'Weight (g)']] as const).map(([k, l]) => <label key={k} className="space-y-1 text-xs">{l}<Input aria-label={l} type="number" min="0.1" step="any" value={draft[k]} onChange={e => setDraft({ ...draft, [k]: e.target.value })} /></label>)}</div></div>
       <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save listing'}</Button></DialogFooter>
     </div> : <div className="space-y-5">
+      <div className="flex justify-end"><Button size="sm" onClick={edit}><Pencil className="size-4" />{saved ? 'Edit title, description, keywords' : 'Add title, description, keywords'}</Button></div>
       <TextBlock label="Product title" value={saved?.product_title ?? ''} />
       <TextBlock label="Description" value={saved?.description ?? ''} />
       <TextBlock label="Keywords" value={saved?.keywords ?? ''} />
       {pricing.isLoading ? <p className="text-sm text-muted-foreground">Loading size, weight and price…</p> : pricing.isError ? <p role="alert" className="text-sm text-destructive">{pricing.error.message}</p> : <>{(() => { const tax = skuTax(pricing.data?.inputs.get(master.code), master.category); return <section className="rounded-md border p-3"><h3 className="text-sm font-semibold">Tax</h3>
         <Row label="HSN code" value={tax.hsn ?? 'Finance pricing me bharein'} copy={tax.hsn} />
         <Row label="GST %" value={tax.gst === null ? 'Finance pricing me bharein' : `${tax.gst}%`} copy={tax.gst === null ? null : String(tax.gst)} />
+        {(() => { const input = pricing.data?.inputs.get(master.code); const grams = input && isSeeds(master.category) ? seedPacketGrams(input.purchase_cost, input.purchase_rate_per_kg) : null; return grams === null ? null : <Row label="Seeds per packet" value={`${grams} gm`} copy={String(grams)} />; })()}
       </section>; })()}<div className="grid gap-4 sm:grid-cols-2">{PLATFORMS.map(([name, key]) => {
         const pack = listingPackage(master, saved, recipe?.items ?? null, materials, key);
         const price = listedSellingPrice(pricing.data?.inputs.get(master.code), master.category, recipe ? packagingCost(recipe.items, materials, key) : null, pricing.data?.sources ?? new Map(), name);
@@ -78,7 +83,7 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
           <p className="pt-2 text-xs text-muted-foreground">Actual {formatWeight(pack.actual_g)} · Volumetric {formatWeight(pack.volumetric_g)}{pack.height_cm === null ? ' · Height bharein' : ''}</p>
         </section>;
       })}</div></>}
-      <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={edit}><Pencil className="size-4" />Edit listing</Button></DialogFooter>
+      <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={edit}><Pencil className="size-4" />{saved ? 'Edit listing' : 'Add listing'}</Button></DialogFooter>
     </div>}
   </DialogContent></Dialog>;
 }

@@ -21,3 +21,17 @@ describe("duplicate parcel labels", () => {
     expect(duplicateGroups(rows, "2026-11-10", "2026-11-10")).toHaveLength(0);
   });
 });
+import { duplicateRiskResolver } from "@/lib/duplicate-orders";
+import { ticketRiskResolver } from "@/lib/suspicious-tickets";
+describe("duplicate orders are high risk", () => {
+  const groups = duplicateGroups(rows, "2026-11-11", "2026-11-11");
+  const order = (order_number: string) => ({ order_number, firm: "Baghban Mart", marketplace: "Flipkart", risk_level: "GREEN" as string | null });
+  it("puts a duplicate order in high risk and leaves other orders alone", () => {
+    expect(duplicateRiskResolver(groups)(order("OD439108930598721100")).risk_level).toBe("RED");
+    expect(duplicateRiskResolver(groups)(order("OD000000000000000001")).risk_level).toBe("GREEN");
+  });
+  it("moves a duplicate order back to normal once its ticket is raised", () => {
+    const flagged = duplicateRiskResolver(groups)(order("OD439108930598721100"));
+    expect(ticketRiskResolver([{ order_number: "OD439108930598721100", seller: "Baghban Mart", platform: "Flipkart" }])(flagged).risk_level).toBe("GREEN");
+  });
+});

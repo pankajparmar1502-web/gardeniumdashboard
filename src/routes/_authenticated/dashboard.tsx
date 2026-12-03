@@ -16,7 +16,7 @@ import { returnsQuery } from "@/lib/returns-query";
 import { activeOrderIds } from "@/lib/returns";
 import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { groupRelated, inRange, istDate, riskRows, sharePercents, tally } from "@/lib/dashboard-stats";
-import { duplicateGroups, type ParcelLabel } from "@/lib/duplicate-orders";
+import { duplicateGroups, duplicateRiskResolver, type ParcelLabel } from "@/lib/duplicate-orders";
 import { ticketRiskResolver } from "@/lib/suspicious-tickets";
 import { DuplicateOrders } from "@/components/duplicate-orders";
 
@@ -68,13 +68,15 @@ function Dashboard() {
       // Each distinct tracking ID is one dispatched order; a return removes only its own parcel.
       const live = expandParcels(all, parcelAwbMap(labels), returns).map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
       const tickets = await qc.fetchQuery(ticketsQuery);
-      const rows = live.filter((o) => inRange(o.d, day, dayTo)).map(ticketRiskResolver(tickets));
+      const dupGroups = duplicateGroups(labels, day, dayTo);
+      // Duplicate orders count as high risk until their ticket is raised.
+      const rows = live.filter((o) => inRange(o.d, day, dayTo)).map(duplicateRiskResolver(dupGroups)).map(ticketRiskResolver(tickets));
       const by = (l: string) => rows.filter((o) => o.risk_level === l).length;
       const flagged = rows.filter((o) => o.risk_level === "RED" || o.risk_level === "YELLOW");
       const clusterIds = [...new Set(rows.map((o) => o.cluster_id).filter(Boolean))];
       const clusters = clusterIds.length ? (await supabase.from("clusters").select("*").in("id", clusterIds.slice(0, 200)).neq("risk_level", "GREEN").order("max_score", { ascending: false }).limit(6)).data ?? [] : [];
       return {
-        s: settings.data, rows, duplicateGroups: duplicateGroups(labels, day, dayTo), red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
+        s: settings.data, rows, duplicateGroups: dupGroups, red: by("RED"), yellow: by("YELLOW"), green: by("GREEN"), processed, failed, dup,
         top: topGroups(flagged, 12), flaggedCount: flagged.length, clusters,
         total: rows.length, cod: rows.filter((o) => /cod/i.test(o.payment ?? "")).length,
         revenue: rows.reduce((a, o) => a + Number(o.amount ?? 0), 0),
@@ -143,7 +145,7 @@ function Dashboard() {
       </div>
 
       <RiskSection rows={data?.rows ?? []} loading={!data} />
-      <DuplicateOrders groups={data?.duplicateGroups ?? []} loading={!data} />
+      <DuplicateOrders groups={data?.duplicateGroups ?? []} orders={data?.rows ?? []} loading={!data} />
       <DecisionTabs rows={data?.rows ?? []} />
 
       <section className="mt-6 rounded-lg border bg-card">
@@ -202,7 +204,7 @@ function OrderTable({ rows, empty }: { rows: any[]; empty: string }) {
   if (!rows.length) return <div className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</div>;
   const groups = groupRelated(rows);
   const items = groups.flat();
-  const tag = (_x: { size: number; first: boolean }) => null;
+  const tag = (x: { row: { duplicate?: boolean } }) => x.row.duplicate ? <span className="ml-1 rounded bg-risk-red-soft px-1.5 py-0.5 text-[10px] font-medium text-risk-red">Duplicate</span> : null;
   return (
     <>
       <div className="hidden max-h-[480px] overflow-auto md:block">

@@ -1,0 +1,2 @@
+ALTER TABLE public.support_tickets DROP CONSTRAINT IF EXISTS suspicious_ticket_issue;
+ALTER TABLE public.support_tickets ADD CONSTRAINT suspicious_ticket_issue CHECK ((ticket_kind <> 'SUSPICIOUS') OR (issue = ANY (ARRAY['Fake / Incomplete Address','Suspected Buyer Abuse','Multiple Accounts / Repeat Abuse','Invalid / Wrong Contact Number','High COD Risk','Frequent / Serial Returns','Duplicate Order','Other Suspicious Activity'])));

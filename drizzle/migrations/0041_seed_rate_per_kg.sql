@@ -1,0 +1,1 @@
+ALTER TABLE public.sku_pricing ADD COLUMN IF NOT EXISTS purchase_rate_per_kg numeric CHECK (purchase_rate_per_kg IS NULL OR purchase_rate_per_kg > 0);

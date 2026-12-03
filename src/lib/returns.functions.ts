@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { returnDatePending, returnInput } from "./returns";
+import { returnDatePending, returnEditFields, returnEditInput, returnInput } from "./returns";
 import { findOrdersByRefs } from "./order-lookup";
 import { receiptTimestamp } from "./return-receipts";
 
@@ -68,4 +68,19 @@ export const restoreReturn = createServerFn({ method: "POST" })
     if (result.error) throw new Error("Unable to restore this order.");
     await context.supabase.from("audit_logs").insert({ user_id: context.userId, action: "restore_return", entity: "order_returns", entity_id: data.id, details: {} });
     return { restored: (result.data?.length ?? 0) > 0 };
+  });
+export const updateReturn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => returnEditInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId, claims } = context;
+    const { data: staff, error } = await supabase.rpc("is_staff", { _user_id: userId });
+    if (error || !staff) throw new Error("Only staff can edit returns.");
+    const fields = returnEditFields(data, (day) => receiptTimestamp(day));
+    const result = await supabase.from("order_returns").update(fields).eq("id", data.id).is("restored_at", null).select("id");
+    if (result.error) throw new Error("Unable to save this return.");
+    if (!result.data?.length) throw new Error("This return was already undone.");
+    const audit = await supabase.from("audit_logs").insert({ user_id: userId, user_email: typeof claims.email === "string" ? claims.email : null, action: "edit_return", entity: "order_returns", entity_id: data.id, details: fields });
+    if (audit.error) console.error("Return audit write failed", audit.error.code);
+    return { updated: true };
   });
