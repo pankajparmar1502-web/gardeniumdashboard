@@ -3,7 +3,7 @@
 ## Listing Kit images: second firm + catalog sets trial (4 Dec)
 - [x] KRISHIVANTA / (S) TRBCH added beside VRIKSHAA with a firm switch.
 - [x] Subfolders of a SKU folder (VRIKSHAA "2 ND CATELOG") show as separate photo sets with their own ZIP.
-- [x] COMMON / SKU photos are added after each catalog's own first photo, in previews and ZIPs.
+- [x] Each catalog shows only its own 1st photo; COMMON / SKU photos show once below and are added after the 1st photo in each catalog ZIP.
 
 ## Listing Kit Drive image trial (4 Dec)
 - [x] Find VRIKSHAA / (S) TRBCH: 5 PNG product images verified.

@@ -12,15 +12,12 @@ export const MAIN_SET = 'Main catalog';
 export const trialFirm = (firm: string) => IMAGE_TRIAL.firms.find(item => item.firm === firm);
 export const isImageTrialSku = (sku: string) => sku.replace(/\s/g, '').toUpperCase() === IMAGE_TRIAL.sku.replace(/\s/g, '');
 export type ProductImage = { id: string; name: string; mimeType: string; thumbnail: string | null; viewUrl: string; common: boolean };
-// A firm's own photos (directly in its SKU folder = main set, each subfolder = another catalog) come first, then the common photos.
+// A firm's own photos: directly in its SKU folder = main set, each subfolder = another catalog.
 export type ImageSet = { name: string; folderId: string; images: ProductImage[] };
-export const imageCount = (sets: ImageSet[] | undefined) => sets?.reduce((total, set) => total + set.images.length, 0);
-export function withCommon(own: ImageSet[], common: ProductImage[]): ImageSet[] {
-  const sets = own.filter(set => set.images.length > 0);
-  // No firm photo yet: still show the common photos once.
-  const base = sets.length || !common.length ? sets : own.slice(0, 1);
-  return base.map(set => ({ ...set, images: [...set.images, ...common] }));
-}
+// Screen shows each catalog's own photos and the common photos once; a catalog's ZIP is its own photos then the common ones.
+export type ImageGallery = { sets: ImageSet[]; common: ProductImage[] };
+export const imageCount = (gallery: ImageGallery | undefined) => gallery?.sets.reduce((total, set) => total + set.images.length, 0);
+export const catalogPhotos = (set: ImageSet, common: ProductImage[]) => [...set.images, ...common];
 export function safeImageName(name: string) {
   return name.replace(/[\\/\u0000-\u001f]/g, '_').replace(/^\.+/, '_') || 'product-image';
 }

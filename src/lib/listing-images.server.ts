@@ -1,4 +1,4 @@
-import { IMAGE_TRIAL, MAIN_SET, trialFirm, withCommon, type ImageSet, type ProductImage } from './listing-images';
+import { IMAGE_TRIAL, MAIN_SET, trialFirm, type ImageGallery, type ImageSet, type ProductImage } from './listing-images';
 
 const BASE = 'https://connector-gateway.lovable.dev/google_drive/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -32,7 +32,7 @@ async function inPlace(folderId: string, parentId: string) {
   const folder = await (await request(`/files/${folderId}?fields=id,parents,trashed&supportsAllDrives=true`)).json() as { parents?: string[]; trashed?: boolean };
   return !folder.trashed && Boolean(folder.parents?.includes(parentId));
 }
-export async function trialImageSets(firmName: string): Promise<ImageSet[]> {
+export async function trialImageSets(firmName: string): Promise<ImageGallery> {
   const firm = trialFirm(firmName);
   if (!firm) throw new Error('Images trial is not set up for this firm');
   // Recheck the folder parent: a moved folder must not expose unrelated Drive data.
@@ -43,10 +43,11 @@ export async function trialImageSets(firmName: string): Promise<ImageSet[]> {
   for (const sub of top.filter(file => file.mimeType === FOLDER)) sets.push({ name: sub.name.trim() || 'Catalog', folderId: sub.id, images: (await children(sub.id, false)).map(toImage(false)) });
   // A moved or removed COMMON folder only drops the shared photos.
   const common = await inPlace(IMAGE_TRIAL.common.skuFolderId, IMAGE_TRIAL.common.folderId) ? (await children(IMAGE_TRIAL.common.skuFolderId, false)).map(toImage(true)) : [];
-  return withCommon(sets, common);
+  return { sets: sets.filter(set => set.images.length > 0), common };
 }
 export async function trialImageDownload(firmName: string, id: string) {
-  const image = (await trialImageSets(firmName)).flatMap(set => set.images).find(file => file.id === id);
+  const gallery = await trialImageSets(firmName);
+  const image = [...gallery.sets.flatMap(set => set.images), ...gallery.common].find(file => file.id === id);
   if (!image) throw new Error('Image is not in the trial SKU folder');
   const response = await request(`/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`);
   return { name: image.name, mimeType: image.mimeType, base64: Buffer.from(await response.arrayBuffer()).toString('base64') };
