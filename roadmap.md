@@ -1,5 +1,15 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Phase 1 performance (approved; Phase 2 requires separate approval)
+- [x] Export 16 core tables as JSONL with matching counts; retain rollback commit d121ee8 unchanged.
+- [x] Measure pre-change dashboard filters (Today 104.66s, 55 API calls, 4004.6 KiB).
+- [x] Apply only dashboard date-scoping, caching/freshness safety, sidebar read-scoping and redundant auth-call reduction.
+- [x] Preserve the first-1000 exclusions behaviour explicitly requested by the user; do not correct counts in Phase 1.
+- [x] Verify 141 historical date/account calculations on the exported snapshot (131 days, six months); December 3 baseline 263/5/0/258, 2 duplicate groups matches the browser.
+- [x] Actual after-change Today: 8.29s / 27 calls / 483.6 KiB; all presets match totals, 246 tests pass, Reports/Finance/Inventory load, no page errors.
+- [ ] Live Add/Edit/Save/Update and all staff-account permission flows: require an isolated test destination or permission to write test records; not performed under the no-record-changes constraint.
+- [ ] Phase 2: awaits user review/approval; no indexes, business-rule corrections or targeted invalidation implemented.
+
 ## Seven-change batch (3 Dec, evening)
 - [x] Green Hub Garden Store: its 8 orders and 8 parcel labels deleted for good; its label pages are skipped on any later Drive sync.
 - [x] Finance: "Paid By · Firm-wise Split" card removed (only Evergreen Agro pays).

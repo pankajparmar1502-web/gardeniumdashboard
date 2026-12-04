@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { dispatchDate } from "@/lib/dispatch-report";
 import { istDate } from "@/lib/dashboard-stats";
+import { dispatchScope, orderScopeFilter } from "@/lib/dispatch-scope";
+import { readAllPages } from "@/lib/paged-read";
 import logo from "@/assets/gardenium-logo.jpg.asset.json";
 
 type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/sku-mapping" | "/packaging" | "/inventory" | "/finance" | "/tasks" | "/attendance" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
@@ -35,13 +37,11 @@ function useReviewCount(enabled: boolean) {
     staleTime: 5 * 60e3,
     queryFn: async () => {
       const today = istDate(new Date().toISOString());
-      const rows: any[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, drive_path, drive_year, drive_month").in("risk_level", ["RED", "YELLOW"]).range(from, from + 999);
-        if (error) throw error;
-        rows.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
+      const scope = today ? dispatchScope(today, today) : null;
+      const rows = await readAllPages<any>((from, to) => {
+        const query = supabase.from("orders").select("id, drive_path, drive_year, drive_month", { count: "exact" }).in("risk_level", ["RED", "YELLOW"]);
+        return (scope ? query.or(orderScopeFilter(scope)) : query).order("id").range(from, to);
+      });
       const todays = rows.filter((o) => dispatchDate(o) === today);
       if (!todays.length) return 0;
       const [ex, ret] = await Promise.all([

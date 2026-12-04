@@ -19,6 +19,9 @@ import { groupRelated, inRange, istDate, riskRows, sharePercents, tally } from "
 import { duplicateGroups, duplicateRiskResolver, type ParcelLabel } from "@/lib/duplicate-orders";
 import { ticketRiskResolver } from "@/lib/suspicious-tickets";
 import { DuplicateOrders } from "@/components/duplicate-orders";
+import { dispatchScope, orderScopeFilter } from "@/lib/dispatch-scope";
+import { readAllPages } from "@/lib/paged-read";
+import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 
 const todayIST = () => istDate(new Date().toISOString()) ?? "";
 
@@ -28,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 async function count(q: any) { const { count } = await q; return count ?? 0; }
+const ORDER_COLS = "id, order_number, awb, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, ticket_issue, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku";
 
 function Dashboard() {
   const { isAdmin } = useAuth();
@@ -43,31 +47,42 @@ function Dashboard() {
     queryKey: ["dashboard", day, dayTo],
     queryFn: async () => {
       const f = () => supabase.from("source_files").select("id", { count: "exact", head: true }).eq("source", "drive");
-      const all: any[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("orders").select("id, order_number, awb, customer_name, city, pincode, payment, amount, risk_score, risk_level, review_status, review_note, ticket_id, ticket_status, ticket_issue, reviewed_at, cluster_id, address_norm, extraction_status, drive_path, drive_year, drive_month, drive_platform, marketplace, firm, seller_gstin, sku").range(from, from + 999);
-        if (error) throw error;
-        all.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
-      const [settings, processed, failed, dup, ex] = await Promise.all([
-        supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
-        count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
-        supabase.from("order_exclusions").select("order_id, created_at").is("restored_at", null),
+      const scope = dispatchScope(day, dayTo);
+      const readOrders = async () => {
+        // Retain the full-history behaviour for long ranges (including Till date).
+        const all: any[] = [];
+        for (let from = 0; ; from += 1000) {
+          const query = supabase.from("orders").select(ORDER_COLS);
+          const { data, error } = await (scope ? query.or(orderScopeFilter(scope)) : query).range(from, from + 999);
+          if (error) throw error;
+          all.push(...(data ?? []));
+          if (!data || data.length < 1000) break;
+        }
+        return all;
+      };
+      const readLabels = () => readAllPages<ParcelLabel>((from, to) => {
+        const query = supabase.from("order_parcel_labels").select("*", { count: "exact" });
+        return (scope ? query.filter("drive_path", "match", scope.datedFolder) : query).order("id").range(from, to);
+      });
+      // Independent reads no longer wait behind the entire orders history.
+      const [all, [settings, processed, failed, dup, ex], returns, labels, allAwbs, tickets] = await Promise.all([
+        readOrders(),
+        Promise.all([
+          supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+          count(f().eq("status", "PROCESSED")), count(f().eq("status", "FAILED")), count(f().eq("status", "DUPLICATE")),
+          // Deliberately unchanged: fixing the existing first-1000 behaviour is not Phase 1.
+          supabase.from("order_exclusions").select("order_id, created_at").is("restored_at", null),
+        ]),
+        qc.fetchQuery(returnsQuery),
+        readLabels(),
+        // AWBs can occur on different dates: parcel expansion still uses the complete history.
+        scope ? qc.fetchQuery(parcelLabelsQuery) : null,
+        qc.fetchQuery(ticketsQuery),
       ]);
       if (ex.error) throw ex.error;
-      const returns = await qc.fetchQuery(returnsQuery);
-      const labels: ParcelLabel[] = [];
-      for (let from = 0; ; from += 1000) {
-        const result = await supabase.from("order_parcel_labels").select("*").order("id").range(from, from + 999);
-        if (result.error) throw result.error;
-        labels.push(...(result.data ?? []));
-        if (!result.data || result.data.length < 1000) break;
-      }
       const excluded = activeOrderIds(ex.data ?? [], []);
       // Each distinct tracking ID is one dispatched order; a return removes only its own parcel.
-      const live = expandParcels(all, parcelAwbMap(labels), returns).map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
-      const tickets = await qc.fetchQuery(ticketsQuery);
+      const live = expandParcels(all, parcelAwbMap(allAwbs ?? labels), returns).map((o) => ({ ...o, d: dispatchDate(o) })).filter((o) => !excluded.has(o.id) && o.d);
       const dupGroups = duplicateGroups(labels, day, dayTo);
       // Duplicate orders count as high risk until their ticket is raised.
       const rows = live.filter((o) => inRange(o.d, day, dayTo)).map(duplicateRiskResolver(dupGroups)).map(ticketRiskResolver(tickets));
