@@ -1,4 +1,4 @@
-import { IMAGE_TRIAL, MAIN_SET, trialFirm, type ImageSet, type ProductImage } from './listing-images';
+import { IMAGE_TRIAL, MAIN_SET, trialFirm, withCommon, type ImageSet, type ProductImage } from './listing-images';
 
 const BASE = 'https://connector-gateway.lovable.dev/google_drive/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -27,18 +27,23 @@ async function children(folderId: string, withFolders: boolean) {
   } while (token);
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }
-const toImage = (file: DriveFile): ProductImage => ({ id: file.id, name: file.name, mimeType: file.mimeType, thumbnail: file.thumbnailLink ?? null, viewUrl: `https://drive.google.com/file/d/${file.id}/view` });
+const toImage = (common: boolean) => (file: DriveFile): ProductImage => ({ id: file.id, name: file.name, mimeType: file.mimeType, thumbnail: file.thumbnailLink ?? null, viewUrl: `https://drive.google.com/file/d/${file.id}/view`, common });
+async function inPlace(folderId: string, parentId: string) {
+  const folder = await (await request(`/files/${folderId}?fields=id,parents,trashed&supportsAllDrives=true`)).json() as { parents?: string[]; trashed?: boolean };
+  return !folder.trashed && Boolean(folder.parents?.includes(parentId));
+}
 export async function trialImageSets(firmName: string): Promise<ImageSet[]> {
   const firm = trialFirm(firmName);
   if (!firm) throw new Error('Images trial is not set up for this firm');
   // Recheck the folder parent: a moved folder must not expose unrelated Drive data.
-  const folder = await (await request(`/files/${firm.skuFolderId}?fields=id,parents,trashed&supportsAllDrives=true`)).json() as { parents?: string[]; trashed?: boolean };
-  if (folder.trashed || !folder.parents?.includes(firm.firmFolderId)) throw new Error(`${firm.firm} / ${IMAGE_TRIAL.sku} folder was moved or removed`);
+  if (!await inPlace(firm.skuFolderId, firm.firmFolderId)) throw new Error(`${firm.firm} / ${IMAGE_TRIAL.sku} folder was moved or removed`);
   const top = await children(firm.skuFolderId, true);
-  const sets: ImageSet[] = [{ name: MAIN_SET, folderId: firm.skuFolderId, images: top.filter(file => file.mimeType !== FOLDER).map(toImage) }];
-  // One level only: a subfolder is a separate catalog's photo set.
-  for (const sub of top.filter(file => file.mimeType === FOLDER)) sets.push({ name: sub.name.trim() || 'Catalog', folderId: sub.id, images: (await children(sub.id, false)).map(toImage) });
-  return sets.filter(set => set.images.length > 0);
+  const sets: ImageSet[] = [{ name: MAIN_SET, folderId: firm.skuFolderId, images: top.filter(file => file.mimeType !== FOLDER).map(toImage(false)) }];
+  // One level only: a subfolder is a separate catalog's own photos.
+  for (const sub of top.filter(file => file.mimeType === FOLDER)) sets.push({ name: sub.name.trim() || 'Catalog', folderId: sub.id, images: (await children(sub.id, false)).map(toImage(false)) });
+  // A moved or removed COMMON folder only drops the shared photos.
+  const common = await inPlace(IMAGE_TRIAL.common.skuFolderId, IMAGE_TRIAL.common.folderId) ? (await children(IMAGE_TRIAL.common.skuFolderId, false)).map(toImage(true)) : [];
+  return withCommon(sets, common);
 }
 export async function trialImageDownload(firmName: string, id: string) {
   const image = (await trialImageSets(firmName)).flatMap(set => set.images).find(file => file.id === id);

@@ -70,9 +70,9 @@ export function ListingImages({ sku }: { sku: string }) {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {set.images.map(image => <article key={image.id} className="min-w-0 overflow-hidden rounded-md border">
+        {set.images.map(image => <article key={image.id} aria-label={image.name} className="min-w-0 overflow-hidden rounded-md border">
           <Thumbnail image={image} />
-          <div className="space-y-2 p-2"><p className="min-h-10 break-words text-xs">{image.name}</p><div className="flex gap-2">
+          <div className="space-y-2 p-2"><p className="min-h-10 break-words text-xs">{image.name}{image.common && <span className="ml-1 text-muted-foreground">· Common</span>}</p><div className="flex gap-2">
             <Button size="sm" variant="outline" asChild><a href={image.viewUrl} target="_blank" rel="noopener noreferrer" aria-label={`View ${image.name}`}><ExternalLink className="size-3.5" />View</a></Button>
             <Button size="icon" variant="outline" title={`Download ${image.name}`} aria-label={`Download ${image.name}`} disabled={busy !== null} onClick={() => void single(image)}><Download className="size-4" /></Button>
           </div></div>

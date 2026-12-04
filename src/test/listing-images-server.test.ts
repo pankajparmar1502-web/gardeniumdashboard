@@ -27,35 +27,42 @@ describe('Product images Drive boundaries', () => {
     fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] }))
       .mockResolvedValueOnce(json({ files: [{ id: 'one', name: '1.png', mimeType: 'image/png' }, { id: 'sub', name: '2 ND CATELOG ', mimeType: FOLDER }], nextPageToken: 'next' }))
       .mockResolvedValueOnce(json({ files: [{ id: 'two', name: '2.png', mimeType: 'image/png' }] }))
-      .mockResolvedValueOnce(json({ files: [{ id: 'three', name: '3.png', mimeType: 'image/png' }] }));
+      .mockResolvedValueOnce(json({ files: [{ id: 'three', name: '3.png', mimeType: 'image/png' }] }))
+      .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [{ id: 'c1', name: 'c.png', mimeType: 'image/png' }] }));
     const sets = await trialImageSets('VRIKSHAA');
     expect(sets.map(set => [set.name, set.folderId, set.images.map(image => image.id)])).toEqual([
-      [MAIN_SET, vrikshaa.skuFolderId, ['one', 'two']],
-      ['2 ND CATELOG', 'sub', ['three']],
+      [MAIN_SET, vrikshaa.skuFolderId, ['one', 'two', 'c1']],
+      ['2 ND CATELOG', 'sub', ['three', 'c1']],
     ]);
     expect(query(1).get('q')).toContain(`'${vrikshaa.skuFolderId}' in parents`);
     expect(query(2).get('pageToken')).toBe('next');
     expect(query(3).get('q')).toContain(`'sub' in parents`);
     expect(query(3).get('q')).not.toContain(FOLDER);
+    expect(String(fetchMock.mock.calls[4]?.[0])).toContain(`/files/${IMAGE_TRIAL.common.skuFolderId}?`);
+    expect(query(5).get('q')).toContain(`'${IMAGE_TRIAL.common.skuFolderId}' in parents`);
+    expect(sets.flatMap(set => set.images).filter(image => image.common).map(image => image.id)).toEqual(['c1', 'c1']);
   });
-  it('reads KRISHIVANTA only from its own SKU folder', async () => {
+  it('reads KRISHIVANTA only from its own SKU folder and skips a moved COMMON folder', async () => {
     fetchMock.mockResolvedValueOnce(json({ parents: [krishivanta.firmFolderId] }))
-      .mockResolvedValueOnce(json({ files: [{ id: 'k1', name: 'k.png', mimeType: 'image/png' }] }));
+      .mockResolvedValueOnce(json({ files: [{ id: 'k1', name: 'k.png', mimeType: 'image/png' }] }))
+      .mockResolvedValueOnce(json({ parents: ['elsewhere'] }));
     expect((await trialImageSets('KRISHIVANTA')).flatMap(set => set.images.map(image => image.id))).toEqual(['k1']);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(`/files/${krishivanta.skuFolderId}?`);
     expect(query(1).get('q')).toContain(`'${krishivanta.skuFolderId}' in parents`);
   });
   it('never downloads arbitrary Drive files outside the SKU folder', async () => {
-    fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [] }));
+    fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [] }))
+      .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [] }));
     await expect(trialImageDownload('VRIKSHAA', 'unrelated-file')).rejects.toThrow('not in the trial SKU folder');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
   it('downloads unchanged original image bytes from a catalog subfolder', async () => {
     fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] }))
       .mockResolvedValueOnce(json({ files: [{ id: 'sub', name: '2 ND CATELOG ', mimeType: FOLDER }] }))
       .mockResolvedValueOnce(json({ files: [{ id: 'one', name: 'photo.png', mimeType: 'image/png' }] }))
+      .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [] }))
       .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
     expect(await trialImageDownload('VRIKSHAA', 'one')).toEqual({ name: 'photo.png', mimeType: 'image/png', base64: 'AQID' });
-    expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/files/one?alt=media');
+    expect(String(fetchMock.mock.calls[5]?.[0])).toContain('/files/one?alt=media');
   });
 });
