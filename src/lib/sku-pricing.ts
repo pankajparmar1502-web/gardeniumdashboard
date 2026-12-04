@@ -5,6 +5,8 @@ import { expandParcels, parcelAwbMap } from './parcels';
 
 export const ADVERTISEMENT_PERCENT = 10;
 export const MARGIN_PERCENT = 30;
+// Flipkart Mapping (latching on another seller's catalog): the price is market-led, so the floor keeps a 10% margin (user rule).
+export const MAPPING_MARGIN_PERCENT = 10;
 export const FIXED_COST = 10;
 export const SEEDS_PURCHASE_COST = 7;
 export const SEEDS_TRANSPORT_COST = 0.1;
@@ -81,6 +83,17 @@ export function listedSellingPrice(input: PricingInput | undefined, category: st
   if (!input) return null;
   const average = sources.get(key(PLATFORM_AVERAGE_SKU, platform))?.averageReturnCost ?? null;
   return calculatePricing(effectiveInput(input, category), packaging, effectiveSources(sources.get(key(input.sku, platform)) ?? emptySources(), category, platform, average)).sellingPrice;
+}
+
+/** Same costs and advertisement, but the minimum 10% margin of a Flipkart Mapping listing. */
+export const mappingInput = (input: PricingInput): PricingInput => ({ ...input, margin_percent: MAPPING_MARGIN_PERCENT });
+/** Pricing a marketplace settlement is measured against: only Flipkart, and only for Mapping SKUs, uses the mapping price. */
+export const targetInput = (input: PricingInput, platform: PricingPlatform, flipkartMapping: boolean): PricingInput => platform === 'Flipkart' && flipkartMapping ? mappingInput(input) : input;
+/** Average settlement minus the target price: at or above the target is ok (green), below is short (red). */
+export function settlementGap(average: number | null | undefined, target: number | null | undefined) {
+  if (average == null || target == null) return null;
+  const diff = round(average - target);
+  return { diff, ok: diff >= 0 };
 }
 
 // Ad budget and margin are shares of the final selling price, not markups on cost.

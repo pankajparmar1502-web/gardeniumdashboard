@@ -30,13 +30,14 @@ export const Route = createFileRoute("/_authenticated/sku-mapping")({
 });
 
 const CATS = SKU_CATEGORIES;
-type Master = { code: string; category: string; shop_only: boolean };
+type Master = { code: string; category: string; shop_only: boolean; flipkart_mapping: boolean };
+const LISTING_TYPES = ["All", "Own Listings", "Flipkart Mapping"] as const;
 const CHANNELS = ["All", "E-Commerce", "Shop/B2B Only"] as const;
 type Mapping = { raw_sku: string; master_code: string };
 
 function SkuMappingPage() {
   const qc = useQueryClient();
-  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only").order("code"); if (error) throw error; return data as Master[]; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only, flipkart_mapping").order("code"); if (error) throw error; return data as Master[]; } });
   const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code").order("raw_sku"); if (error) throw error; return data as Mapping[]; } });
   const orderSkus = useQuery({ queryKey: ["order_sku_counts"], queryFn: async () => {
     const counts = new Map<string, number>();
@@ -82,7 +83,7 @@ function SkuMappingPage() {
   const [pick, setPick] = useState<Record<string, string>>({});
   const [newCode, setNewCode] = useState(""); const [newCat, setNewCat] = useState("Seeds");
   const [masterFirm, setMasterFirm] = useState("All"); const [masterPlatform, setMasterPlatform] = useState("All");
-  const [channel, setChannel] = useState<(typeof CHANNELS)[number]>("All"); const [togglingCode, setTogglingCode] = useState<string | null>(null);
+  const [channel, setChannel] = useState<(typeof CHANNELS)[number]>("All"); const [listingType, setListingType] = useState<(typeof LISTING_TYPES)[number]>("All"); const [togglingCode, setTogglingCode] = useState<string | null>(null);
   const [editing, setEditing] = useState<Master | null>(null);
   const [listing, setListing] = useState<Master | null>(null); const [importing, setImporting] = useState(false);
   const listed = useQuery({ ...listingSkusQuery, enabled: tab === "master" });
@@ -120,6 +121,16 @@ function SkuMappingPage() {
     setTogglingCode(null);
     if (error || !data?.length) { toast.error(error?.message ?? "Save nahi hua"); return; }
     toast.success(value ? `${code} — Shop/B2B Only` : `${code} — E-Commerce`);
+    await qc.invalidateQueries();
+  }
+  // Flipkart Mapping SKUs are measured against the 10% margin mapping price in Finance.
+  async function setFlipkartMapping(code: string, value: boolean) {
+    if (togglingCode) return;
+    setTogglingCode(code);
+    const { data, error } = await supabase.from("master_skus").update({ flipkart_mapping: value }).eq("code", code).select("code");
+    setTogglingCode(null);
+    if (error || !data?.length) { toast.error(error?.message ?? "Save nahi hua"); return; }
+    toast.success(value ? `${code} — Flipkart Mapping` : `${code} — Own Listing`);
     await qc.invalidateQueries();
   }
   async function delMaster(code: string) {
@@ -184,17 +195,18 @@ function SkuMappingPage() {
   }, [retStats.data, resolveCaseSku, dFrom, dTo, masterFirm, masterPlatform]);
   const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
   const pct = formatReturnPercent;
-  const masterList = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && (channel === "All" || (channel === "Shop/B2B Only") === m.shop_only) && m.code.toLowerCase().includes(ql));
+  const masterList = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && (channel === "All" || (channel === "Shop/B2B Only") === m.shop_only) && (listingType === "All" || (listingType === "Flipkart Mapping") === m.flipkart_mapping) && m.code.toLowerCase().includes(ql));
   const masterRows = sortSkuRows(masterList, masterSort, m => masterOrders.get(m.code) ?? 0, m => masterOrders.get(m.code) ?? 0, m => m.code);
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql));
   const shopOnlyCount = (masters.data ?? []).filter((m) => m.shop_only).length;
+  const mappingCount = (masters.data ?? []).filter((m) => m.flipkart_mapping).length;
   // Saves exactly the rows of the open tab with the filters applied.
   const exportTable = (): ExportTable => {
     const search: (string | number)[] = ["Search", q.trim() || "—"];
     if (tab === "unmatched") return { columns: ["Order SKU", "Orders", "Suggested Master SKU"], rows: unmatched.map((r) => [r.sku, r.n, suggestions.get(r.sku) ?? ""]), summary: [search, ["Unmatched SKUs", unmatched.length]], title: "Unmatched SKUs", name: "unmatched_skus" };
     if (tab === "merged") return { columns: ["Order SKU", "Orders", "Master SKU"], rows: mergedRows.map((m) => [m.raw_sku, countOf(m.raw_sku), m.master_code]), summary: [search, ["Merged SKUs", mergedRows.length]], title: "Merged SKUs", name: "merged_skus" };
     if (tab === "returns") return { columns: ["SKU (Master)", "Category", "Dispatched", "Customer returns received", "Return %", ...PLATS], rows: returnRows.map((x) => [x.sku, catOf.get(x.sku) ?? "Other", x.r["All"]?.[0] ?? 0, x.r["All"]?.[1] ?? 0, pct(x.r["All"]), ...PLATS.map((p) => pct(x.r[p]))]), summary: [["Return dates", `${dFrom} to ${dTo}`], ["Category", rCat], search, ["SKUs", returnRows.length]], title: "Customer Returns (SKU-wise)", name: `customer_returns_sku_${dFrom}_${dTo}` };
-    return { columns: ["Master SKU", "Category", "Sold on", "Orders", "Merged SKUs", "Listing content"], rows: masterRows.map((m) => [m.code, m.category, m.shop_only ? "Shop/B2B Only" : "E-Commerce", masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length, listed.data?.has(m.code) ? "Saved" : m.shop_only ? "Not needed" : "Pending"]), summary: [["Dispatch dates", `${dFrom} to ${dTo}`], ["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Sold on", channel], search, ["Master SKUs", masterRows.length]], title: "Master SKU List", name: "master_sku_list" };
+    return { columns: ["Master SKU", "Category", "Sold on", "Flipkart listing type", "Orders", "Merged SKUs", "Listing content"], rows: masterRows.map((m) => [m.code, m.category, m.shop_only ? "Shop/B2B Only" : "E-Commerce", m.flipkart_mapping ? "Mapping" : "Own listing", masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length, listed.data?.has(m.code) ? "Saved" : m.shop_only ? "Not needed" : "Pending"]), summary: [["Dispatch dates", `${dFrom} to ${dTo}`], ["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Sold on", channel], ["Flipkart listing type", listingType], search, ["Master SKUs", masterRows.length]], title: "Master SKU List", name: "master_sku_list" };
   };
 
   return (
@@ -292,6 +304,9 @@ function SkuMappingPage() {
           <div role="group" aria-label="Sold on filters" className="flex flex-wrap gap-2">
             {CHANNELS.map(c => <Button key={c} size="sm" variant={channel === c ? "secondary" : "ghost"} onClick={() => setChannel(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : c === "Shop/B2B Only" ? shopOnlyCount : (masters.data?.length ?? 0) - shopOnlyCount})</Button>)}
           </div>
+          <div role="group" aria-label="Flipkart listing type filters" className="flex flex-wrap gap-2">
+            {LISTING_TYPES.map(c => <Button key={c} size="sm" variant={listingType === c ? "secondary" : "ghost"} onClick={() => setListingType(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : c === "Flipkart Mapping" ? mappingCount : (masters.data?.length ?? 0) - mappingCount})</Button>)}
+          </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3">
             <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
@@ -300,12 +315,12 @@ function SkuMappingPage() {
           </div>
           <DateBar />
           <SkuSortButtons value={masterSort} onChange={setMasterSort} />
-          <Table head={["Master SKU", "Category", "Shop/B2B Only", "Orders", "Merged SKUs", ""]}>
+          <Table head={["Master SKU", "Category", "Shop/B2B Only", "Flipkart Mapping", "Orders", "Merged SKUs", ""]}>
             {masterRows.map((m) => {
               const merged = (maps.data ?? []).filter((x) => x.master_code === m.code).length;
               return (
                 <tr key={m.code} className="border-t">
-                  <td className="p-2 font-mono">{m.code}{m.shop_only && <Badge variant="secondary" className="ml-2 font-sans">Shop/B2B</Badge>}</td><td className="p-2">{m.category}</td><td className="p-2"><Switch aria-label={`Shop/B2B Only ${m.code}`} checked={m.shop_only === true} disabled={togglingCode !== null} onCheckedChange={(v) => void setShopOnly(m.code, v)} /></td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
+                  <td className="p-2 font-mono">{m.code}{m.shop_only && <Badge variant="secondary" className="ml-2 font-sans">Shop/B2B</Badge>}{m.flipkart_mapping && <Badge variant="outline" className="ml-2 font-sans">Mapping</Badge>}</td><td className="p-2">{m.category}</td><td className="p-2"><Switch aria-label={`Shop/B2B Only ${m.code}`} checked={m.shop_only === true} disabled={togglingCode !== null} onCheckedChange={(v) => void setShopOnly(m.code, v)} /></td><td className="p-2"><Switch aria-label={`Flipkart Mapping ${m.code}`} checked={m.flipkart_mapping === true} disabled={togglingCode !== null} onCheckedChange={(v) => void setFlipkartMapping(m.code, v)} /></td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
                   <td className="p-2"><div className="flex items-center gap-1"><Button size="sm" variant={listed.data?.has(m.code) ? "outline" : "ghost"} aria-label={`Listing Kit ${m.code}`} onClick={() => setListing(m)}><ClipboardList className="mr-1 h-4 w-4" />{listed.data?.has(m.code) || m.shop_only ? "Listing" : "Add listing"}</Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${m.code}`} title="Edit Master SKU" onClick={() => { setEditing(m); setEditCode(m.code); setEditCat(m.category); }}><Pencil className="h-4 w-4" /></Button>{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</div></td>
                 </tr>
               );

@@ -55,7 +55,7 @@ function MeeshoCatalog() {
   } });
   const masters = useQuery({ queryKey: ["master_skus"], queryFn: async () => {
     const all: { code: string; category: string; shop_only: boolean }[] = [];
-    for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category,shop_only").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+    for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category,shop_only,flipkart_mapping").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
     return all;
   } });
   const mappings = useQuery({ queryKey: ["catalog-category-mappings"], queryFn: async () => {

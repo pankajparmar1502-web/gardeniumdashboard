@@ -17,7 +17,7 @@ export const skuPricingQuery = queryOptions({
   queryKey: ['sku-pricing'],
   queryFn: async () => {
     const [masters, inputs, recipes, materials, mappings, orders, labels, returns, exclusions, settlements] = await Promise.all([
-      pages((a, b) => supabase.from('master_skus').select('code,category,shop_only').order('code').range(a, b)),
+      pages((a, b) => supabase.from('master_skus').select('code,category,shop_only,flipkart_mapping').order('code').range(a, b)),
       pages((a, b) => supabase.from('sku_pricing').select('*').order('sku').range(a, b)),
       pages((a, b) => supabase.from('packaging_recipes').select('sku,items').order('sku').range(a, b)),
       pages((a, b) => supabase.from('packaging_materials').select('*').order('id').range(a, b)),

@@ -604,6 +604,7 @@ export type Database = {
           category: string
           code: string
           created_at: string
+          flipkart_mapping: boolean
           shop_only: boolean
         }
         ComputedFields: never
@@ -611,12 +612,14 @@ export type Database = {
           category: string
           code: string
           created_at?: string
+          flipkart_mapping?: boolean
           shop_only?: boolean
         }
         Update: {
           category?: string
           code?: string
           created_at?: string
+          flipkart_mapping?: boolean
           shop_only?: boolean
         }
         Relationships: []

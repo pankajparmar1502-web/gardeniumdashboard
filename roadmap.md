@@ -1,5 +1,12 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Flipkart Mapping SKUs: switch, 10% margin price, green/red settlement comparison (4 Dec, midnight)
+- [x] SKU's page: "Flipkart Mapping" switch on every Master SKU, Mapping badge, filter All / Own Listings / Flipkart Mapping, column in Excel/PDF; the mark survives a rename.
+- [x] SKU Pricing Breakdown: Flipkart Mapping Price (same costs and advertisement, 10% margin) in the table, the Flipkart breakdown and the export.
+- [x] SKU Wise Settlement: Meesho and Flipkart averages show the difference from the SKU Pricing price in green (plus) or red (short); Mapping SKUs compare Flipkart with the mapping price; listing type filter and Mapping badge.
+- [x] Signed-in check on (I) END 100 (switched on, then back off): Flipkart avg ₹87.69 shows −₹8.30 vs ₹95.98 mapping when on and −₹40.28 vs ₹127.97 when off; Meesho +₹19.64 vs ₹127.72.
+- [ ] No SKU is marked as Mapping yet: the user has to switch on the Mapping SKUs on the SKU's page.
+
 ## Photo sync for every SKU: "Sync all" and per-SKU sync (4 Dec, late night)
 - [x] SKU's page: "Sync all photos from Drive" reads every firm folder and COMMON, registers every SKU folder's photos, lists folders whose name is not a Master SKU; cancel, one run at a time, nothing deleted.
 - [x] Listing Kit photos and "Sync from Google Drive" now work for every Master SKU; a SKU with only common photos shows them.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, pricingSources, type PricingOrder, type PricingSettlement } from '@/lib/sku-pricing';
+import { ADVERTISEMENT_PERCENT, MARGIN_PERCENT, MAPPING_MARGIN_PERCENT, mappingInput, targetInput, settlementGap, calculatePricing, emptySources, pricingInputSchema, pricingSourceKey, pricingSources, type PricingOrder, type PricingSettlement } from '@/lib/sku-pricing';
 import { packagingCost, type Material } from '@/lib/packaging';
 
 const input = { sku: '(S) TVR', purchase_cost: 100, gst_percent: 18, hsn_code: '1234', fixed_cost: 5, transport_cost: 7 };
@@ -165,4 +165,28 @@ describe("seeds packet weight", () => {
   it("gives 10 gm for a ₹7 packet when seed costs ₹700 per kg", () => { expect(seedPacketGrams(7, 700)).toBe(10); });
   it("gives 14 gm when the rate drops to ₹500 per kg", () => { expect(seedPacketGrams(7, 500)).toBe(14); });
   it("has no weight until the 1 kg rate is entered", () => { expect(seedPacketGrams(7, null)).toBeNull(); expect(seedPacketGrams(7, 0)).toBeNull(); });
+});
+
+describe('Flipkart Mapping pricing', () => {
+  it('prices a mapping listing with the minimum 10% margin and the same costs and advertisement', () => {
+    expect(MAPPING_MARGIN_PERCENT).toBe(10);
+    const result = calculatePricing(mappingInput({ ...input, margin_percent: 30 }), 10, sources);
+    expect(result.subtotal).toBe(150);
+    expect(result.sellingPrice).toBe(187.5);
+    expect(result.margin).toBe(18.75);
+    expect(result.advertising).toBe(18.75);
+  });
+  it('uses the mapping price only on Flipkart and only for Mapping SKUs', () => {
+    const saved = { ...input, margin_percent: 30 };
+    expect(targetInput(saved, 'Flipkart', true).margin_percent).toBe(10);
+    expect(targetInput(saved, 'Flipkart', false).margin_percent).toBe(30);
+    expect(targetInput(saved, 'Meesho', true).margin_percent).toBe(30);
+  });
+  it('shows a settlement above the price as plus and below it as short', () => {
+    expect(settlementGap(205.5, 187.5)).toEqual({ diff: 18, ok: true });
+    expect(settlementGap(163.5, 187.5)).toEqual({ diff: -24, ok: false });
+    expect(settlementGap(187.5, 187.5)).toEqual({ diff: 0, ok: true });
+    expect(settlementGap(120, null)).toBeNull();
+    expect(settlementGap(null, 120)).toBeNull();
+  });
 });
