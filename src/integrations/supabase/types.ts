@@ -1336,6 +1336,7 @@ export type Database = {
       sku_mappings: {
         Row: {
           created_at: string
+          flipkart_mapping: boolean
           mapped_by: string | null
           master_code: string
           raw_sku: string
@@ -1343,12 +1344,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          flipkart_mapping?: boolean
           mapped_by?: string | null
           master_code: string
           raw_sku: string
         }
         Update: {
           created_at?: string
+          flipkart_mapping?: boolean
           mapped_by?: string | null
           master_code?: string
           raw_sku?: string

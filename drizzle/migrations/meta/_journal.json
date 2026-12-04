@@ -323,6 +323,13 @@
       "when": 1796408771419,
       "tag": "0045_master_sku_flipkart_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796409586983,
+      "tag": "0046_merged_sku_flipkart_mapping",
+      "breakpoints": true
     }
   ]
 }

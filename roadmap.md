@@ -1,11 +1,12 @@
 # Roadmap — Order Risk Detection Dashboard
 
-## Flipkart Mapping SKUs: switch, 10% margin price, green/red settlement comparison (4 Dec, midnight)
-- [x] SKU's page: "Flipkart Mapping" switch on every Master SKU, Mapping badge, filter All / Own Listings / Flipkart Mapping, column in Excel/PDF; the mark survives a rename.
+## Flipkart Mapping per merged SKU, 10% margin price, plus/minus per merged SKU (5 Dec)
+- [x] Mapping is marked on each merged SKU (SKU's → Merged SKUs: switch, filter All / Own Listings / Flipkart Mapping, column in Excel/PDF); the Master-SKU-level switch added first was removed on the user's correction.
 - [x] SKU Pricing Breakdown: Flipkart Mapping Price (same costs and advertisement, 10% margin) in the table, the Flipkart breakdown and the export.
-- [x] SKU Wise Settlement: Meesho and Flipkart averages show the difference from the SKU Pricing price in green (plus) or red (short); Mapping SKUs compare Flipkart with the mapping price; listing type filter and Mapping badge.
-- [x] Signed-in check on (I) END 100 (switched on, then back off): Flipkart avg ₹87.69 shows −₹8.30 vs ₹95.98 mapping when on and −₹40.28 vs ₹127.97 when off; Meesho +₹19.64 vs ₹127.72.
-- [ ] No SKU is marked as Mapping yet: the user has to switch on the Mapping SKUs on the SKU's page.
+- [x] SKU Wise Settlement: each Master SKU opens to its merged SKUs, each with its own green plus / red minus per unit and in total against the SKU Pricing price (mapping price for Mapping merged SKUs on Flipkart); filters Listing (All / Own / Mapping) and Price se (Plus / Minus).
+- [x] Signed-in check on (I) LATERAL 50 with "BB_LINE Pipe 50 Meter" switched to Mapping, then back off: BB_LINE +₹38.29/unit, total +₹2,833.30 vs ₹429.31 mapping (off: −₹104.81 vs ₹572.41); own (I) LATERAL 50 −₹295.53/unit on Flipkart.
+- [ ] No merged SKU is marked as Mapping yet: the user has to switch them on in SKU's → Merged SKUs.
+- [ ] Master SKUs without saved pricing (e.g. (T) 8"-6 QT, (M) VRMI 4.5) show "Price set nahi" until pricing is saved.
 
 ## Photo sync for every SKU: "Sync all" and per-SKU sync (4 Dec, late night)
 - [x] SKU's page: "Sync all photos from Drive" reads every firm folder and COMMON, registers every SKU folder's photos, lists folders whose name is not a Master SKU; cancel, one run at a time, nothing deleted.

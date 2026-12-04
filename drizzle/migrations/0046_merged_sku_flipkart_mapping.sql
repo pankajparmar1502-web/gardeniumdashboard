@@ -1,0 +1,2 @@
+ALTER TABLE public.sku_mappings ADD COLUMN IF NOT EXISTS flipkart_mapping boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.master_skus.flipkart_mapping IS 'DEPRECATED: replaced by sku_mappings.flipkart_mapping (Mapping is marked per merged SKU, not per Master SKU)';

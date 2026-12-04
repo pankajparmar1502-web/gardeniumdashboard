@@ -20,8 +20,8 @@ export function DispatchReport({ rows, mode, from, to, scope, payment, search, o
   const [cat, setCat] = useState("ALL");
   const [sort, setSort] = useState<SkuSort>("value-high");
   const matrix = useMemo(() => dispatchMatrix(rows), [rows]);
-  const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code"); if (error) throw error; return data; } });
-  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only, flipkart_mapping").order("code"); if (error) throw error; return data; } });
+  const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code, flipkart_mapping"); if (error) throw error; return data; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, enabled: mode === "master", queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only").order("code"); if (error) throw error; return data; } });
   const mapping = useMemo(() => new Map((maps.data ?? []).map((m) => [m.raw_sku, m.master_code])), [maps.data]);
   const masterCat = useMemo(() => new Map((masters.data ?? []).map((m) => [m.code, m.category])), [masters.data]);
   const catOf = (sku: string) => masterCat.get(sku) ?? detectCategory(sku);
