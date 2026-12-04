@@ -1,5 +1,9 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Listing Kit images: second firm + catalog sets trial (4 Dec)
+- [x] KRISHIVANTA / (S) TRBCH added beside VRIKSHAA with a firm switch.
+- [x] Subfolders of a SKU folder (VRIKSHAA "2 ND CATELOG") show as separate photo sets with their own ZIP.
+
 ## Listing Kit Drive image trial (4 Dec)
 - [x] Find VRIKSHAA / (S) TRBCH: 5 PNG product images verified.
 - [x] Add on-demand staff-only thumbnail gallery, Drive view links and individual/all-image ZIP download; no order-sync or database changes.

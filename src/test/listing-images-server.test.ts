@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IMAGE_TRIAL } from '@/lib/listing-images';
-import { trialImageDownload, trialImages } from '@/lib/listing-images.server';
+import { IMAGE_TRIAL, MAIN_SET } from '@/lib/listing-images';
+import { trialImageDownload, trialImageSets } from '@/lib/listing-images.server';
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+const [vrikshaa, krishivanta] = IMAGE_TRIAL.firms;
+const FOLDER = 'application/vnd.google-apps.folder';
+const query = (call: number) => new URL(String(fetchMock.mock.calls[call]?.[0])).searchParams;
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('LOVABLE_API_KEY', 'test-key');
@@ -11,32 +14,48 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); fetchMock.mockReset(); });
 describe('Product images Drive boundaries', () => {
+  it('rejects a firm that is not part of the trial without calling Drive', async () => {
+    await expect(trialImageSets('Baghban Mart')).rejects.toThrow('not set up for this firm');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('rejects a SKU folder moved outside the confirmed firm folder', async () => {
     fetchMock.mockResolvedValueOnce(json({ parents: ['another-folder'] }));
-    await expect(trialImages()).rejects.toThrow('moved or removed');
+    await expect(trialImageSets('VRIKSHAA')).rejects.toThrow('moved or removed');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-  it('reads all pages only from the confirmed SKU folder', async () => {
-    fetchMock.mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.firmFolderId] }))
-      .mockResolvedValueOnce(json({ files: [{ id: 'one', name: '1.png', mimeType: 'image/png' }], nextPageToken: 'next' }))
-      .mockResolvedValueOnce(json({ files: [{ id: 'two', name: '2.png', mimeType: 'image/png' }] }));
-    expect((await trialImages()).map(image => image.id)).toEqual(['one', 'two']);
-    for (const call of fetchMock.mock.calls.slice(1)) {
-      const url = new URL(String(call[0]));
-      expect(url.searchParams.get('q')).toContain(`'${IMAGE_TRIAL.skuFolderId}' in parents`);
-    }
-    expect(new URL(String(fetchMock.mock.calls[2]?.[0])).searchParams.get('pageToken')).toBe('next');
+  it('keeps main photos and each subfolder catalog as separate sets', async () => {
+    fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'one', name: '1.png', mimeType: 'image/png' }, { id: 'sub', name: '2 ND CATELOG ', mimeType: FOLDER }], nextPageToken: 'next' }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'two', name: '2.png', mimeType: 'image/png' }] }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'three', name: '3.png', mimeType: 'image/png' }] }));
+    const sets = await trialImageSets('VRIKSHAA');
+    expect(sets.map(set => [set.name, set.folderId, set.images.map(image => image.id)])).toEqual([
+      [MAIN_SET, vrikshaa.skuFolderId, ['one', 'two']],
+      ['2 ND CATELOG', 'sub', ['three']],
+    ]);
+    expect(query(1).get('q')).toContain(`'${vrikshaa.skuFolderId}' in parents`);
+    expect(query(2).get('pageToken')).toBe('next');
+    expect(query(3).get('q')).toContain(`'sub' in parents`);
+    expect(query(3).get('q')).not.toContain(FOLDER);
+  });
+  it('reads KRISHIVANTA only from its own SKU folder', async () => {
+    fetchMock.mockResolvedValueOnce(json({ parents: [krishivanta.firmFolderId] }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'k1', name: 'k.png', mimeType: 'image/png' }] }));
+    expect((await trialImageSets('KRISHIVANTA')).flatMap(set => set.images.map(image => image.id))).toEqual(['k1']);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(`/files/${krishivanta.skuFolderId}?`);
+    expect(query(1).get('q')).toContain(`'${krishivanta.skuFolderId}' in parents`);
   });
   it('never downloads arbitrary Drive files outside the SKU folder', async () => {
-    fetchMock.mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.firmFolderId] })).mockResolvedValueOnce(json({ files: [] }));
-    await expect(trialImageDownload('unrelated-file')).rejects.toThrow('not in the trial SKU folder');
+    fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [] }));
+    await expect(trialImageDownload('VRIKSHAA', 'unrelated-file')).rejects.toThrow('not in the trial SKU folder');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-  it('downloads unchanged original image bytes from the connector', async () => {
-    fetchMock.mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.firmFolderId] }))
+  it('downloads unchanged original image bytes from a catalog subfolder', async () => {
+    fetchMock.mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] }))
+      .mockResolvedValueOnce(json({ files: [{ id: 'sub', name: '2 ND CATELOG ', mimeType: FOLDER }] }))
       .mockResolvedValueOnce(json({ files: [{ id: 'one', name: 'photo.png', mimeType: 'image/png' }] }))
       .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
-    expect(await trialImageDownload('one')).toEqual({ name: 'photo.png', mimeType: 'image/png', base64: 'AQID' });
-    expect(String(fetchMock.mock.calls[2]?.[0])).toContain('/files/one?alt=media');
+    expect(await trialImageDownload('VRIKSHAA', 'one')).toEqual({ name: 'photo.png', mimeType: 'image/png', base64: 'AQID' });
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/files/one?alt=media');
   });
 });
