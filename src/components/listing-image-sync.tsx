@@ -30,7 +30,10 @@ export function ListingImageSync({ sku }: { sku: string }) {
     onError: (error) => toast.error(error instanceof Error ? error.message : 'Sync failed'),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ['listing-image-sync', sku] });
-      void client.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith('listing-product-image') && query.queryKey.includes(sku) });
+      void client.invalidateQueries({ queryKey: ['listing-image-sync-all'] });
+      // Newly made folders must show too, so the shared folder list is read again along with this SKU's photos.
+      void client.invalidateQueries({ queryKey: ['listing-product-image-folders'] });
+      void client.invalidateQueries({ predicate: query => query.queryKey[0] === 'listing-product-images' && query.queryKey.includes(sku) });
     },
   });
   const stop = useMutation({ mutationFn: () => cancel({ data: { sku } }), onError: (error) => toast.error(error instanceof Error ? error.message : 'Cancel failed') });

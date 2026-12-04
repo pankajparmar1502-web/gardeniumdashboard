@@ -1,13 +1,18 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Photo sync for every SKU: "Sync all" and per-SKU sync (4 Dec, late night)
+- [x] SKU's page: "Sync all photos from Drive" reads every firm folder and COMMON, registers every SKU folder's photos, lists folders whose name is not a Master SKU; cancel, one run at a time, nothing deleted.
+- [x] Listing Kit photos and "Sync from Google Drive" now work for every Master SKU; a SKU with only common photos shows them.
+- [x] Real signed-in run: all-SKU sync read 9 SKU folders, 12 new + 6 already registered (17 Drive requests, 23.7 s); repeat 0 new / 18 skipped (16.2 s); (S) TRBCH gallery, own sync (0 new / 6 skipped) and ZIP unchanged; (S) DDHI shows its 3 common photos.
+- [ ] Not tried on real Drive files: renamed, moved or deleted photo, a removed SKU folder, cancel half way, and more than 100 SKU folders in one firm (automated tests only).
+- [ ] VANYORA "2 ND CATELOG" and BAGHBAN/VANYORA loose photos sit directly in the firm folder: the user has to move them into a folder named after the SKU.
+
 ## Seed 1 kg rates and Listing Kit "Sync from Google Drive" trial (4 Dec, night)
 - [x] 1 kg purchase rate saved for 32 seed SKUs from the user's sheet ((S) SRGVO had no pricing entry, added with the usual seed starting values); (S) GLK left out by the user's choice (no Master SKU).
 - [x] "Sync from Google Drive" in the Listing Kit for (S) TRBCH only: photo register + sync history, new/updated/skipped/missing/failed summary, last successful sync time, cancel, one sync at a time, nothing is ever deleted.
 - [x] Real signed-in run: 1st sync 6 new (7 Drive requests, 6.0 s); repeat 0 new, 6 skipped (7 requests, 11.5 s); gallery and catalog ZIP (own 1st photo + 3 common) unchanged.
 - [x] Listing Kit finds firms from Drive by itself (any firm folder with a "(S) TRBCH" folder) and names the firms without one; signed-in check: KRISHIVANTA + VRIKSHAA shown, BAGHBAN and VANYORA named as missing the folder, sync 0 new / 6 skipped (9 Drive requests, 5.7 s), ZIP unchanged.
-- [ ] BAGHBAN and VANYORA photos lie loose in the firm folder: the user has to put them in a "(S) TRBCH" folder there (Drive is read-only for the app).
 - [ ] Not tried on real Drive files: newly uploaded, renamed, moved or deleted photo and an interrupted sync (covered by automated tests only) — needs the user to change a photo in Drive and press Sync.
-- [ ] Enabling sync for every firm and SKU: waits for the user's approval; needs automatic SKU-folder discovery and change-only Drive reads, which the trial does not have.
 
 ## Listing Kit images: second firm + catalog sets trial (4 Dec)
 - [x] KRISHIVANTA / (S) TRBCH added beside VRIKSHAA with a firm switch.

@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Download, ExternalLink, Folder, ImageOff, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { downloadProductImage, listProductImageFirms, listProductImages } from '@/lib/listing-images.functions';
+import { downloadProductImage, listProductImageFolders, listProductImages } from '@/lib/listing-images.functions';
 import { ListingImageSync } from '@/components/listing-image-sync';
-import { IMAGE_TRIAL, catalogPhotos, imageCount, safeImageName, type ImageSet, type ProductImage } from '@/lib/listing-images';
+import { catalogPhotos, imageCount, safeImageName, skuSources, type ImageSet, type ProductImage } from '@/lib/listing-images';
 
 function saveFile(bytes: Uint8Array, mime: string, name: string) {
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: mime }));
@@ -23,20 +23,23 @@ function Thumbnail({ image }: { image: ProductImage }) {
 export function ListingImages({ sku }: { sku: string }) {
   const list = useServerFn(listProductImages);
   const download = useServerFn(downloadProductImage);
-  const listFirms = useServerFn(listProductImageFirms);
-  // Firms come from Drive: any firm folder that holds a folder named after this SKU.
-  const firmList = useQuery({ queryKey: ['listing-product-image-firms', sku], queryFn: () => listFirms({ data: { sku } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
-  const firms = firmList.data?.firms ?? [];
+  const listFolders = useServerFn(listProductImageFolders);
+  // Firms come from Drive: any firm folder that holds a folder named after this SKU. The folder list is shared by every Listing Kit.
+  const firmList = useQuery({ queryKey: ['listing-product-image-folders'], queryFn: () => listFolders(), staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const source = useMemo(() => firmList.data ? skuSources(firmList.data, sku) : null, [firmList.data, sku]);
+  const firms = source?.firms ?? [];
+  const commonSkuFolderId = source?.commonSkuFolderId ?? null;
   const [picked, setFirm] = useState<string | null>(null);
   const active = firms.find(item => item.firm === picked) ?? firms[0];
   const firm = active?.firm ?? '';
-  const queries = useQueries({ queries: firms.map(item => ({ queryKey: ['listing-product-images', item.firm, sku], queryFn: () => list({ data: { sku, ...item } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false })) });
-  const current = active ? queries[firms.indexOf(active)] : undefined;
+  const queries = useQueries({ queries: firms.map(item => ({ queryKey: ['listing-product-images', item.firm, sku, item.skuFolderId, commonSkuFolderId], queryFn: () => list({ data: { sku, firm: item, commonSkuFolderId } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false })) });
+  // A SKU with common photos but no firm folder yet still shows its common photos.
+  const commonOnly = useQuery({ queryKey: ['listing-product-images', 'COMMON', sku, commonSkuFolderId], queryFn: () => list({ data: { sku, firm: null, commonSkuFolderId } }), enabled: Boolean(source) && !firms.length && Boolean(commonSkuFolderId), staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
+  const current = active ? queries[firms.indexOf(active)] : commonSkuFolderId ? commonOnly : undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState('');
   async function bytes(image: ProductImage) {
-    if (!active) throw new Error('Choose a firm first');
-    const file = await download({ data: { sku, ...active, id: image.id } });
+    const file = await download({ data: { sku, firm: active ?? null, commonSkuFolderId, id: image.id } });
     return { ...file, bytes: Uint8Array.from(atob(file.base64), char => char.charCodeAt(0)) };
   }
   async function single(image: ProductImage) {
@@ -76,9 +79,10 @@ export function ListingImages({ sku }: { sku: string }) {
       </div>
     </div>
     <ListingImageSync sku={sku} />
-    {Boolean(firmList.data?.withoutFolder.length) && <p role="note" className="break-words text-xs text-muted-foreground">No "{sku}" folder in Drive yet for: {firmList.data?.withoutFolder.join(', ')}. Photos must be inside a folder named {sku} in the firm's folder.</p>}
-    {firmList.isError ? <p role="alert" className="break-words text-sm text-destructive">{firmList.error.message}</p> : firmList.isSuccess && !firms.length ? <p className="text-sm text-muted-foreground">No firm folder has a "{sku}" folder yet.</p> : !current || current.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading photos…</p> : current.isError ? <p role="alert" className="break-words text-sm text-destructive">{current.error.message}</p> : <>
-      <section aria-label={`${firm} 1st photos`} className="space-y-2">
+    {firms.length > 0 && Boolean(source?.withoutFolder.length) && <p role="note" className="break-words text-xs text-muted-foreground">No "{sku}" folder in Drive yet for: {source?.withoutFolder.join(', ')}. Photos must be inside a folder named {sku} in the firm's folder.</p>}
+    {firmList.isSuccess && !firms.length && <p role="note" className="break-words text-sm text-muted-foreground">No firm folder has a "{sku}" folder yet. Photos must be inside a folder named {sku} in the firm's folder in Drive "PRODUCT IMAGE".</p>}
+    {firmList.isError ? <p role="alert" className="break-words text-sm text-destructive">{firmList.error.message}</p> : firmList.isSuccess && !current ? null : !current || current.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading photos…</p> : current.isError ? <p role="alert" className="break-words text-sm text-destructive">{current.error.message}</p> : <>
+      {active && <section aria-label={`${firm} 1st photos`} className="space-y-2">
         <p className="text-sm font-medium">1st photo of each catalog <span className="text-xs font-normal text-muted-foreground">· {firm}</span></p>
         {!current.data.sets.length ? <p className="text-sm text-muted-foreground">No 1st photo in this firm's SKU folder yet.</p> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {current.data.sets.flatMap(set => set.images.map(image => <article key={image.id} aria-label={`${set.name}: ${image.name}`} className="min-w-0 overflow-hidden rounded-md border">
@@ -90,11 +94,11 @@ export function ListingImages({ sku }: { sku: string }) {
             </div>
           </article>))}
         </div>}
-      </section>
-      {current.data.common.length > 0 && <section aria-label="Common photos" className="space-y-2 border-t pt-3">
+      </section>}
+      {current.data.common.length > 0 && <section aria-label="Common photos" className={`space-y-2 ${active ? 'border-t pt-3' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">Common photos <span className="text-xs font-normal text-muted-foreground">· {current.data.common.length} · same for every firm and catalog</span></p>
-          {folderLink(IMAGE_TRIAL.common.skuFolderId, 'Open common photos in Drive')}
+          {commonSkuFolderId && folderLink(commonSkuFolderId, 'Open common photos in Drive')}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {current.data.common.map(image => <article key={image.id} aria-label={image.name} className="min-w-0 overflow-hidden rounded-md border">

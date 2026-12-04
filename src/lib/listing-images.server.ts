@@ -1,7 +1,9 @@
-import { IMAGE_TRIAL, MAIN_SET, isImageTrialSku, type ImageFirm, type ImageFirms, type ImageGallery, type ImageSet, type ProductImage } from './listing-images';
+import { MAIN_SET, PRODUCT_IMAGES, skuKey, type ImageFirm, type ImageFolder, type ImageFolderIndex, type ImageGallery, type ImageSet, type ProductImage } from './listing-images';
 
 const BASE = 'https://connector-gateway.lovable.dev/google_drive/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
+// Drive rejects very long queries, so folders are asked for in groups.
+export const PARENT_GROUP = 25;
 type DriveFile = { id: string; name: string; mimeType: string; thumbnailLink?: string };
 async function request(path: string) {
   const key = process.env['LOVABLE_API_KEY'], connection = process.env['GOOGLE_DRIVE_API_KEY'];
@@ -30,55 +32,64 @@ async function children(folderId: string, withFolders: boolean) {
 const toImage = (common: boolean) => (file: DriveFile): ProductImage => ({ id: file.id, name: file.name, mimeType: file.mimeType, thumbnail: file.thumbnailLink ?? null, viewUrl: `https://drive.google.com/file/d/${file.id}/view`, common });
 type Folder = { id: string; name: string; parents?: string[]; trashed?: boolean };
 type Fetcher = (path: string) => Promise<Response>;
-async function inPlace(folderId: string, parentId: string) {
-  const folder = await (await request(`/files/${folderId}?fields=id,parents,trashed&supportsAllDrives=true`)).json() as { parents?: string[]; trashed?: boolean };
-  return !folder.trashed && Boolean(folder.parents?.includes(parentId));
-}
-async function folders(q: string, fetcher: Fetcher) {
+export const parentsQuery = (ids: string[]) => `(${ids.map(id => `'${id}' in parents`).join(' or ')})`;
+/** Folders directly inside any of the given folders. */
+async function foldersIn(parentIds: string[], fetcher: Fetcher) {
   const found: Folder[] = [];
-  let token: string | undefined;
-  do {
-    const query = new URLSearchParams({ q: `${q} and mimeType='${FOLDER}' and trashed=false`, fields: 'nextPageToken,files(id,name,parents)', pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
-    if (token) query.set('pageToken', token);
-    const result = await (await fetcher(`/files?${query}`)).json() as { files?: Folder[]; nextPageToken?: string };
-    found.push(...(result.files ?? []));
-    token = result.nextPageToken;
-  } while (token);
+  for (let start = 0; start < parentIds.length; start += PARENT_GROUP) {
+    let token: string | undefined;
+    do {
+      const query = new URLSearchParams({ q: `${parentsQuery(parentIds.slice(start, start + PARENT_GROUP))} and mimeType='${FOLDER}' and trashed=false`, fields: 'nextPageToken,files(id,name,parents)', pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+      if (token) query.set('pageToken', token);
+      const result = await (await fetcher(`/files?${query}`)).json() as { files?: Folder[]; nextPageToken?: string };
+      found.push(...(result.files ?? []));
+      token = result.nextPageToken;
+    } while (token);
+  }
   return found;
 }
-/** Firm folders under PRODUCT IMAGE that hold a folder named after the trial SKU (case and spacing ignored). */
-export async function trialFirms(fetcher: Fetcher = request): Promise<ImageFirms> {
-  const word = IMAGE_TRIAL.sku.split(/\s+/).pop() ?? IMAGE_TRIAL.sku;
-  const [firmFolders, skuFolders] = await Promise.all([folders(`'${IMAGE_TRIAL.rootFolderId}' in parents`, fetcher), folders(`name contains '${word.replace(/['\\]/g, '')}'`, fetcher)]);
-  const firms: ImageFirm[] = [], withoutFolder: string[] = [];
-  for (const folder of firmFolders.filter(item => item.id !== IMAGE_TRIAL.common.folderId).sort((a, b) => a.name.localeCompare(b.name))) {
-    const sku = skuFolders.find(item => isImageTrialSku(item.name) && item.parents?.includes(folder.id));
-    if (sku) firms.push({ firm: folder.name.trim(), firmFolderId: folder.id, skuFolderId: sku.id }); else withoutFolder.push(folder.name.trim());
+/** Firm folders under PRODUCT IMAGE and every SKU folder inside them and inside COMMON. Folder names only, no photos. */
+export async function imageFolderIndex(fetcher: Fetcher = request): Promise<ImageFolderIndex> {
+  const top = await foldersIn([PRODUCT_IMAGES.rootFolderId], fetcher);
+  const firms = top.filter(item => item.id !== PRODUCT_IMAGES.commonFolderId).map(item => ({ firm: item.name.trim(), folderId: item.id })).sort((a, b) => a.firm.localeCompare(b.firm));
+  const parents = [...firms.map(item => item.folderId), ...(top.some(item => item.id === PRODUCT_IMAGES.commonFolderId) ? [PRODUCT_IMAGES.commonFolderId as string] : [])];
+  const folders: ImageFolder[] = [];
+  for (const folder of parents.length ? await foldersIn(parents, fetcher) : []) {
+    const parentId = folder.parents?.find(id => parents.includes(id));
+    if (parentId) folders.push({ id: folder.id, name: folder.name, parentId });
   }
-  return { firms, withoutFolder };
+  return { firms, folders };
 }
-// The browser only names folders; Drive decides whether they really are a firm's SKU folder under PRODUCT IMAGE.
-async function verifyFirm(firm: ImageFirm) {
-  const read = async (id: string) => await (await request(`/files/${encodeURIComponent(id)}?fields=id,name,parents,trashed&supportsAllDrives=true`)).json() as Folder;
+const read = async (id: string) => await (await request(`/files/${encodeURIComponent(id)}?fields=id,name,parents,trashed&supportsAllDrives=true`)).json() as Folder;
+// The browser only names folders; Drive decides whether they really are this SKU's folder of a firm under PRODUCT IMAGE.
+async function verifyFirm(sku: string, firm: ImageFirm) {
   const [skuFolder, firmFolder] = await Promise.all([read(firm.skuFolderId), read(firm.firmFolderId)]);
-  if (firmFolder.trashed || firmFolder.id === IMAGE_TRIAL.common.folderId || !firmFolder.parents?.includes(IMAGE_TRIAL.rootFolderId)) throw new Error('Images trial is not set up for this firm');
-  if (skuFolder.trashed || !isImageTrialSku(skuFolder.name) || !skuFolder.parents?.includes(firm.firmFolderId)) throw new Error(`${firm.firm} / ${IMAGE_TRIAL.sku} folder was moved or removed`);
+  if (firmFolder.trashed || firmFolder.id === PRODUCT_IMAGES.commonFolderId || !firmFolder.parents?.includes(PRODUCT_IMAGES.rootFolderId)) throw new Error('Product images are not set up for this firm');
+  if (skuFolder.trashed || skuKey(skuFolder.name) !== skuKey(sku) || !skuFolder.parents?.includes(firm.firmFolderId)) throw new Error(`${firm.firm} / ${sku} folder was moved or removed`);
 }
-export async function trialImageSets(firm: ImageFirm): Promise<ImageGallery> {
-  // Recheck on every read: a moved folder must not expose unrelated Drive data.
-  await verifyFirm(firm);
-  const top = await children(firm.skuFolderId, true);
-  const sets: ImageSet[] = [{ name: MAIN_SET, folderId: firm.skuFolderId, images: top.filter(file => file.mimeType !== FOLDER).map(toImage(false)) }];
-  // One level only: a subfolder is a separate catalog's own photos.
-  for (const sub of top.filter(file => file.mimeType === FOLDER)) sets.push({ name: sub.name.trim() || 'Catalog', folderId: sub.id, images: (await children(sub.id, false)).map(toImage(false)) });
-  // A moved or removed COMMON folder only drops the shared photos.
-  const common = await inPlace(IMAGE_TRIAL.common.skuFolderId, IMAGE_TRIAL.common.folderId) ? (await children(IMAGE_TRIAL.common.skuFolderId, false)).map(toImage(true)) : [];
+// A moved, renamed or removed COMMON SKU folder only drops the shared photos.
+async function commonInPlace(sku: string, folderId: string) {
+  const folder = await read(folderId);
+  return !folder.trashed && skuKey(folder.name) === skuKey(sku) && Boolean(folder.parents?.includes(PRODUCT_IMAGES.commonFolderId));
+}
+/** `firm` is null for a SKU that only has common photos so far. */
+export async function imageSets(sku: string, firm: ImageFirm | null, commonSkuFolderId: string | null): Promise<ImageGallery> {
+  const sets: ImageSet[] = [];
+  if (firm) {
+    // Recheck on every read: a moved folder must not expose unrelated Drive data.
+    await verifyFirm(sku, firm);
+    const top = await children(firm.skuFolderId, true);
+    sets.push({ name: MAIN_SET, folderId: firm.skuFolderId, images: top.filter(file => file.mimeType !== FOLDER).map(toImage(false)) });
+    // One level only: a subfolder is a separate catalog's own photos.
+    for (const sub of top.filter(file => file.mimeType === FOLDER)) sets.push({ name: sub.name.trim() || 'Catalog', folderId: sub.id, images: (await children(sub.id, false)).map(toImage(false)) });
+  }
+  const common = commonSkuFolderId && await commonInPlace(sku, commonSkuFolderId) ? (await children(commonSkuFolderId, false)).map(toImage(true)) : [];
   return { sets: sets.filter(set => set.images.length > 0), common };
 }
-export async function trialImageDownload(firm: ImageFirm, id: string) {
-  const gallery = await trialImageSets(firm);
+export async function imageDownload(sku: string, firm: ImageFirm | null, commonSkuFolderId: string | null, id: string) {
+  const gallery = await imageSets(sku, firm, commonSkuFolderId);
   const image = [...gallery.sets.flatMap(set => set.images), ...gallery.common].find(file => file.id === id);
-  if (!image) throw new Error('Image is not in the trial SKU folder');
+  if (!image) throw new Error('Image is not in this SKU folder');
   const response = await request(`/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`);
   return { name: image.name, mimeType: image.mimeType, base64: Buffer.from(await response.arrayBuffer()).toString('base64') };
 }

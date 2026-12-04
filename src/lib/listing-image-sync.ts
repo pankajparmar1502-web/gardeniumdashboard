@@ -1,9 +1,11 @@
+import { skuKey } from './listing-images';
+
 // Pure comparison between the photos registered for a SKU and what Google Drive holds now.
 // The Drive file ID is the identity: the same file is never registered twice and nothing is ever deleted.
 export const COMMON_FIRM = 'COMMON';
 export const COMMON_CATALOG = 'Common photos';
 export const SYNC_BATCH = 100;
-export type ScannedImage = { id: string; name: string; mimeType: string; modifiedTime: string | null; firm: string; catalog: string; folderId: string };
+export type ScannedImage = { id: string; name: string; mimeType: string; modifiedTime: string | null; sku: string; firm: string; catalog: string; folderId: string };
 export type RegisteredImage = { drive_file_id: string; firm: string; catalog: string; folder_id: string; name: string; modified_time: string | null; status: string };
 export type SyncChange = 'new' | 'renamed' | 'moved' | 'changed' | 'restored' | 'missing';
 export type SyncItem = { id: string; name: string; firm: string; catalog: string; change: SyncChange; detail?: string };
@@ -47,3 +49,26 @@ export type SyncResult = {
   apiRequests: number; durationMs: number; finishedAt: string;
 };
 export type SyncStatus = { running: boolean; lastSuccessAt: string | null; registered: number; missing: number };
+// "Sync all": the browser walks every firm folder page by page so no single request has to read the whole Drive.
+export const ALL_SKUS = '* ALL SKUS *';
+export const BULK_PAGE = 100;
+export type BulkFirm = { firm: string; folderId: string };
+export type BulkStart = { status: 'busy' } | { status: 'started'; runId: string; firms: BulkFirm[]; apiRequests: number };
+export type UnmatchedFolder = { firm: string; name: string };
+export type BulkPage = {
+  status: 'ok' | 'stopped';
+  nextPageToken: string | null; skuFolders: number; unmatched: UnmatchedFolder[];
+  counts: SyncCounts; items: SyncItem[]; failures: SyncFailure[]; apiRequests: number;
+};
+export type BulkTotals = { skuFolders: number; added: number; updated: number; unchanged: number; missing: number; failed: number; apiRequests: number };
+export type BulkFinish = { status: 'success' | 'failed' | 'cancelled'; missing: number; items: SyncItem[]; failures: SyncFailure[]; apiRequests: number; finishedAt: string };
+/** Master SKU for a Drive folder name, case and spacing ignored. */
+export function matchFolders<T extends { name: string }>(folders: T[], masterCodes: string[]) {
+  const codes = new Map(masterCodes.map(code => [skuKey(code), code]));
+  const matched: { folder: T; sku: string }[] = [], unmatched: T[] = [];
+  for (const folder of folders) {
+    const sku = codes.get(skuKey(folder.name));
+    if (sku) matched.push({ folder, sku }); else unmatched.push(folder);
+  }
+  return { matched, unmatched };
+}

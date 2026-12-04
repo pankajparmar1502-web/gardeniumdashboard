@@ -19,6 +19,7 @@ import { ExportButtons, type ExportTable } from "@/components/export-buttons";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { ListingKitDialog, ListingImportDialog } from "@/components/listing-kit";
+import { ListingImageBulkSync } from "@/components/listing-image-bulk-sync";
 import { listingSkusQuery } from "@/lib/listing-kit-query";
 import { sortSkuRows, type SkuSort } from "@/lib/sku-sort";
 import { SkuSortButtons } from "@/components/sku-sort-buttons";
@@ -199,7 +200,7 @@ function SkuMappingPage() {
   return (
     <div className="space-y-4">
       <datalist id="master-sku-list">{(masters.data ?? []).map((m) => <option key={m.code} value={m.code}>{m.category}</option>)}</datalist>
-      <PageHeader title="SKU's" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" />
+      <PageHeader title="SKU's" subtitle="Unmatched SKUs ko khud Master SKU me merge karein" actions={<ListingImageBulkSync />} />
       <div className="flex flex-wrap items-center gap-2">
         {([["master", `Master SKUs (${masters.data?.length ?? 0})`], ["unmatched", `Unmatched (${unmatched.length})`], ["merged", `Merged (${maps.data?.length ?? 0})`], ["returns", "Customer Returns"]] as const).map(([k, l]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => { setTab(k); setPage(0); }}>{l}</Button>
