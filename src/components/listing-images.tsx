@@ -86,7 +86,7 @@ export function ListingImages({ sku }: { sku: string }) {
           <p className="text-sm font-medium">Common photos <span className="text-xs font-normal text-muted-foreground">· {current.data.common.length} · same for every firm and catalog</span></p>
           {folderLink(IMAGE_TRIAL.common.skuFolderId, 'Open common photos in Drive')}
         </div>
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {current.data.common.map(image => <article key={image.id} aria-label={image.name} className="min-w-0 overflow-hidden rounded-md border">
             <Thumbnail image={image} />
             <div className="space-y-2 p-2"><p className="break-words text-xs text-muted-foreground">{image.name}</p><div className="flex flex-wrap gap-2">{photoButtons(image)}</div></div>
