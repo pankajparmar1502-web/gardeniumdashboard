@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Listing Kit Drive image trial (4 Dec)
+- [x] Find VRIKSHAA / (S) TRBCH: 5 PNG product images verified.
+- [x] Add on-demand staff-only thumbnail gallery, Drive view links and individual/all-image ZIP download; no order-sync or database changes.
+- [x] Real signed-in desktop/mobile: 5 thumbnails loaded, single original 2,176,739 bytes, ZIP has 5 originals with valid CRC; no page errors or mobile dialog overflow.
+
 ## Pricing fill, Plants transport, Shop/B2B Only and Excel/PDF everywhere (4 Dec)
 - [x] Pricing saved for the 25 confirmed (M) SKUs (24 added, (M) VRMI+COCO 0.9 EACH was already saved with the same values); 4 sheet SKUs have no Master SKU: (M) COCHP-400, (M) COCHP-900, (M) Blok 1, (M) Blok 5.
 - [x] Plants transport starts at ₹2 (editable).

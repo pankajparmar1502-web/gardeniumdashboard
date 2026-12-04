@@ -15,3 +15,4 @@
 - Shop/B2B Only is master_skus.shop_only (staff RLS browser write); pure ecomMasters / pricingPending(shopOnly) only hide pending work — SKU resolution, Shop Sales, Inventory and reports still read every Master SKU, and every ["master_skus"] query selects shop_only so the shared cache stays consistent.
 - Screen exports go through the shared ExportButtons (src/components/export-buttons.tsx) with a builder returning the currently filtered rows — one Excel/PDF behaviour everywhere.
 - Plants transport is only a starting value (defaultTransportCost), unlike the fixed Seeds transport in effectiveInput — saved plant pricing stays editable.
+- Product-image trials use explicit firm/SKU folder IDs, staff-authenticated server functions and rechecked folder/file membership; thumbnails load only inside Listing Kit, originals only on download — isolates Drive image access from order syncing and dashboard reads.

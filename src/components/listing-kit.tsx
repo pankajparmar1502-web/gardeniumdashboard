@@ -12,6 +12,8 @@ import { skuPricingQuery } from '@/lib/sku-pricing-query';
 import { isSeeds, listedSellingPrice, seedPacketGrams, skuTax } from '@/lib/sku-pricing';
 import { emptyListing, formatSize, formatWeight, listingPackage, listingSchema, matchListingRows, type Listing } from '@/lib/listing-kit';
 import { importListings, listingQuery, saveListing } from '@/lib/listing-kit-query';
+import { ListingImages } from '@/components/listing-images';
+import { isImageTrialSku } from '@/lib/listing-images';
 
 type Master = { code: string; category: string };
 const PLATFORMS = [['Meesho', 'meesho'], ['Flipkart', 'flipkart']] as const;
@@ -85,6 +87,7 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
       })}</div></>}
       <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={edit}><Pencil className="size-4" />{saved ? 'Edit listing' : 'Add listing'}</Button></DialogFooter>
     </div>}
+    {isImageTrialSku(master.code) && <ListingImages sku={master.code} />}
   </DialogContent></Dialog>;
 }
 
