@@ -30,7 +30,7 @@ export function ListingImageSync({ sku }: { sku: string }) {
     onError: (error) => toast.error(error instanceof Error ? error.message : 'Sync failed'),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ['listing-image-sync', sku] });
-      void client.invalidateQueries({ predicate: query => query.queryKey[0] === 'listing-product-images' && query.queryKey[2] === sku });
+      void client.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith('listing-product-image') && query.queryKey.includes(sku) });
     },
   });
   const stop = useMutation({ mutationFn: () => cancel({ data: { sku } }), onError: (error) => toast.error(error instanceof Error ? error.message : 'Cancel failed') });

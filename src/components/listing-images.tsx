@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Download, ExternalLink, Folder, ImageOff, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { downloadProductImage, listProductImages } from '@/lib/listing-images.functions';
+import { downloadProductImage, listProductImageFirms, listProductImages } from '@/lib/listing-images.functions';
 import { ListingImageSync } from '@/components/listing-image-sync';
 import { IMAGE_TRIAL, catalogPhotos, imageCount, safeImageName, type ImageSet, type ProductImage } from '@/lib/listing-images';
 
@@ -23,13 +23,20 @@ function Thumbnail({ image }: { image: ProductImage }) {
 export function ListingImages({ sku }: { sku: string }) {
   const list = useServerFn(listProductImages);
   const download = useServerFn(downloadProductImage);
-  const [firm, setFirm] = useState<string>(IMAGE_TRIAL.firms[0].firm);
-  const queries = useQueries({ queries: IMAGE_TRIAL.firms.map(item => ({ queryKey: ['listing-product-images', item.firm, sku], queryFn: () => list({ data: { sku, firm: item.firm } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false })) });
-  const current = queries[IMAGE_TRIAL.firms.findIndex(item => item.firm === firm)];
+  const listFirms = useServerFn(listProductImageFirms);
+  // Firms come from Drive: any firm folder that holds a folder named after this SKU.
+  const firmList = useQuery({ queryKey: ['listing-product-image-firms', sku], queryFn: () => listFirms({ data: { sku } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
+  const firms = firmList.data?.firms ?? [];
+  const [picked, setFirm] = useState<string | null>(null);
+  const active = firms.find(item => item.firm === picked) ?? firms[0];
+  const firm = active?.firm ?? '';
+  const queries = useQueries({ queries: firms.map(item => ({ queryKey: ['listing-product-images', item.firm, sku], queryFn: () => list({ data: { sku, ...item } }), staleTime: 60_000, retry: false, refetchOnWindowFocus: false })) });
+  const current = active ? queries[firms.indexOf(active)] : undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState('');
   async function bytes(image: ProductImage) {
-    const file = await download({ data: { sku, firm, id: image.id } });
+    if (!active) throw new Error('Choose a firm first');
+    const file = await download({ data: { sku, ...active, id: image.id } });
     return { ...file, bytes: Uint8Array.from(atob(file.base64), char => char.charCodeAt(0)) };
   }
   async function single(image: ProductImage) {
@@ -63,13 +70,14 @@ export function ListingImages({ sku }: { sku: string }) {
       <h3 className="text-sm font-semibold">Product Images</h3>
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Firm" className="flex flex-wrap gap-2">
-          {IMAGE_TRIAL.firms.map((item, index) => <Button key={item.firm} size="sm" variant={item.firm === firm ? 'default' : 'outline'} aria-pressed={item.firm === firm} disabled={busy !== null} onClick={() => setFirm(item.firm)}>{item.firm} ({imageCount(queries[index]?.data) ?? '—'})</Button>)}
+          {firms.map((item, index) => <Button key={item.firm} size="sm" variant={item.firm === firm ? 'default' : 'outline'} aria-pressed={item.firm === firm} disabled={busy !== null} onClick={() => setFirm(item.firm)}>{item.firm} ({imageCount(queries[index]?.data) ?? '—'})</Button>)}
         </div>
-        <Button size="icon" variant="outline" title="Refresh images" aria-label="Refresh images" disabled={!current || current.isFetching || busy !== null} onClick={() => void current?.refetch()}><RefreshCw className="size-4" /></Button>
+        <Button size="icon" variant="outline" title="Refresh images" aria-label="Refresh images" disabled={firmList.isFetching || Boolean(current?.isFetching) || busy !== null} onClick={() => { void firmList.refetch(); void current?.refetch(); }}><RefreshCw className="size-4" /></Button>
       </div>
     </div>
     <ListingImageSync sku={sku} />
-    {!current || current.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading photos…</p> : current.isError ? <p role="alert" className="break-words text-sm text-destructive">{current.error.message}</p> : <>
+    {Boolean(firmList.data?.withoutFolder.length) && <p role="note" className="break-words text-xs text-muted-foreground">No "{sku}" folder in Drive yet for: {firmList.data?.withoutFolder.join(', ')}. Photos must be inside a folder named {sku} in the firm's folder.</p>}
+    {firmList.isError ? <p role="alert" className="break-words text-sm text-destructive">{firmList.error.message}</p> : firmList.isSuccess && !firms.length ? <p className="text-sm text-muted-foreground">No firm folder has a "{sku}" folder yet.</p> : !current || current.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading photos…</p> : current.isError ? <p role="alert" className="break-words text-sm text-destructive">{current.error.message}</p> : <>
       <section aria-label={`${firm} 1st photos`} className="space-y-2">
         <p className="text-sm font-medium">1st photo of each catalog <span className="text-xs font-normal text-muted-foreground">· {firm}</span></p>
         {!current.data.sets.length ? <p className="text-sm text-muted-foreground">No 1st photo in this firm's SKU folder yet.</p> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

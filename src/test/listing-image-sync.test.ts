@@ -66,13 +66,15 @@ function fakeDb(registered: RegisteredImage[], options: { busy?: boolean; cancel
 }
 const fetchMock = vi.fn<typeof fetch>();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-const [vrikshaa, krishivanta] = IMAGE_TRIAL.firms;
+const vrikshaa = { firm: 'VRIKSHAA', firmFolderId: 'firm-v', skuFolderId: 'sku-v' }, krishivanta = { firm: 'KRISHIVANTA', firmFolderId: 'firm-k', skuFolderId: 'sku-k' };
+// Firm discovery: the firm folders under PRODUCT IMAGE, then the folders named after the SKU. Firms are read in name order.
+const discovered = () => fetchMock.mockResolvedValueOnce(json({ files: [{ id: 'firm-v', name: 'VRIKSHAA' }, { id: 'firm-k', name: 'KRISHIVANTA ' }, { id: 'firm-b', name: 'BAGHBAN ' }] })).mockResolvedValueOnce(json({ files: [{ id: 'sku-v', name: '(S) TRBCH', parents: ['firm-v'] }, { id: 'sku-k', name: '(S) TRBCH', parents: ['firm-k'] }] }));
 const image = (id: string) => ({ id, name: `${id}.png`, mimeType: 'image/png', modifiedTime: '2026-12-01T10:00:00.000Z' });
 beforeEach(() => { vi.stubGlobal('fetch', fetchMock); vi.stubEnv('LOVABLE_API_KEY', 'k'); vi.stubEnv('GOOGLE_DRIVE_API_KEY', 'c'); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); fetchMock.mockReset(); });
-const driveHappy = () => fetchMock
-  .mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('v1')] }))
+const driveHappy = () => discovered()
   .mockResolvedValueOnce(json({ parents: [krishivanta.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('k1')] }))
+  .mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('v1')] }))
   .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [image('c1')] }));
 
 describe('Drive photo sync run', () => {
@@ -82,12 +84,13 @@ describe('Drive photo sync run', () => {
     const result = await syncTrialImages(db.client, 'staff@example.com', async () => {});
     expect(result.status).toBe('success');
     expect(result.counts).toEqual({ added: 2, updated: 0, unchanged: 1, missing: 0 });
-    expect(result.apiRequests).toBe(6);
+    expect(result.apiRequests).toBe(8);
     expect(fetchMock.mock.calls.every(call => !String(call[0]).includes('alt=media'))).toBe(true);
     const upserts = db.writes.filter(write => write.table === 'listing_images' && write.kind === 'upsert');
     expect(upserts).toHaveLength(1);
     expect((upserts[0]?.rows as { drive_file_id: string }[]).map(item => item.drive_file_id)).toEqual(['k1', 'c1']);
-    expect(db.writes.at(-1)).toMatchObject({ table: 'listing_image_syncs', kind: 'update', rows: { status: 'success', new_count: 2, api_requests: 6 } });
+    expect(JSON.stringify(upserts[0]?.rows)).toContain('"firm":"KRISHIVANTA"');
+    expect(db.writes.at(-1)).toMatchObject({ table: 'listing_image_syncs', kind: 'update', rows: { status: 'success', new_count: 2, api_requests: 8 } });
   });
   it('refuses a second sync while one is running, without touching Drive', async () => {
     const db = fakeDb([], { busy: true });
@@ -101,25 +104,26 @@ describe('Drive photo sync run', () => {
     expect(db.writes.filter(write => write.table === 'listing_images')).toEqual([]);
   });
   it('retries a temporary Drive error at most 3 times, then reports the folder as failed and keeps its photos', async () => {
-    fetchMock.mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, 503))
-      .mockResolvedValueOnce(json({ parents: [krishivanta.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('k1')] }))
+    discovered().mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, 503))
+      .mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('v1')] }))
       .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [] }));
     const waits: number[] = [];
-    const db = fakeDb([row('v1'), row('k1', { firm: 'KRISHIVANTA', folder_id: krishivanta.skuFolderId })]);
+    const db = fakeDb([row('v1', { folder_id: vrikshaa.skuFolderId }), row('k1', { firm: 'KRISHIVANTA', folder_id: krishivanta.skuFolderId })]);
     const result = await syncTrialImages(db.client, null, async (ms) => { waits.push(ms); });
     expect(waits).toEqual([500, 1000]);
     expect(result.status).toBe('failed');
-    expect(result.failures.map(item => item.scope)).toEqual(['VRIKSHAA / (S) TRBCH']);
+    expect(result.failures.map(item => item.scope)).toEqual(['KRISHIVANTA / (S) TRBCH']);
     expect(result.counts.missing).toBe(0);
-    // The unread firm's photo (v1) is neither flagged missing nor rewritten.
-    expect(db.writes.filter(write => write.table === 'listing_images' && write.kind === 'update')).toEqual([]);
-    expect(JSON.stringify(db.writes.filter(write => write.table === 'listing_images'))).not.toContain('v1');
+    // The unread firm's photo (k1) is neither flagged missing nor rewritten.
+    expect(db.writes.filter(write => write.table === 'listing_images')).toEqual([]);
   });
   it('recovers when a retry succeeds', async () => {
-    fetchMock.mockResolvedValueOnce(json({}, 429));
-    driveHappy();
+    discovered().mockResolvedValueOnce(json({}, 429))
+      .mockResolvedValueOnce(json({ parents: [krishivanta.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('k1')] }))
+      .mockResolvedValueOnce(json({ parents: [vrikshaa.firmFolderId] })).mockResolvedValueOnce(json({ files: [image('v1')] }))
+      .mockResolvedValueOnce(json({ parents: [IMAGE_TRIAL.common.folderId] })).mockResolvedValueOnce(json({ files: [] }));
     const result = await syncTrialImages(fakeDb([]).client, null, async () => {});
     expect(result.status).toBe('success');
-    expect(result.apiRequests).toBe(7);
+    expect(result.apiRequests).toBe(9);
   });
 });

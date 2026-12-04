@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { IMAGE_TRIAL, imageCount, isImageTrialSku, safeImageName, catalogPhotos, trialFirm } from '@/lib/listing-images';
+import { IMAGE_TRIAL, imageCount, isImageTrialSku, safeImageName, catalogPhotos } from '@/lib/listing-images';
 
 describe('Drive product image trial', () => {
-  it('uses only VRIKSHAA and KRISHIVANTA for the confirmed (S) TRBCH SKU', () => {
-    expect(IMAGE_TRIAL.firms.map(item => item.firm)).toEqual(['VRIKSHAA', 'KRISHIVANTA']);
-    expect(trialFirm('KRISHIVANTA')?.skuFolderId).toBe('1VnrdcDKyDF8quqAhBFw627vgqaPzncdR');
-    expect(trialFirm('Baghban Mart')).toBeUndefined();
+  it('is limited to the confirmed (S) TRBCH SKU under PRODUCT IMAGE', () => {
+    expect(IMAGE_TRIAL.sku).toBe('(S) TRBCH');
     expect(isImageTrialSku('(S) TRBCH')).toBe(true);
     expect(isImageTrialSku(' (s)  trbch ')).toBe(true);
     expect(isImageTrialSku('(S) TRBCH 2')).toBe(false);

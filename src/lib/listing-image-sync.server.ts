@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { IMAGE_TRIAL, MAIN_SET } from './listing-images';
+import { trialFirms } from './listing-images.server';
 import { COMMON_CATALOG, COMMON_FIRM, batches, compareImages, type RegisteredImage, type ScannedImage, type SyncFailure, type SyncResult, type SyncStatus } from './listing-image-sync';
 
 const BASE = 'https://connector-gateway.lovable.dev/google_drive/drive/v3';
@@ -57,10 +58,11 @@ async function scanSource(firm: string, parentId: string, skuFolderId: string, m
   for (const sub of top.filter(file => file.mimeType === FOLDER)) images.push(...(await list(sub.id, false, meter)).map(scanned(firm, sub.name.trim() || 'Catalog', sub.id)));
   return images;
 }
-const sources = () => [
-  ...IMAGE_TRIAL.firms.map(item => ({ firm: item.firm as string, parentId: item.firmFolderId as string, skuFolderId: item.skuFolderId as string })),
-  { firm: COMMON_FIRM, parentId: IMAGE_TRIAL.common.folderId as string, skuFolderId: IMAGE_TRIAL.common.skuFolderId as string },
-];
+// Every firm folder that holds the SKU folder, then the COMMON folder.
+async function sources(meter: Meter) {
+  const { firms } = await trialFirms(path => drive(path, meter));
+  return [...firms.map(item => ({ firm: item.firm, parentId: item.firmFolderId, skuFolderId: item.skuFolderId })), { firm: COMMON_FIRM, parentId: IMAGE_TRIAL.common.folderId as string, skuFolderId: IMAGE_TRIAL.common.skuFolderId as string }];
+}
 const empty = { added: 0, updated: 0, unchanged: 0, missing: 0 };
 
 export async function syncTrialImages(supabase: Client, email: string | null, wait: (ms: number) => Promise<void> = pause): Promise<SyncResult> {
@@ -83,7 +85,8 @@ export async function syncTrialImages(supabase: Client, email: string | null, wa
   try {
     const found: ScannedImage[] = [], failures: SyncFailure[] = [], unread = new Set<string>();
     // One folder group after another: never a burst of parallel Drive requests.
-    for (const source of sources()) {
+    if (await cancelled()) return await finish('cancelled', result('cancelled'));
+    for (const source of await sources(meter)) {
       if (await cancelled()) return await finish('cancelled', result('cancelled'));
       try { found.push(...await scanSource(source.firm, source.parentId, source.skuFolderId, meter)); }
       catch (error) { unread.add(source.firm); failures.push({ scope: `${source.firm} / ${sku}`, message: error instanceof Error ? error.message : 'Folder could not be read' }); }
