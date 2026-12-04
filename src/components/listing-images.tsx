@@ -5,6 +5,7 @@ import { Download, ExternalLink, Folder, ImageOff, RefreshCw } from 'lucide-reac
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { downloadProductImage, listProductImages } from '@/lib/listing-images.functions';
+import { ListingImageSync } from '@/components/listing-image-sync';
 import { IMAGE_TRIAL, catalogPhotos, imageCount, safeImageName, type ImageSet, type ProductImage } from '@/lib/listing-images';
 
 function saveFile(bytes: Uint8Array, mime: string, name: string) {
@@ -67,6 +68,7 @@ export function ListingImages({ sku }: { sku: string }) {
         <Button size="icon" variant="outline" title="Refresh images" aria-label="Refresh images" disabled={!current || current.isFetching || busy !== null} onClick={() => void current?.refetch()}><RefreshCw className="size-4" /></Button>
       </div>
     </div>
+    <ListingImageSync sku={sku} />
     {!current || current.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading photos…</p> : current.isError ? <p role="alert" className="break-words text-sm text-destructive">{current.error.message}</p> : <>
       <section aria-label={`${firm} 1st photos`} className="space-y-2">
         <p className="text-sm font-medium">1st photo of each catalog <span className="text-xs font-normal text-muted-foreground">· {firm}</span></p>

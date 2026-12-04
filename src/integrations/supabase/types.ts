@@ -493,6 +493,112 @@ export type Database = {
         }
         Relationships: []
       }
+      listing_image_syncs: {
+        Row: {
+          api_requests: number
+          cancel_requested: boolean
+          duration_ms: number | null
+          error: string | null
+          failed_count: number
+          finished_at: string | null
+          id: string
+          missing_count: number
+          new_count: number
+          sku: string
+          started_at: string
+          started_by_email: string | null
+          status: string
+          unchanged_count: number
+          updated_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          api_requests?: number
+          cancel_requested?: boolean
+          duration_ms?: number | null
+          error?: string | null
+          failed_count?: number
+          finished_at?: string | null
+          id?: string
+          missing_count?: number
+          new_count?: number
+          sku: string
+          started_at?: string
+          started_by_email?: string | null
+          status?: string
+          unchanged_count?: number
+          updated_count?: number
+        }
+        Update: {
+          api_requests?: number
+          cancel_requested?: boolean
+          duration_ms?: number | null
+          error?: string | null
+          failed_count?: number
+          finished_at?: string | null
+          id?: string
+          missing_count?: number
+          new_count?: number
+          sku?: string
+          started_at?: string
+          started_by_email?: string | null
+          status?: string
+          unchanged_count?: number
+          updated_count?: number
+        }
+        Relationships: []
+      }
+      listing_images: {
+        Row: {
+          catalog: string
+          drive_file_id: string
+          firm: string
+          first_synced_at: string
+          folder_id: string
+          last_seen_at: string
+          mime_type: string
+          modified_time: string | null
+          name: string
+          sku: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          catalog: string
+          drive_file_id: string
+          firm: string
+          first_synced_at?: string
+          folder_id: string
+          last_seen_at?: string
+          mime_type: string
+          modified_time?: string | null
+          name: string
+          sku: string
+          status?: string
+        }
+        Update: {
+          catalog?: string
+          drive_file_id?: string
+          firm?: string
+          first_synced_at?: string
+          folder_id?: string
+          last_seen_at?: string
+          mime_type?: string
+          modified_time?: string | null
+          name?: string
+          sku?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_images_sku_fkey"
+            columns: ["sku"]
+            isOneToOne: false
+            referencedRelation: "master_skus"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       master_skus: {
         Row: {
           category: string

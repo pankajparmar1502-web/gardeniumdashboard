@@ -1,5 +1,12 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Seed 1 kg rates and Listing Kit "Sync from Google Drive" trial (4 Dec, night)
+- [x] 1 kg purchase rate saved for 32 seed SKUs from the user's sheet ((S) SRGVO had no pricing entry, added with the usual seed starting values); (S) GLK left out by the user's choice (no Master SKU).
+- [x] "Sync from Google Drive" in the Listing Kit for (S) TRBCH only: photo register + sync history, new/updated/skipped/missing/failed summary, last successful sync time, cancel, one sync at a time, nothing is ever deleted.
+- [x] Real signed-in run: 1st sync 6 new (7 Drive requests, 6.0 s); repeat 0 new, 6 skipped (7 requests, 11.5 s); gallery and catalog ZIP (own 1st photo + 3 common) unchanged.
+- [ ] Not tried on real Drive files: newly uploaded, renamed, moved or deleted photo and an interrupted sync (covered by automated tests only) — needs the user to change a photo in Drive and press Sync.
+- [ ] Enabling sync for every firm and SKU: waits for the user's approval; needs automatic SKU-folder discovery and change-only Drive reads, which the trial does not have.
+
 ## Listing Kit images: second firm + catalog sets trial (4 Dec)
 - [x] KRISHIVANTA / (S) TRBCH added beside VRIKSHAA with a firm switch.
 - [x] Subfolders of a SKU folder (VRIKSHAA "2 ND CATELOG") show as separate photo sets with their own ZIP.
