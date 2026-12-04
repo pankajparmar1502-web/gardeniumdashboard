@@ -13,6 +13,7 @@ import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { dispatchDate } from "@/lib/dispatch-report";
+import { ExportButtons, type ExportTable } from "@/components/export-buttons";
 
 const search = z.object({ level: z.enum(["RED", "YELLOW", "GREEN", "ALL"]).catch("ALL"), page: z.number().int().min(0).catch(0), review: z.string().catch("ALL"), from: z.string().optional().catch(undefined), to: z.string().optional().catch(undefined), flagged: z.boolean().optional().catch(undefined) });
 
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_authenticated/orders/")({
 
 const TITLES = { RED: "High Risk Orders", YELLOW: "Review Orders", GREEN: "Normal Orders", ALL: "All Orders" };
 const PAGE = 50;
+const ID_BATCH = 100;
 
 function Orders() {
   const { level, page, review, from, to, flagged } = Route.useSearch();
@@ -31,35 +33,48 @@ function Orders() {
   const nav = Route.useNavigate();
   const [q, setQ] = useState("");
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
-    queryKey: ["orders", level, page, review, q, from, to, flagged],
-    queryFn: async () => {
+  // One reader for the screen page and for Save: `everything` returns every row of the current filter.
+  const load = async (everything: boolean) => {
       const [returns, exclusions] = await Promise.all([qc.fetchQuery(returnsQuery), supabase.from("order_exclusions").select("order_id").is("restored_at", null)]);
       if (exclusions.error) throw exclusions.error;
       // A duplicate order stays listed while any of its tracking IDs is still not returned.
       const retIds = [...new Set(returns.map((r) => r.order_id))];
-      const [labels, retOrders] = await Promise.all([qc.fetchQuery(parcelLabelsQuery), retIds.length ? supabase.from("orders").select("id, order_number, awb").in("id", retIds.slice(0, 2000)) : Promise.resolve({ data: [], error: null })]);
-      if (retOrders.error) throw retOrders.error;
-      const stillLive = new Set(expandParcels(retOrders.data ?? [], parcelAwbMap(labels), returns).map((r) => r.id));
+      // Long ID lists are read in small batches; one request with thousands of IDs is rejected by the server.
+      const idBatches: string[][] = []; for (let i = 0; i < retIds.length; i += ID_BATCH) idBatches.push(retIds.slice(i, i + ID_BATCH));
+      const [labels, ...retPages] = await Promise.all([qc.fetchQuery(parcelLabelsQuery), ...idBatches.map((ids) => supabase.from("orders").select("id, order_number, awb").in("id", ids))]);
+      const retOrders: { id: string; order_number: string; awb: string | null }[] = [];
+      for (const p of retPages) { if (p.error) throw p.error; retOrders.push(...(p.data ?? [])); }
+      const stillLive = new Set(expandParcels(retOrders, parcelAwbMap(labels), returns).map((r) => r.id));
       const blocked = [...activeOrderIds(exclusions.data ?? [], returns.filter((r) => !stillLive.has(r.order_id)))].filter((id): id is string => !!id);
       let x = supabase.from("orders").select("id, order_number, marketplace, customer_name, city, state, pincode, payment, sku, quantity, risk_score, risk_level, review_status, created_at, cluster_id, drive_path, drive_year, drive_month, drive_platform", { count: "exact" });
       if (flagged) x = x.in("risk_level", ["RED", "YELLOW"]);
-      if (blocked.length) x = x.not("id", "in", `(${blocked.join(",")})`);
+      // A short list is excluded by the server; a long one is removed here after reading, with the same result.
+      const serverSide = blocked.length <= ID_BATCH; const blockedSet = new Set(blocked);
+      if (serverSide && blocked.length) x = x.not("id", "in", `(${blocked.join(",")})`);
       if (level !== "ALL") x = x.eq("risk_level", level);
       if (review !== "ALL") x = x.eq("review_status", review);
       if (q.trim()) { const t = q.trim().replace(/[,%()]/g, ""); x = x.or(`order_number.ilike.%${t}%,customer_name.ilike.%${t}%,pincode.ilike.%${t}%,awb.ilike.%${t}%,city.ilike.%${t}%`); }
-      x = x.order("risk_score", { ascending: false }).order("created_at", { ascending: false });
-      if (dated) {
+      x = x.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).order("id");
+      if (dated || everything || !serverSide) {
         const all: any[] = [];
         for (let f = 0; ; f += 1000) { const { data, error } = await x.range(f, f + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
-        const hit = all.filter((o) => { const d = dispatchDate(o); return !!d && d >= from! && d <= to!; });
-        return { rows: hit.slice(page * PAGE, page * PAGE + PAGE), count: hit.length };
+        const hit = all.filter((o) => { if (!serverSide && blockedSet.has(o.id)) return false; if (!dated) return true; const d = dispatchDate(o); return !!d && d >= from! && d <= to!; });
+        return { rows: everything ? hit : hit.slice(page * PAGE, page * PAGE + PAGE), count: hit.length };
       }
       const { data, count, error } = await x.range(page * PAGE, page * PAGE + PAGE - 1);
       if (error) throw error;
       return { rows: data ?? [], count: count ?? 0 };
-    },
-  });
+  };
+  const { data, isLoading } = useQuery({ queryKey: ["orders", level, page, review, q, from, to, flagged], queryFn: () => load(false) });
+  const exportTable = async (): Promise<ExportTable> => {
+    const all = await load(true);
+    return {
+      columns: ["Risk", "Score", "Order No.", "Platform", "Customer", "City", "State", "Pincode", "Payment", "SKU", "Qty", "Decision", "Dispatch date", "Received"],
+      rows: all.rows.map((o) => [o.risk_level === "RED" ? "HIGH RISK - MANUAL REVIEW" : o.risk_level === "YELLOW" ? "Review" : "Normal", o.risk_score ?? "", o.order_number ?? "", o.marketplace ?? "", o.customer_name ?? "", o.city ?? "", o.state ?? "", o.pincode ?? "", o.payment ?? "", o.sku ?? "", o.quantity ?? "", REVIEW_TEXT[o.review_status] ?? o.review_status ?? "", dispatchDate(o) ?? "", fmtIST(o.created_at)]),
+      summary: [["Risk level", TITLES[level]], ["Decision", review === "ALL" ? "Any" : REVIEW_TEXT[review] ?? review], ["Dispatch dates", dated ? `${from} to ${to}` : "All"], ["Search", q.trim() || "—"], ["Orders", all.rows.length]],
+      title: TITLES[level], name: `orders_${level.toLowerCase()}${dated ? `_${from}_${to}` : ""}`,
+    };
+  };
   const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE));
   return (
     <>
@@ -72,6 +87,7 @@ function Orders() {
         <select className="rounded-md border bg-card px-3 text-sm" value={review} onChange={(e) => nav({ search: { level, page: 0, review: e.target.value, from, to, flagged } })}>
           <option value="ALL">Any decision</option>{Object.entries(REVIEW_TEXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        <div className="ml-auto"><ExportButtons size="default" table={exportTable} /></div>
       </div>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[900px] text-sm">

@@ -302,6 +302,13 @@
       "when": 1796306031507,
       "tag": "0042_duplicate_order_ticket_issue",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796391975279,
+      "tag": "0043_master_sku_shop_only",
+      "breakpoints": true
     }
   ]
 }

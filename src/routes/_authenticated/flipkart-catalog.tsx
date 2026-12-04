@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
+import { ExportButtons, type ExportTable } from "@/components/export-buttons";
 import { saveFlipkartAccount, syncFlipkartCatalog } from "@/lib/flipkart.functions";
 
 const FIRMS: [string, ...string[]] = ["Krishivanta", "Vrikshaaa", "Baghban Mart", "Evergreen Agro And Gardening Mall", "Vanyora"];
@@ -46,6 +47,11 @@ function FlipkartCatalog() {
   const rows = useMemo(() => { const s = q.trim().toLowerCase();
     return (items.data ?? []).filter((r) => !s || [r.sku, r.fsn, r.product_name, r.listing_id].some((v) => v?.toLowerCase().includes(s))); }, [items.data, q]);
 
+  const exportTable = (): ExportTable => ({
+    columns: ["Seller account", "SKU", "FSN", "Listing ID", "Product", "Selling price", "MRP", "Status"],
+    rows: rows.map((r) => [current?.firm_name ?? "", r.sku, r.fsn ?? "", r.listing_id, r.product_name ?? "", r.selling_price ?? "", r.mrp ?? "", r.listing_status ?? ""]),
+    summary: [["Seller account", current?.firm_name ?? ""], ["Search", q.trim() || "—"], ["Listings", rows.length]], title: "Flipkart Catalog", name: `flipkart_catalog_${(current?.firm_name ?? "account").replace(/\s+/g, "_")}`,
+  });
   const runSync = async () => {
     if (!current) return; setBusy(true);
     try { const r = await sync({ data: { account_id: current.id } });
@@ -56,7 +62,8 @@ function FlipkartCatalog() {
 
   return (
     <>
-      <PageHeader title="Flipkart Catalog" actions={<div className="flex gap-2">
+      <PageHeader title="Flipkart Catalog" actions={<div className="flex flex-wrap gap-2">
+        <ExportButtons size="default" table={exportTable} disabled={!current} />
         {isAdmin && <Button variant="outline" onClick={() => setOpen(true)}><KeyRound className="mr-2 h-4 w-4" />Account credentials</Button>}
         <Button onClick={runSync} disabled={!current || busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{busy ? "Syncing…" : "Sync now"}</Button>
       </div>} />

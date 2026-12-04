@@ -12,3 +12,6 @@
 - Seeds packet grams derive from sku_pricing.purchase_rate_per_kg via pure seedPacketGrams (packet cost ÷ rate × 1000); Listing Kit and Inventory only read it — one source for the weight.
 - Return edits go through the staff updateReturn server function and pure returnEditFields; the receipt time changes only when a new date is chosen — receipt-date reports stay stable.
 - Closed seller accounts are filtered by isRetiredSeller before any order or parcel label is written — deleted data cannot return on a re-sync.
+- Shop/B2B Only is master_skus.shop_only (staff RLS browser write); pure ecomMasters / pricingPending(shopOnly) only hide pending work — SKU resolution, Shop Sales, Inventory and reports still read every Master SKU, and every ["master_skus"] query selects shop_only so the shared cache stays consistent.
+- Screen exports go through the shared ExportButtons (src/components/export-buttons.tsx) with a builder returning the currently filtered rows — one Excel/PDF behaviour everywhere.
+- Plants transport is only a starting value (defaultTransportCost), unlike the fixed Seeds transport in effectiveInput — saved plant pricing stays editable.

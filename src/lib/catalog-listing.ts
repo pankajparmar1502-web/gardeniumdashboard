@@ -15,6 +15,9 @@ export function resolveListingSku(sku: string, masters: { code: string; category
   return { master: null, suffix: '', valid: false };
 }
 
+/** Master SKUs sold on marketplaces; Shop/B2B Only ones never count as pending e-commerce work. */
+export const ecomMasters = <T extends { shop_only?: boolean | null }>(masters: T[]): T[] => masters.filter(m => !m.shop_only);
+
 export function pendingMasters(masters: { code: string; category: string }[], listings: { sku: string; firm_name: string }[], firm: string | null) {
   const listed = new Set(listings.filter(l => !firm || l.firm_name === firm).flatMap(l => {
     const match = resolveListingSku(l.sku, masters);

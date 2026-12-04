@@ -15,7 +15,7 @@ type Line = { platform: string; firm: string; sku: string | null; payment_date: 
 
 /** Average bank settlement per delivered unit for each Master SKU, by payment date. */
 export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
-  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only").order("code"); if (error) throw error; return data; } });
   const maps = useQuery({ queryKey: ["sku_mappings"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("sku_mappings").select("raw_sku, master_code").order("raw_sku"); if (error) throw error; return data; } });
   const lines = useQuery({ queryKey: ["sku_settlement_lines"], staleTime: 5 * 60_000, queryFn: async () => {
     const out: Line[] = [];

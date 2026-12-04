@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Pricing fill, Plants transport, Shop/B2B Only and Excel/PDF everywhere (4 Dec)
+- [x] Pricing saved for the 25 confirmed (M) SKUs (24 added, (M) VRMI+COCO 0.9 EACH was already saved with the same values); 4 sheet SKUs have no Master SKU: (M) COCHP-400, (M) COCHP-900, (M) Blok 1, (M) Blok 5.
+- [x] Plants transport starts at ₹2 (editable).
+- [x] Shop/B2B Only switch + filter in SKU's; such SKUs leave Meesho Pending, packaging "Not set", pricing pending and "Add listing".
+- [x] Excel + PDF of the filtered view on SKU's (4 tabs), Meesho Catalog (Pending, SKU Mismatch with reason), Flipkart Catalog, Inventory (3 tabs), Packaging (2 tabs), Pricing and Orders.
+
 ## Phase 1 performance (approved; Phase 2 requires separate approval)
 - [x] Export 16 core tables as JSONL with matching counts; retain rollback commit d121ee8 unchanged.
 - [x] Measure pre-change dashboard filters (Today 104.66s, 55 API calls, 4004.6 KiB).

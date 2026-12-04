@@ -1,0 +1,1 @@
+ALTER TABLE public.master_skus ADD COLUMN IF NOT EXISTS shop_only boolean NOT NULL DEFAULT false;

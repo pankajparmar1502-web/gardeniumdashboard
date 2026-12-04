@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { PageHeader } from '@/components/app-shell';
+import { ExportButtons, type ExportTable } from '@/components/export-buttons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -112,6 +113,25 @@ function InventoryPage() {
   const linkBySku = new Map<string, InvLink[]>();
   for (const l of d?.links ?? []) linkBySku.set(l.sku, [...(linkBySku.get(l.sku) ?? []), l]);
 
+  const num = (n: number) => Number(n.toFixed(3));
+  const exportTable = (): ExportTable => {
+    if (tab === 'history') return {
+      columns: ['Date', 'Item', 'Type', 'Qty', 'Unit', 'Note'],
+      rows: (d?.moves ?? []).map(m => { const it = itemName.get(m.item_id); return [m.movement_date, it?.name ?? '', m.kind === 'purchase' ? 'Stock in' : m.kind === 'damage' ? 'Damage' : 'Adjust', num(m.kind === 'damage' ? -Math.abs(m.qty) : m.qty), it?.unit ?? '', m.note ?? '']; }),
+      summary: [['Entries', d?.moves.length ?? 0]], title: 'Stock History', name: 'stock_history',
+    };
+    if (tab === 'skus') { const list = (d?.masters ?? []).filter(m => m.code.toLowerCase().includes(search.toLowerCase())); return {
+      columns: ['Master SKU', 'Category', 'Stock items (per pack)'],
+      rows: list.map(m => [m.code, m.category, (linkBySku.get(m.code) ?? []).map(l => { const it = itemName.get(l.item_id); return `${it?.name ?? '?'} × ${l.qty_per_unit} ${it?.unit ?? ''}`.trim(); }).join(' + ') || 'Not linked']),
+      summary: [['Search', search.trim() || '—'], ['Master SKUs', list.length]], title: 'Inventory — Linked Master SKUs', name: 'inventory_sku_links',
+    }; }
+    return {
+      columns: ['Item', 'Unit', 'Tracking from', 'Added', 'Dispatched', 'Returned', 'Damaged', 'Current stock', 'Bags / boxes', 'Linked SKUs', 'Low stock'],
+      rows: rows.map(r => [r.name, r.unit, r.tracking_from, num(r.added), num(r.used), num(r.restocked), num(r.damaged), num(r.stock), r.bags ?? '', (d?.links ?? []).filter(l => l.item_id === r.id).length, r.low ? 'Yes' : '']),
+      summary: [['Stock items', rows.length]], title: 'Inventory — Current Stock', name: 'inventory_stock',
+    };
+  };
+
   async function saveLinks(sku: string, rows: { item_id: string; qty: string }[]) {
     const picked = rows.filter(r => r.item_id);
     if (new Set(picked.map(r => r.item_id)).size !== picked.length) return toast.error('Same product do baar chuna hai');
@@ -129,7 +149,7 @@ function InventoryPage() {
       <PageHeader title="Inventory" subtitle="Stock aate hi add karein — dispatch hone par stock automatically minus hoga. Cancel / RTO / good return wapas judta hai (purane order ka return bhi), damaged return loss me rehta hai." />
       <div className="flex flex-wrap gap-2">
         {(['stock', 'skus', 'history'] as const).map(t => <Button key={t} variant={tab === t ? 'default' : 'outline'} size="sm" onClick={() => setTab(t)}>{t === 'stock' ? 'Stock' : t === 'skus' ? 'Link Master SKUs' : 'Stock History'}</Button>)}
-        <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setItemDlg('new')}>+ New stock item</Button>
+        <div className="ml-auto flex flex-wrap gap-2"><ExportButtons table={exportTable} disabled={!d} /><Button size="sm" variant="secondary" onClick={() => setItemDlg('new')}>+ New stock item</Button></div>
       </div>
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{String((q.error as Error).message)}</p>}

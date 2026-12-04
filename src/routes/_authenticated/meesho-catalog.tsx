@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { pendingMasters, resolveListingSku, listingMismatchReason, listingCount, filterCatalogRows } from "@/lib/catalog-listing";
+import { ecomMasters, pendingMasters, resolveListingSku, listingMismatchReason, listingCount, filterCatalogRows } from "@/lib/catalog-listing";
 import { autoCategoryChanges, categoryPatch, selectedCategoryChanges, type CategoryChange } from "@/lib/catalog-categories";
 import { useMemo, useState } from "react";
-import { Upload, Pencil, FileSpreadsheet, FileText, WandSparkles, ArrowRight } from "lucide-react";
-import { exportSummaryTable } from "@/lib/order-export";
+import { Upload, Pencil, WandSparkles, ArrowRight } from "lucide-react";
+import { ExportButtons, type ExportTable } from "@/components/export-buttons";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
@@ -54,8 +54,8 @@ function MeeshoCatalog() {
     return all;
   } });
   const masters = useQuery({ queryKey: ["master_skus"], queryFn: async () => {
-    const all: { code: string; category: string }[] = [];
-    for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+    const all: { code: string; category: string; shop_only: boolean }[] = [];
+    for (let from = 0; ; from += 1000) { const { data, error } = await supabase.from("master_skus").select("code,category,shop_only").order("code").range(from, from + 999); if (error) throw error; all.push(...(data ?? [])); if (!data || data.length < 1000) break; }
     return all;
   } });
   const mappings = useQuery({ queryKey: ["catalog-category-mappings"], queryFn: async () => {
@@ -67,7 +67,7 @@ function MeeshoCatalog() {
     }
     return all;
   } });
-  const pending = useMemo(() => pendingMasters(masters.data ?? [], items.data ?? [], firm === ALL_ACCOUNTS ? null : firm).filter(m => (cat === "ALL" || m.category === cat) && (!q.trim() || m.code.toLowerCase().includes(q.trim().toLowerCase()))), [masters.data, items.data, firm, cat, q]);
+  const pending = useMemo(() => pendingMasters(ecomMasters(masters.data ?? []), items.data ?? [], firm === ALL_ACCOUNTS ? null : firm).filter(m => (cat === "ALL" || m.category === cat) && (!q.trim() || m.code.toLowerCase().includes(q.trim().toLowerCase()))), [masters.data, items.data, firm, cat, q]);
   const inCat = useMemo(() => (items.data ?? []).filter(r => cat === "ALL" || categoryOf(r) === cat), [items.data, cat]);
   const showPending = status === "Pending";
   const showMismatch = mismatchOnly;
@@ -107,16 +107,21 @@ function MeeshoCatalog() {
       setCategoryBusy(false);
     }
   };
-  const exportCat = async (format: "xlsx" | "pdf") => {
-    if (showPending ? !pending.length : !rows.length) { toast.error("No catalog items to export"); return; }
-    try { await exportSummaryTable(format, ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], showPending ? pending.map(m => [firm, m.code, m.category, "Pending", ""]) : rows.map((r) => [r.firm_name, r.sku, categoryOf(r), statusLabel(r.catalog_status ?? ""), r.catalog_id ?? ""]), [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", mismatchOnly ? `${status === "ALL" ? "All" : statusLabel(status)} + SKU Mismatch` : statusLabel(status)], ["Search", q], ["Items", rows.length]], "Meesho Catalog", `meesho_catalog_${firm.replace(/\s+/g, "_")}`); } catch { toast.error("Export failed"); }
+  // Saves the rows on screen: Pending, SKU Mismatch (with the reason) or the filtered listing.
+  const exportTable = (): ExportTable => {
+    const m = masters.data ?? [];
+    const summary: (string | number)[][] = [["Seller account", firm], ["Category", cat === "ALL" ? "All" : cat], ["Status", mismatchOnly && !showPending ? `${status === "ALL" ? "All" : statusLabel(status)} + SKU Mismatch` : statusLabel(status)], ["Search", q.trim() || "—"]];
+    const name = firm.replace(/\s+/g, "_");
+    if (showPending) return { columns: ["Seller Account", "Master SKU", "Category", "Status"], rows: pending.map(p => [firm, p.code, p.category, "Pending — not listed"]), summary: [...summary, ["Pending SKUs", pending.length]], title: "Meesho Catalog — Pending (not listed)", name: `meesho_pending_${name}` };
+    if (mismatchOnly) return { columns: ["Seller Account", "SKU", "Category", "Status", "Catalog ID", "Mismatch reason"], rows: rows.map(r => [r.firm_name, r.sku, categoryOf(r), statusLabel(r.catalog_status ?? ""), r.catalog_id ?? "", listingMismatchReason(r.sku, m) ?? ""]), summary: [...summary, ["Mismatch SKUs", rows.length]], title: "Meesho Catalog — SKU Mismatch", name: `meesho_sku_mismatch_${name}` };
+    return { columns: ["Seller Account", "SKU", "Category", "Status", "Catalog ID"], rows: rows.map(r => [r.firm_name, r.sku, categoryOf(r), statusLabel(r.catalog_status ?? ""), r.catalog_id ?? ""]), summary: [...summary, ["Items", rows.length]], title: "Meesho Catalog", name: `meesho_catalog_${name}` };
   };
   const last = items.data?.reduce<string | null>((m, r) => (!m || r.synced_at > m ? r.synced_at : m), null);
   const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
   return (
     <>
-      <PageHeader title="Meesho Catalog" actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => exportCat("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button><Button variant="outline" onClick={() => exportCat("pdf")}><FileText className="mr-2 h-4 w-4" />Export PDF</Button>{isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>}</div>} />
+      <PageHeader title="Meesho Catalog" actions={<div className="flex flex-wrap gap-2"><ExportButtons size="default" table={exportTable} />{isStaff && <Button onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" />Import CSV / Excel</Button>}</div>} />
       <div className="space-y-4">
         {(items.isError || masters.isError || mappings.isError) && <div role="alert" className="text-sm text-destructive">Catalog, Master SKUs or category mappings could not be loaded. <Button variant="outline" size="sm" onClick={() => { items.refetch(); masters.refetch(); mappings.refetch(); }}>Retry</Button></div>}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">

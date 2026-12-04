@@ -5,6 +5,7 @@ import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { PageHeader } from '@/components/app-shell';
+import { ExportButtons, type ExportTable } from '@/components/export-buttons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -25,9 +26,9 @@ export const Route = createFileRoute('/_authenticated/packaging')({
 const money = (n: number | null) => n === null ? 'Unavailable' : `₹${n.toFixed(2)}`;
 async function getData() {
   const read = async (table: 'master_skus' | 'packaging_recipes') => {
-    const rows: { sku?: string | null; code?: string; category?: string | null; items?: unknown }[] = [];
+    const rows: { sku?: string | null; code?: string; category?: string | null; shop_only?: boolean; items?: unknown }[] = [];
     for (let from = 0; ; from += 1000) {
-      const columns = table === 'master_skus' ? 'code,category' : 'sku,items';
+      const columns = table === 'master_skus' ? 'code,category,shop_only' : 'sku,items';
       const { data, error } = await supabase.from(table).select(columns).order(table === 'master_skus' ? 'code' : 'sku').range(from, from + 999);
       if (error) throw error;
       rows.push(...(data as unknown as typeof rows));
@@ -42,6 +43,8 @@ async function getData() {
   if (rates.error) throw rates.error;
   return {
     skus: packagingMasterList(masters.flatMap(r => r.code ? [{ code: r.code, category: r.category || 'Uncategorized' }] : [])),
+    // Shop/B2B Only SKUs are not couriered, so missing packaging is not pending work.
+    shopOnly: new Set(masters.flatMap(r => r.code && r.shop_only ? [r.code] : [])),
     materials: rates.data as Material[],
     recipes: recipes.map(r => recipeSchema.parse({ sku: r.sku, items: r.items })),
   };
@@ -58,19 +61,33 @@ function PackagingPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [rate, setRate] = useState<Material | 'new' | null>(null);
   const materials = data.data?.materials ?? [];
+  const shopOnly = data.data?.shopOnly ?? new Set<string>();
   const recipes = useMemo(() => new Map((data.data?.recipes ?? []).map(r => [r.sku, r])), [data.data]);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['packaging'] }); void qc.invalidateQueries({ queryKey: ['sku-pricing'] }); };
   const categories = [...new Set((data.data?.skus ?? []).map(s => s.category))].sort();
   const rows = (data.data?.skus ?? []).filter(r =>
     r.sku.toLowerCase().includes(search.toLowerCase().trim()) && (category === 'All' || r.category === category) &&
-    (status === 'All' || (status === 'Saved' ? recipes.has(r.sku) : !recipes.has(r.sku)))
+    (status === 'All' || (status === 'Saved' ? recipes.has(r.sku) : !recipes.has(r.sku) && !shopOnly.has(r.sku)))
   );
   const detail = (items: RecipeItem[], kind: MaterialKind) => kind === 'printing' ? `1 pcs · ${money(printingLabelCost(materials))}` : items.flatMap(item => {
     const material = materials.find(m => m.id === item.material_id && m.kind === kind);
     return material ? [`${material.size.replaceAll('*', ' × ')}${material.pricing_mode === 'roll' ? ` · ${item.width_cm ?? '?'} × ${item.length_cm ?? '?'} cm` : ''} · ${item.quantity} pcs`] : [];
   }).join(' + ') || '—';
+  const notSet = (sku: string) => shopOnly.has(sku) ? 'Shop/B2B — not needed' : 'Not set';
+  const exportTable = (): ExportTable => {
+    if (tab === 'rates') return {
+      columns: ['Material', 'Size / Bag Number', 'Bag Size', 'Purchase price', 'Pieces / labels per pack', 'Roll width (cm)', 'Roll length (m)', 'Cost per piece (INR)'],
+      rows: MATERIAL_KINDS.flatMap(kind => materials.filter(m => m.kind === kind).map(m => { const unit = m.pricing_mode === 'roll' ? null : materialUnitRate(m); return [MATERIAL_LABELS[kind], m.size, m.bag_size ?? '', m.purchase_price ?? '', m.pieces_per_kg ?? '', m.roll_width_cm ?? '', m.roll_length_m ?? '', unit === null ? '' : Number(unit.toFixed(4))]; })),
+      summary: [['Materials', materials.length]], title: 'Packaging Material Rates', name: 'packaging_material_rates',
+    };
+    return {
+      columns: ['SKU', 'Category', 'Meesho final cost', 'Flipkart final cost', ...MATERIAL_KINDS.map(k => MATERIAL_LABELS[k])],
+      rows: rows.map(r => { const recipe = recipes.get(r.sku); const items = recipe?.items ?? []; const cost = (p: 'meesho' | 'flipkart') => { const c = recipe ? packagingCost(items, materials, p) : null; return recipe ? (c === null ? 'Unavailable' : Number(c.toFixed(2))) : notSet(r.sku); }; return [r.sku, r.category, cost('meesho'), cost('flipkart'), ...MATERIAL_KINDS.map(k => recipe ? detail(items, k) : '')]; }),
+      summary: [['Category', category], ['Packaging', status], ['Search', search.trim() || '—'], ['SKUs', rows.length]], title: 'Master SKU Packaging', name: 'sku_packaging',
+    };
+  };
   return <div className="space-y-4">
-    <PageHeader title="Packaging" actions={<Button variant="outline" onClick={() => { setTab('rates'); setRate('new'); }}><Plus className="mr-2 h-4 w-4" />Add material</Button>} />
+    <PageHeader title="Packaging" actions={<div className="flex flex-wrap gap-2"><ExportButtons size="default" table={exportTable} disabled={!data.data} /><Button variant="outline" onClick={() => { setTab('rates'); setRate('new'); }}><Plus className="mr-2 h-4 w-4" />Add material</Button></div>} />
     <div className="flex flex-wrap gap-2">
       <Button variant={tab === 'sku' ? 'default' : 'outline'} onClick={() => setTab('sku')}>Master SKU Packaging ({data.data?.skus.length ?? 0})</Button>
       <Button variant={tab === 'rates' ? 'default' : 'outline'} onClick={() => setTab('rates')}>Material Rates ({materials.length})</Button>
@@ -89,8 +106,8 @@ function PackagingPage() {
             const recipe = recipes.get(r.sku);
             const items = recipe?.items ?? [];
             return <tr key={r.sku} className="border-t"><td className="max-w-64 break-words p-3 font-mono">{r.sku}</td><td className="p-3">{r.category}</td>
-              <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'meesho')) : 'Not set'}</td>
-              <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'flipkart')) : 'Not set'}</td>
+              <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'meesho')) : notSet(r.sku)}</td>
+              <td className="whitespace-nowrap p-3 font-semibold">{recipe ? money(packagingCost(items, materials, 'flipkart')) : notSet(r.sku)}</td>
               {MATERIAL_KINDS.map(k => <td key={k} className="whitespace-nowrap p-3">{detail(items, k)}</td>)}
               <td className="p-3"><Button size="sm" variant="outline" aria-label={`Edit packaging ${r.sku}`} onClick={() => setEditing(r.sku)}><Pencil className="mr-1 h-3 w-3" />{recipe ? 'Edit' : 'Fill'}</Button></td></tr>;
           })}{!rows.length && <tr><td colSpan={11} className="p-8 text-center text-muted-foreground">No SKUs found.</td></tr>}</tbody>

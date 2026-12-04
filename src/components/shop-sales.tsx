@@ -20,7 +20,7 @@ type Sale = { id: string; sale_date: string; sku: string; category: string; qty:
 export function ShopSales({ from, to }: { from: string; to: string }) {
   const qc = useQueryClient();
   const today = istDate(new Date().toISOString())!;
-  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category").order("code"); if (error) throw error; return data; } });
+  const masters = useQuery({ queryKey: ["master_skus"], staleTime: 10 * 60_000, queryFn: async () => { const { data, error } = await supabase.from("master_skus").select("code, category, shop_only").order("code"); if (error) throw error; return data; } });
   const skus = useMemo(() => [...(masters.data ?? []).filter((m) => m.code !== PORTER.code), PORTER], [masters.data]);
   const sales = useQuery({ queryKey: ["shop-sales", from, to], queryFn: async () => { const { data, error } = await supabase.from("shop_sales").select("id, sale_date, sku, category, qty, amount, note, customer_name").gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }).limit(5000); if (error) throw error; return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Sale[]; } });
   const blank = { sale_date: from === to ? from : today, customer: "", category: "", sku: "", qty: "1", amount: "", note: "" };

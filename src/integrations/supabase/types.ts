@@ -498,17 +498,20 @@ export type Database = {
           category: string
           code: string
           created_at: string
+          shop_only: boolean
         }
         ComputedFields: never
         Insert: {
           category: string
           code: string
           created_at?: string
+          shop_only?: boolean
         }
         Update: {
           category?: string
           code?: string
           created_at?: string
+          shop_only?: boolean
         }
         Relationships: []
       }

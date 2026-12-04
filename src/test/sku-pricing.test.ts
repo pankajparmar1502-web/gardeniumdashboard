@@ -112,6 +112,14 @@ describe('pricing business rules', () => {
     expect(defaultTransportCost('Seeds')).toBe(0.1);
     expect(defaultTransportCost('Tools')).toBeNull();
   });
+  it('plants transport starts at ₹2', () => {
+    expect(defaultTransportCost('Plants')).toBe(2);
+    expect(defaultTransportCost(' plants ')).toBe(2);
+  });
+  it('Shop/B2B Only SKUs never count as pricing pending', () => {
+    expect(pricingPending(false, null, null, true)).toBe(false);
+    expect(pricingPending(false, null, null, false)).toBe(true);
+  });
   it('recognizes the seeds category regardless of case or extra spacing', () => {
     expect(isSeeds('  vegetable   seeds ')).toBe(true);
     expect(isSeeds('SEEDS')).toBe(true);

@@ -8,6 +8,7 @@ export const MARGIN_PERCENT = 30;
 export const FIXED_COST = 10;
 export const SEEDS_PURCHASE_COST = 7;
 export const SEEDS_TRANSPORT_COST = 0.1;
+export const PLANTS_TRANSPORT_COST = 2;
 export const MIN_DISPATCHES = 5;
 export const pricingInputSchema = z.object({
   sku: z.string().trim().min(1),
@@ -42,7 +43,8 @@ export function seedPacketGrams(purchaseCost: number, ratePerKg: number | null |
   if (!ratePerKg || !(ratePerKg > 0) || !(purchaseCost > 0)) return null;
   return Math.round(purchaseCost / ratePerKg * 1000 * 100) / 100;
 }
-export const defaultTransportCost = (category: string) => isSeeds(category) ? SEEDS_TRANSPORT_COST : null;
+// Plants start at ₹2 transport (user rule) but stay editable; Seeds are fixed at ₹0.10.
+export const defaultTransportCost = (category: string) => isSeeds(category) ? SEEDS_TRANSPORT_COST : isPlants(category) ? PLANTS_TRANSPORT_COST : null;
 // Business rules (user): fixed cost is always ₹10; Seeds transport is always ₹0.10.
 export function effectiveInput(input: PricingInput, category: string): PricingInput {
   return { ...input, hsn_code: input.hsn_code.trim() || defaultHsnCode(category), fixed_cost: FIXED_COST, transport_cost: isSeeds(category) ? SEEDS_TRANSPORT_COST : input.transport_cost };
@@ -70,8 +72,8 @@ const round = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const key = (sku: string, platform: string) => JSON.stringify([skuIdentity(sku), platform.toLowerCase()]);
 export const pricingSourceKey = key;
 
-export function pricingPending(saved: boolean, meeshoPrice: number | null, flipkartPrice: number | null) {
-  return !saved || meeshoPrice === null || flipkartPrice === null;
+export function pricingPending(saved: boolean, meeshoPrice: number | null, flipkartPrice: number | null, shopOnly = false) {
+  return !shopOnly && (!saved || meeshoPrice === null || flipkartPrice === null);
 }
 
 /** The selling price shown in Finance for one SKU and marketplace; null until pricing and packaging are set. */
