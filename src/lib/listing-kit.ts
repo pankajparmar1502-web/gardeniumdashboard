@@ -97,3 +97,37 @@ export function matchListingRows(rows: Record<string, unknown>[], masters: { cod
   }
   return { missing, matched: [...matched.values()], unmatched, invalid };
 }
+
+export type KitCard = 'content' | 'tax' | 'meesho' | 'flipkart' | 'photos';
+export type KitGapInput = {
+  shopOnly?: boolean;
+  listing: Pick<Listing, 'product_title' | 'description' | 'keywords'> | null;
+  /** Left out while Finance pricing is still loading, so nothing is flagged early. */
+  tax?: { hsn: string | null; gst: number | null };
+  platforms?: { card: 'meesho' | 'flipkart'; price: number | null; sizeComplete: boolean; weight_g: number | null }[];
+  /** Whether Drive has a photo folder for this SKU; left out while Drive is still being read. */
+  hasPhotos?: boolean;
+};
+/**
+ * What is still to be filled in a SKU's Listing Kit, per card. An empty list means the card is
+ * complete and shows normally. Shop/B2B Only SKUs are never listed online, so nothing is pending for them.
+ */
+export function listingGaps(input: KitGapInput): Record<KitCard, string[]> {
+  const gaps: Record<KitCard, string[]> = { content: [], tax: [], meesho: [], flipkart: [], photos: [] };
+  if (input.shopOnly) return gaps;
+  const text = input.listing;
+  if (!text?.product_title.trim()) gaps.content.push('Product title');
+  if (!text?.description.trim()) gaps.content.push('Description');
+  if (!text?.keywords.trim()) gaps.content.push('Keywords');
+  if (input.tax) {
+    if (!input.tax.hsn) gaps.tax.push('HSN code');
+    if (input.tax.gst === null) gaps.tax.push('GST %');
+  }
+  for (const p of input.platforms ?? []) {
+    if (p.price === null) gaps[p.card].push('Selling price');
+    if (!p.sizeComplete) gaps[p.card].push('Parcel size');
+    if (p.weight_g === null) gaps[p.card].push('Weight');
+  }
+  if (input.hasPhotos === false) gaps.photos.push('Product photos');
+  return gaps;
+}

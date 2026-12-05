@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Pencil, Upload } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Pencil, Upload } from 'lucide-react';
+import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,11 +11,26 @@ import { inr } from '@/lib/finance';
 import { packagingCost } from '@/lib/packaging';
 import { skuPricingQuery } from '@/lib/sku-pricing-query';
 import { isSeeds, listedSellingPrice, seedPacketGrams, skuTax } from '@/lib/sku-pricing';
-import { emptyListing, formatSize, formatWeight, listingPackage, listingSchema, matchListingRows, type Listing } from '@/lib/listing-kit';
+import { emptyListing, formatSize, formatWeight, listingGaps, listingPackage, listingSchema, matchListingRows, type KitCard, type Listing } from '@/lib/listing-kit';
+import { listProductImageFolders } from '@/lib/listing-images.functions';
+import { skuSources } from '@/lib/listing-images';
+import { cn } from '@/lib/utils';
 import { importListings, listingQuery, saveListing } from '@/lib/listing-kit-query';
 import { ListingImages } from '@/components/listing-images';
 
-type Master = { code: string; category: string };
+type Master = { code: string; category: string; shop_only?: boolean };
+// Where each pending value is filled, shown next to what is missing.
+const CARDS: [KitCard, string, string][] = [
+  ['content', 'Title, description, keywords', '"Edit listing" dabakar bharein'],
+  ['tax', 'Tax', 'Finance → SKU Pricing me bharein'],
+  ['meesho', 'Meesho', 'Price: Finance → SKU Pricing · Size/Weight: Packaging ya "Edit listing"'],
+  ['flipkart', 'Flipkart', 'Price: Finance → SKU Pricing · Size/Weight: Packaging ya "Edit listing"'],
+  ['photos', 'Product photos', 'Drive "PRODUCT IMAGE" me is SKU ke naam ka folder banakar photos daalein'],
+];
+const pendingCard = (items: string[]) => items.length ? 'border-risk-yellow bg-risk-yellow-soft/40' : '';
+function Pending({ items, hint }: { items: string[]; hint: string }) {
+  return items.length ? <p role="note" className="mt-2 flex items-start gap-1.5 text-xs"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-risk-yellow" /><span><span className="font-semibold">Baki hai: {items.join(', ')}</span> <span className="text-muted-foreground">— {hint}</span></span></p> : null;
+}
 const PLATFORMS = [['Meesho', 'meesho'], ['Flipkart', 'flipkart']] as const;
 
 function CopyButton({ label, value }: { label: string; value: string | null }) {
@@ -41,6 +57,27 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
   const saved = listing.data ?? null;
   const recipe = pricing.data?.recipes.get(master.code) ?? null;
   const materials = pricing.data?.materials ?? [];
+  // Same shared Drive folder list the photo section reads, so this costs no extra request.
+  const listFolders = useServerFn(listProductImageFolders);
+  const folders = useQuery({ queryKey: ['listing-product-image-folders'], queryFn: () => listFolders(), staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const photoSource = folders.data ? skuSources(folders.data, master.code) : null;
+  const input = pricing.data?.inputs.get(master.code);
+  const tax = pricing.data ? skuTax(input, master.category) : null;
+  const priced = pricing.data;
+  const platforms = priced ? PLATFORMS.map(([name, key]) => {
+    const pack = listingPackage(master, saved, recipe?.items ?? null, materials, key);
+    const price = listedSellingPrice(input, master.category, recipe ? packagingCost(recipe.items, materials, key) : null, priced.sources, name);
+    return { name, key, pack, price, complete: pack.length_cm !== null && pack.width_cm !== null && pack.height_cm !== null };
+  }) : [];
+  const gaps = listingGaps({
+    shopOnly: master.shop_only === true, listing: listing.isSuccess ? saved : { product_title: '-', description: '-', keywords: '-' },
+    ...(tax ? { tax } : {}),
+    platforms: platforms.map(p => ({ card: p.key, price: p.price, sizeComplete: p.complete, weight_g: p.pack.listing_g })),
+    ...(photoSource ? { hasPhotos: photoSource.firms.length > 0 || Boolean(photoSource.commonSkuFolderId) } : {}),
+  });
+  const pendingCards = CARDS.filter(([card]) => gaps[card].length);
+  const checked = listing.isSuccess && Boolean(pricing.data) && Boolean(photoSource);
+  const hint = (card: KitCard) => CARDS.find(c => c[0] === card)?.[2] ?? '';
   // A SKU with no listing yet opens straight on the form, so the text can be typed in.
   const autoOpened = useRef(false);
   useEffect(() => { if (listing.isSuccess && !listing.data && !autoOpened.current) { autoOpened.current = true; edit(); } });
@@ -56,6 +93,10 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
   }
   return <Dialog open onOpenChange={v => { if (!v && !busy) onClose(); }}><DialogContent className="max-h-[90vh] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl">
     <DialogHeader><DialogTitle>Listing Kit</DialogTitle><DialogDescription className="break-words font-mono">{master.code} · {master.category}</DialogDescription></DialogHeader>
+    {listing.isSuccess && !master.shop_only && (pendingCards.length ? <div role="status" aria-label="Pending data" className="rounded-md border border-risk-yellow bg-risk-yellow-soft p-3 text-sm">
+      <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 shrink-0 text-risk-yellow" />Data baki hai — {pendingCards.reduce((n, [card]) => n + gaps[card].length, 0)} cheezein{checked ? '' : ' (baki check ho raha hai…)'}</p>
+      <ul className="mt-1.5 space-y-0.5 text-xs">{pendingCards.map(([card, label]) => <li key={card} className="break-words"><span className="font-medium">{label}:</span> {gaps[card].join(', ')}</li>)}</ul>
+    </div> : checked ? <p role="status" aria-label="Pending data" className="flex items-center gap-2 rounded-md border border-risk-green bg-risk-green-soft p-3 text-sm font-semibold"><CheckCircle2 className="size-4 shrink-0 text-risk-green" />Is SKU ka sara data bhar gaya hai</p> : null)}
     {listing.isError && <p role="alert" className="text-sm text-destructive">{listing.error.message}</p>}
     {listing.isLoading ? <p className="py-8 text-sm text-muted-foreground">Loading listing…</p> : draft ? <div className="space-y-4">
       <label className="block space-y-1 text-sm font-medium">Product title<Textarea aria-label="Product title" rows={3} maxLength={1000} value={draft.product_title} onChange={e => setDraft({ ...draft, product_title: e.target.value })} /></label>
@@ -66,27 +107,30 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
       <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save listing'}</Button></DialogFooter>
     </div> : <div className="space-y-5">
       <div className="flex justify-end"><Button size="sm" onClick={edit}><Pencil className="size-4" />{saved ? 'Edit title, description, keywords' : 'Add title, description, keywords'}</Button></div>
-      <TextBlock label="Product title" value={saved?.product_title ?? ''} />
-      <TextBlock label="Description" value={saved?.description ?? ''} />
-      <TextBlock label="Keywords" value={saved?.keywords ?? ''} />
-      {pricing.isLoading ? <p className="text-sm text-muted-foreground">Loading size, weight and price…</p> : pricing.isError ? <p role="alert" className="text-sm text-destructive">{pricing.error.message}</p> : <>{(() => { const tax = skuTax(pricing.data?.inputs.get(master.code), master.category); return <section className="rounded-md border p-3"><h3 className="text-sm font-semibold">Tax</h3>
-        <Row label="HSN code" value={tax.hsn ?? 'Finance pricing me bharein'} copy={tax.hsn} />
-        <Row label="GST %" value={tax.gst === null ? 'Finance pricing me bharein' : `${tax.gst}%`} copy={tax.gst === null ? null : String(tax.gst)} />
-        {(() => { const input = pricing.data?.inputs.get(master.code); const grams = input && isSeeds(master.category) ? seedPacketGrams(input.purchase_cost, input.purchase_rate_per_kg) : null; return grams === null ? null : <Row label="Seeds per packet" value={`${grams} gm`} copy={String(grams)} />; })()}
-      </section>; })()}<div className="grid gap-4 sm:grid-cols-2">{PLATFORMS.map(([name, key]) => {
-        const pack = listingPackage(master, saved, recipe?.items ?? null, materials, key);
-        const price = listedSellingPrice(pricing.data?.inputs.get(master.code), master.category, recipe ? packagingCost(recipe.items, materials, key) : null, pricing.data?.sources ?? new Map(), name);
-        const complete = pack.length_cm !== null && pack.width_cm !== null && pack.height_cm !== null;
-        return <section key={key} className="rounded-md border p-3"><h3 className="text-sm font-semibold">{name}</h3>
+      <section aria-label="Listing text" className={cn('space-y-5 rounded-md border p-3', pendingCard(gaps.content))}>
+        <TextBlock label="Product title" value={saved?.product_title ?? ''} />
+        <TextBlock label="Description" value={saved?.description ?? ''} />
+        <TextBlock label="Keywords" value={saved?.keywords ?? ''} />
+        <Pending items={gaps.content} hint={hint('content')} />
+      </section>
+      {pricing.isLoading ? <p className="text-sm text-muted-foreground">Loading size, weight and price…</p> : pricing.isError ? <p role="alert" className="text-sm text-destructive">{pricing.error.message}</p> : <><section aria-label="Tax" className={cn('rounded-md border p-3', pendingCard(gaps.tax))}><h3 className="text-sm font-semibold">Tax</h3>
+        <Row label="HSN code" value={tax?.hsn ?? 'Finance pricing me bharein'} copy={tax?.hsn ?? null} />
+        <Row label="GST %" value={!tax || tax.gst === null ? 'Finance pricing me bharein' : `${tax.gst}%`} copy={!tax || tax.gst === null ? null : String(tax.gst)} />
+        {(() => { const grams = input && isSeeds(master.category) ? seedPacketGrams(input.purchase_cost, input.purchase_rate_per_kg) : null; return grams === null ? null : <Row label="Seeds per packet" value={`${grams} gm`} copy={String(grams)} />; })()}
+        <Pending items={gaps.tax} hint={hint('tax')} />
+      </section><div className="grid gap-4 sm:grid-cols-2">{platforms.map(({ name, key, pack, price, complete }) => <section key={key} aria-label={name} className={cn('rounded-md border p-3', pendingCard(gaps[key]))}><h3 className="text-sm font-semibold">{name}</h3>
           <Row label={`${name} selling price`} value={price === null ? 'Pricing pending' : inr(price)} copy={price === null ? null : String(price)} />
           <Row label={`${name} parcel size (L × W × H)`} value={`${formatSize(pack)}${pack.source ? ` · ${pack.source}` : ''}`} copy={complete ? `${pack.length_cm} x ${pack.width_cm} x ${pack.height_cm}` : null} />
           <Row label={`${name} listing weight`} value={formatWeight(pack.listing_g)} copy={pack.listing_g === null ? null : String(pack.listing_g)} />
           <p className="pt-2 text-xs text-muted-foreground">Actual {formatWeight(pack.actual_g)} · Volumetric {formatWeight(pack.volumetric_g)}{pack.height_cm === null ? ' · Height bharein' : ''}</p>
-        </section>;
-      })}</div></>}
+          <Pending items={gaps[key]} hint={hint(key)} />
+        </section>)}</div></>}
       <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={edit}><Pencil className="size-4" />{saved ? 'Edit listing' : 'Add listing'}</Button></DialogFooter>
     </div>}
-    <ListingImages sku={master.code} />
+    <div className={cn(gaps.photos.length > 0 && 'rounded-md border p-3', pendingCard(gaps.photos))}>
+      <ListingImages sku={master.code} />
+      <Pending items={gaps.photos} hint={hint('photos')} />
+    </div>
   </DialogContent></Dialog>;
 }
 

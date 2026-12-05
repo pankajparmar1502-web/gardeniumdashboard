@@ -46,3 +46,25 @@ describe('Listing Kit', () => {
     expect(matchListingRows([{ SKU: 'x' }], []).missing).toEqual(['title', 'description', 'keywords']);
   });
 });
+
+describe('listingGaps', () => {
+  const full = { listing: { product_title: 'T', description: 'D', keywords: 'K' }, tax: { hsn: '1209', gst: 0 }, platforms: [{ card: 'meesho' as const, price: 99, sizeComplete: true, weight_g: 100 }, { card: 'flipkart' as const, price: 120, sizeComplete: true, weight_g: 100 }], hasPhotos: true };
+  it('names every field that is still empty, card by card', async () => {
+    const { listingGaps } = await import('@/lib/listing-kit');
+    const gaps = listingGaps({ listing: { product_title: 'T', description: ' ', keywords: '' }, tax: { hsn: null, gst: null }, platforms: [{ card: 'meesho', price: null, sizeComplete: false, weight_g: null }, { card: 'flipkart', price: 120, sizeComplete: true, weight_g: 100 }], hasPhotos: false });
+    expect(gaps).toEqual({ content: ['Description', 'Keywords'], tax: ['HSN code', 'GST %'], meesho: ['Selling price', 'Parcel size', 'Weight'], flipkart: [], photos: ['Product photos'] });
+  });
+  it('flags all three text fields when no listing is saved', async () => {
+    const { listingGaps } = await import('@/lib/listing-kit');
+    expect(listingGaps({ ...full, listing: null }).content).toEqual(['Product title', 'Description', 'Keywords']);
+  });
+  it('goes back to normal once everything is filled', async () => {
+    const { listingGaps } = await import('@/lib/listing-kit');
+    expect(Object.values(listingGaps(full)).flat()).toEqual([]);
+  });
+  it('flags nothing that is still loading and nothing for Shop/B2B Only SKUs', async () => {
+    const { listingGaps } = await import('@/lib/listing-kit');
+    expect(Object.values(listingGaps({ listing: full.listing })).flat()).toEqual([]);
+    expect(Object.values(listingGaps({ shopOnly: true, listing: null, tax: { hsn: null, gst: null }, hasPhotos: false })).flat()).toEqual([]);
+  });
+});

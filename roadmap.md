@@ -212,3 +212,8 @@
 ## Monthly cancelled order import
 - [x] Import Meesho and Flipkart cancelled rows into orders with active exclusions and no dispatch provenance; preserve existing returns/exclusions on replay.
 - [x] 32 focused tests pass; signed-in real cancelled rows from September Baghban and Krishivanta imported/re-imported without duplicates and read back in Exceptions / Cancelled; preview build OK. Previously skipped cancellations in other files require re-import.
+
+## Listing Kit pending highlights and AI chatbox (5 Dec)
+- [x] Listing Kit shows what is pending at the top and highlights each incomplete card; cards return to normal when filled (checked on (S) TRBCH = all filled, (I) BTRFLY SPRNK 10 = 8 pending).
+- [x] "Ask AI" chatbox on every signed-in screen: dispatch totals, risk, COD/prepaid, value, firm/platform, top SKUs, returns, cancellations (up to 62 days per question) and pending listing/pricing/packaging. 3 Dec answer matched the Dashboard (263 orders, 8 high risk).
+- [ ] Chat history is kept only while the page is open; saving it was not asked.

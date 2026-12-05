@@ -10,6 +10,7 @@ import { istDate } from "@/lib/dashboard-stats";
 import { dispatchScope, orderScopeFilter } from "@/lib/dispatch-scope";
 import { readAllPages } from "@/lib/paged-read";
 import logo from "@/assets/gardenium-logo.jpg.asset.json";
+import { AssistantChat } from "@/components/assistant-chat";
 
 type Item = { to: "/dashboard" | "/reports" | "/flipkart-catalog" | "/meesho-catalog" | "/sku-mapping" | "/packaging" | "/inventory" | "/finance" | "/tasks" | "/attendance" | "/settings"; label: string; icon: typeof LayoutDashboard; badge?: "review" };
 const GROUPS: { title: string; items: Item[]; admin?: boolean }[] = [
@@ -117,6 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main className={cn("flex-1 p-3 md:p-6 lg:p-8")}>{children}</main>
       </div>
+      {!!session && <AssistantChat />}
     </div>
   );
 }
