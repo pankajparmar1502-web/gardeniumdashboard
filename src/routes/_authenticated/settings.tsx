@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { DEFAULT_RULES, RULE_LABELS, mergeRules, type RiskRules } from "@/lib/risk";
 import { saveSettings } from "@/lib/api.functions";
 import { useAuth } from "@/hooks/use-auth";
+import { PasswordCard } from "@/components/password-card";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
@@ -48,6 +49,7 @@ function Settings() {
           <div><dt className="font-medium">SKU mismatch</dt><dd className="text-muted-foreground">Capital/small letters aur extra ya missing spacing ka farq mismatch nahi hai. Master SKU ya allowed suffix na mile, ya spelling alag ho, tab warning aayegi.</dd></div>
         </dl>
       </section>
+      <PasswordCard />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Google Drive &amp; reports</h2>

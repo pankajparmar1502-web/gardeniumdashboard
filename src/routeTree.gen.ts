@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as PunchRouteImport } from './routes/punch'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -52,6 +53,11 @@ const AuthRoute = AuthRouteImport.update({
 const PunchRoute = PunchRouteImport.update({
   id: '/punch',
   path: '/punch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/punch': typeof PunchRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/punch': typeof PunchRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/punch': typeof PunchRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/punch'
+    | '/reset-password'
     | '/attendance'
     | '/audit'
     | '/dashboard'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/punch'
+    | '/reset-password'
     | '/attendance'
     | '/audit'
     | '/dashboard'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/punch'
+    | '/reset-password'
     | '/_authenticated/attendance'
     | '/_authenticated/audit'
     | '/_authenticated/dashboard'
@@ -331,6 +343,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   PunchRoute: typeof PunchRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicHooksDailyAnalysisRoute: typeof ApiPublicHooksDailyAnalysisRoute
   ApiPublicHooksDriveSyncRoute: typeof ApiPublicHooksDriveSyncRoute
 }
@@ -363,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/punch'
       fullPath: '/punch'
       preLoaderRoute: typeof PunchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/attendance': {
@@ -567,6 +587,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   PunchRoute: PunchRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicHooksDailyAnalysisRoute: ApiPublicHooksDailyAnalysisRoute,
   ApiPublicHooksDriveSyncRoute: ApiPublicHooksDriveSyncRoute,
 }

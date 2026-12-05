@@ -1,0 +1,1 @@
+- Sign-in is email+password only (no OAuth button, no sign-up UI, signups disabled); passwords are set by the signed-in user via PasswordForm, never hardcoded — user rule, keeps credentials out of code.
