@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Link2, Unlink, Pencil, ClipboardList, Upload } from "lucide-react";
+import { Plus, Link2, Unlink, Pencil, ClipboardList, Upload, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,10 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { ListingKitDialog, ListingImportDialog } from "@/components/listing-kit";
 import { ListingImageBulkSync } from "@/components/listing-image-bulk-sync";
-import { listingSkusQuery } from "@/lib/listing-kit-query";
+import { listingSkusQuery, allListingsQuery } from "@/lib/listing-kit-query";
+import { gapCount, gapLines, masterListingGaps } from "@/lib/listing-kit";
+import { skuPricingQuery } from "@/lib/sku-pricing-query";
+import { listProductImageFolders } from "@/lib/listing-images.functions";
 import { sortSkuRows, type SkuSort } from "@/lib/sku-sort";
 import { SkuSortButtons } from "@/components/sku-sort-buttons";
 
@@ -34,6 +38,7 @@ type Master = { code: string; category: string; shop_only: boolean };
 const CHANNELS = ["All", "E-Commerce", "Shop/B2B Only"] as const;
 type Mapping = { raw_sku: string; master_code: string; flipkart_mapping: boolean };
 const LISTING_TYPES = ["All", "Own Listings", "Flipkart Mapping"] as const;
+const KIT_FILTERS = ["All", "Data baki", "Data complete"] as const;
 
 function SkuMappingPage() {
   const qc = useQueryClient();
@@ -87,6 +92,19 @@ function SkuMappingPage() {
   const [editing, setEditing] = useState<Master | null>(null);
   const [listing, setListing] = useState<Master | null>(null); const [importing, setImporting] = useState(false);
   const listed = useQuery({ ...listingSkusQuery, enabled: tab === "master" });
+  // Pending Listing Kit data, read from the same shared caches the popup uses; the table shows first and this fills in.
+  const [kitFilter, setKitFilter] = useState<(typeof KIT_FILTERS)[number]>("All");
+  const kitListings = useQuery({ ...allListingsQuery, enabled: tab === "master" });
+  const kitPricing = useQuery({ ...skuPricingQuery, staleTime: 10 * 60_000, enabled: tab === "master" });
+  const listFolders = useServerFn(listProductImageFolders);
+  const kitFolders = useQuery({ queryKey: ["listing-product-image-folders"], queryFn: () => listFolders(), staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false, enabled: tab === "master" });
+  const kitChecked = kitListings.isSuccess && kitPricing.isSuccess && kitFolders.isSuccess;
+  const kitFailed = kitListings.isError || kitPricing.isError || kitFolders.isError;
+  const kitGaps = useMemo(() => new Map((masters.data ?? []).map((m) => {
+    const gaps = masterListingGaps(m, kitListings.data ? kitListings.data.get(m.code) ?? null : undefined, kitPricing.data, kitFolders.data);
+    return [m.code, { lines: gapLines(gaps), count: gapCount(gaps) }];
+  })), [masters.data, kitListings.data, kitPricing.data, kitFolders.data]);
+  const kitPending = (code: string) => (kitGaps.get(code)?.count ?? 0) > 0;
   const [editCode, setEditCode] = useState(""); const [editCat, setEditCat] = useState("Seeds"); const [saving, setSaving] = useState(false);
 
   const masterSet = useMemo(() => new Set((masters.data ?? []).map((m) => skuIdentity(m.code))), [masters.data]);
@@ -195,7 +213,9 @@ function SkuMappingPage() {
   }, [retStats.data, resolveCaseSku, dFrom, dTo, masterFirm, masterPlatform]);
   const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
   const pct = formatReturnPercent;
-  const masterList = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && (channel === "All" || (channel === "Shop/B2B Only") === m.shop_only) && m.code.toLowerCase().includes(ql));
+  const masterList = (masters.data ?? []).filter((m) => (cat === "All" || m.category === cat) && (channel === "All" || (channel === "Shop/B2B Only") === m.shop_only) && m.code.toLowerCase().includes(ql) && (kitFilter === "All" || (kitFilter === "Data baki" ? kitPending(m.code) : !m.shop_only && !kitPending(m.code))));
+  const kitPendingCount = (masters.data ?? []).filter((m) => kitPending(m.code)).length;
+  const kitEcomCount = (masters.data ?? []).filter((m) => !m.shop_only).length;
   const masterRows = sortSkuRows(masterList, masterSort, m => masterOrders.get(m.code) ?? 0, m => masterOrders.get(m.code) ?? 0, m => m.code);
   const mergedRows = (maps.data ?? []).filter((m) => (m.raw_sku + m.master_code).toLowerCase().includes(ql) && (listingType === "All" || (listingType === "Flipkart Mapping") === m.flipkart_mapping));
   const mappingCount = (maps.data ?? []).filter((m) => m.flipkart_mapping).length;
@@ -206,7 +226,7 @@ function SkuMappingPage() {
     if (tab === "unmatched") return { columns: ["Order SKU", "Orders", "Suggested Master SKU"], rows: unmatched.map((r) => [r.sku, r.n, suggestions.get(r.sku) ?? ""]), summary: [search, ["Unmatched SKUs", unmatched.length]], title: "Unmatched SKUs", name: "unmatched_skus" };
     if (tab === "merged") return { columns: ["Order SKU", "Orders", "Master SKU", "Flipkart listing type"], rows: mergedRows.map((m) => [m.raw_sku, countOf(m.raw_sku), m.master_code, m.flipkart_mapping ? "Mapping" : "Own listing"]), summary: [search, ["Flipkart listing type", listingType], ["Merged SKUs", mergedRows.length]], title: "Merged SKUs", name: "merged_skus" };
     if (tab === "returns") return { columns: ["SKU (Master)", "Category", "Dispatched", "Customer returns received", "Return %", ...PLATS], rows: returnRows.map((x) => [x.sku, catOf.get(x.sku) ?? "Other", x.r["All"]?.[0] ?? 0, x.r["All"]?.[1] ?? 0, pct(x.r["All"]), ...PLATS.map((p) => pct(x.r[p]))]), summary: [["Return dates", `${dFrom} to ${dTo}`], ["Category", rCat], search, ["SKUs", returnRows.length]], title: "Customer Returns (SKU-wise)", name: `customer_returns_sku_${dFrom}_${dTo}` };
-    return { columns: ["Master SKU", "Category", "Sold on", "Orders", "Merged SKUs", "Listing content"], rows: masterRows.map((m) => [m.code, m.category, m.shop_only ? "Shop/B2B Only" : "E-Commerce", masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length, listed.data?.has(m.code) ? "Saved" : m.shop_only ? "Not needed" : "Pending"]), summary: [["Dispatch dates", `${dFrom} to ${dTo}`], ["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Sold on", channel], search, ["Master SKUs", masterRows.length]], title: "Master SKU List", name: "master_sku_list" };
+    return { columns: ["Master SKU", "Category", "Sold on", "Orders", "Merged SKUs", "Listing content", "Listing data baki"], rows: masterRows.map((m) => [m.code, m.category, m.shop_only ? "Shop/B2B Only" : "E-Commerce", masterOrders.get(m.code) ?? 0, (maps.data ?? []).filter((x) => x.master_code === m.code).length, listed.data?.has(m.code) ? "Saved" : m.shop_only ? "Not needed" : "Pending", m.shop_only ? "Not needed" : kitPending(m.code) ? (kitGaps.get(m.code)?.lines ?? []).join("; ") : kitChecked ? "Complete" : "Not checked"]), summary: [["Dispatch dates", `${dFrom} to ${dTo}`], ["Firm", masterFirm], ["Platform", masterPlatform], ["Category", cat], ["Sold on", channel], ["Listing data", kitFilter], search, ["Master SKUs", masterRows.length]], title: "Master SKU List", name: "master_sku_list" };
   };
 
   return (
@@ -311,6 +331,11 @@ function SkuMappingPage() {
           <div role="group" aria-label="Sold on filters" className="flex flex-wrap gap-2">
             {CHANNELS.map(c => <Button key={c} size="sm" variant={channel === c ? "secondary" : "ghost"} onClick={() => setChannel(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : c === "Shop/B2B Only" ? shopOnlyCount : (masters.data?.length ?? 0) - shopOnlyCount})</Button>)}
           </div>
+          <div role="group" aria-label="Listing data filters" className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Listing data:</span>
+            {KIT_FILTERS.map(c => <Button key={c} size="sm" aria-pressed={kitFilter === c} variant={kitFilter === c ? "secondary" : "ghost"} onClick={() => setKitFilter(c)}>{c} ({c === "All" ? masters.data?.length ?? 0 : c === "Data baki" ? kitPendingCount : kitEcomCount - kitPendingCount})</Button>)}
+            {!kitChecked && <span role="status" className="text-xs text-muted-foreground">{kitFailed ? "Kuch data check nahi ho paya — jo mila wahi dikh raha hai" : "Baki data check ho raha hai…"}</span>}
+          </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-3">
             <Input className="h-8 w-60" placeholder="New Master SKU, e.g. (T) SICKLE" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <Select value={newCat} onValueChange={setNewCat}><SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger><SelectContent>{CATS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
@@ -319,12 +344,16 @@ function SkuMappingPage() {
           </div>
           <DateBar />
           <SkuSortButtons value={masterSort} onChange={setMasterSort} />
-          <Table head={["Master SKU", "Category", "Shop/B2B Only", "Orders", "Merged SKUs", ""]}>
+          <Table head={["Master SKU", "Category", "Shop/B2B Only", "Orders", "Merged SKUs", "Listing data baki", ""]}>
             {masterRows.map((m) => {
               const merged = (maps.data ?? []).filter((x) => x.master_code === m.code).length;
               return (
                 <tr key={m.code} className="border-t">
                   <td className="p-2 font-mono">{m.code}{m.shop_only && <Badge variant="secondary" className="ml-2 font-sans">Shop/B2B</Badge>}</td><td className="p-2">{m.category}</td><td className="p-2"><Switch aria-label={`Shop/B2B Only ${m.code}`} checked={m.shop_only === true} disabled={togglingCode !== null} onCheckedChange={(v) => void setShopOnly(m.code, v)} /></td><td className="p-2 font-medium">{masterOrders.get(m.code) ?? 0}</td><td className="p-2">{merged}</td>
+                  <td className="p-2 align-top">{m.shop_only ? <span className="text-xs text-muted-foreground">Zaroori nahi</span> : kitPending(m.code) ? <div role="note" aria-label={`Pending data ${m.code}`} className="min-w-52 max-w-xs rounded-md border border-risk-yellow bg-risk-yellow-soft p-2 text-xs">
+                    <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="size-3.5 shrink-0 text-risk-yellow" />{kitGaps.get(m.code)?.count} cheezein baki</p>
+                    <ul className="mt-1 space-y-0.5">{(kitGaps.get(m.code)?.lines ?? []).map((line) => <li key={line} className="break-words">{line}</li>)}</ul>
+                  </div> : kitChecked ? <span className="inline-flex items-center gap-1.5 text-xs font-medium text-risk-green"><CheckCircle2 className="size-3.5 shrink-0" />Sab bhar gaya</span> : <span className="text-xs text-muted-foreground">{kitFailed ? "Check nahi hua" : "Check ho raha hai…"}</span>}</td>
                   <td className="p-2"><div className="flex items-center gap-1"><Button size="sm" variant={listed.data?.has(m.code) ? "outline" : "ghost"} aria-label={`Listing Kit ${m.code}`} onClick={() => setListing(m)}><ClipboardList className="mr-1 h-4 w-4" />{listed.data?.has(m.code) || m.shop_only ? "Listing" : "Add listing"}</Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${m.code}`} title="Edit Master SKU" onClick={() => { setEditing(m); setEditCode(m.code); setEditCat(m.category); }}><Pencil className="h-4 w-4" /></Button>{!merged && <Button size="sm" variant="ghost" onClick={() => delMaster(m.code)}>Delete</Button>}</div></td>
                 </tr>
               );

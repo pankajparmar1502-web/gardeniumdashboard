@@ -11,6 +11,20 @@ export const listingSkusQuery = queryOptions({
     return new Set((data ?? []).map(r => r.sku));
   },
 });
+const parseListing = (data: Record<string, unknown>) => listingSchema.parse({ ...data, length_cm: num(data['length_cm']), width_cm: num(data['width_cm']), height_cm: num(data['height_cm']), weight_g: num(data['weight_g']) });
+/** Every saved listing, for the pending-data column of the SKU's table; saving a listing refreshes it. */
+export const allListingsQuery = queryOptions({
+  queryKey: ['sku-listings', 'all'],
+  queryFn: async () => {
+    const out = new Map<string, Listing>();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('sku_listings').select('sku,product_title,description,keywords,listing_category,length_cm,width_cm,height_cm,weight_g').order('sku').range(from, from + 999);
+      if (error) throw new Error(error.message);
+      for (const row of data ?? []) out.set(row.sku, parseListing(row));
+      if (!data || data.length < 1000) return out;
+    }
+  },
+});
 export const listingQuery = (sku: string) => queryOptions({
   queryKey: ['sku-listings', 'one', sku],
   queryFn: async (): Promise<Listing | null> => {

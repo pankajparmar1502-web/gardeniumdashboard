@@ -68,3 +68,25 @@ describe('listingGaps', () => {
     expect(Object.values(listingGaps({ shopOnly: true, listing: null, tax: { hsn: null, gst: null }, hasPhotos: false })).flat()).toEqual([]);
   });
 });
+
+describe('pending data shown outside the Listing Kit', () => {
+  const master = { code: '(S) TEST', category: 'Seeds' };
+  const pricing = { inputs: new Map(), recipes: new Map(), materials, sources: new Map() };
+  const folders = { firms: [{ firm: 'VRIKSHAA', folderId: 'f1' }], folders: [{ id: 's1', name: '(s)test', parentId: 'f1' }] };
+  it('names what is pending for a SKU with nothing filled, with marketplace names on marketplace values', async () => {
+    const { gapCount, gapLines, masterListingGaps } = await import('@/lib/listing-kit');
+    const gaps = masterListingGaps(master, null, pricing, { firms: folders.firms, folders: [] });
+    expect(gapLines(gaps)).toEqual(['Product title, Description, Keywords', 'Meesho: Selling price, Parcel size, Weight', 'Flipkart: Selling price, Parcel size, Weight', 'Product photos']);
+    expect(gapCount(gaps)).toBe(10);
+  });
+  it('flags nothing while data is still loading, and nothing for a Shop/B2B Only SKU', async () => {
+    const { gapCount, masterListingGaps } = await import('@/lib/listing-kit');
+    expect(gapCount(masterListingGaps(master, undefined, undefined, undefined))).toBe(0);
+    expect(gapCount(masterListingGaps({ ...master, shop_only: true }, null, pricing, { firms: [], folders: [] }))).toBe(0);
+  });
+  it('drops an item the moment its data exists: text saved and a Drive folder found', async () => {
+    const { gapLines, masterListingGaps } = await import('@/lib/listing-kit');
+    const listing = { sku: master.code, product_title: 'T', description: 'D', keywords: 'K', listing_category: '', length_cm: null, width_cm: null, height_cm: null, weight_g: null };
+    expect(gapLines(masterListingGaps(master, listing, undefined, folders))).toEqual([]);
+  });
+});

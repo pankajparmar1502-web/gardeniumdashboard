@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { skuIdentity } from './sku-resolution';
-import type { Material, RecipeItem } from './packaging';
+import { packagingCost, type Material, type RecipeItem } from './packaging';
+import { listedSellingPrice, skuTax, type PricingInput, type PricingSources } from './sku-pricing';
+import { skuSources, type ImageFolderIndex } from './listing-images';
 
 const size = z.number().finite().positive().max(100000).nullable();
 export const listingSchema = z.object({
@@ -131,3 +133,40 @@ export function listingGaps(input: KitGapInput): Record<KitCard, string[]> {
   if (input.hasPhotos === false) gaps.photos.push('Product photos');
   return gaps;
 }
+
+export type KitPricing = { inputs: Map<string, PricingInput>; recipes: Map<string, { items: RecipeItem[] }>; materials: Material[]; sources: Map<string, PricingSources> };
+const KIT_PLATFORMS = [['Meesho', 'meesho'], ['Flipkart', 'flipkart']] as const;
+/**
+ * The pending list of one Master SKU, from the values the Listing Kit shows. The popup and the SKU's
+ * table both call this, so they can never disagree. A source passed as undefined is still loading
+ * and flags nothing.
+ */
+export function masterListingGaps(master: { code: string; category: string; shop_only?: boolean | null }, listing: Listing | null | undefined, pricing: KitPricing | undefined, folders: ImageFolderIndex | undefined) {
+  const input = pricing?.inputs.get(master.code);
+  const recipe = pricing?.recipes.get(master.code) ?? null;
+  const photos = folders ? skuSources(folders, master.code) : null;
+  return listingGaps({
+    shopOnly: master.shop_only === true,
+    listing: listing === undefined ? { product_title: '-', description: '-', keywords: '-' } : listing,
+    ...(pricing ? {
+      tax: skuTax(input, master.category),
+      platforms: KIT_PLATFORMS.map(([name, card]) => {
+        const pack = listingPackage(master, listing ?? null, recipe?.items ?? null, pricing.materials, card);
+        const price = listedSellingPrice(input, master.category, recipe ? packagingCost(recipe.items, pricing.materials, card) : null, pricing.sources, name);
+        return { card, price, sizeComplete: pack.length_cm !== null && pack.width_cm !== null && pack.height_cm !== null, weight_g: pack.listing_g };
+      }),
+    } : {}),
+    ...(photos ? { hasPhotos: photos.firms.length > 0 || Boolean(photos.commonSkuFolderId) } : {}),
+  });
+}
+/** Short lines for a table cell: marketplace values carry the marketplace name, the rest name themselves. */
+export function gapLines(gaps: Record<KitCard, string[]>): string[] {
+  return [
+    ...(gaps.content.length ? [gaps.content.join(', ')] : []),
+    ...(gaps.tax.length ? [gaps.tax.join(', ')] : []),
+    ...(gaps.meesho.length ? [`Meesho: ${gaps.meesho.join(', ')}`] : []),
+    ...(gaps.flipkart.length ? [`Flipkart: ${gaps.flipkart.join(', ')}`] : []),
+    ...gaps.photos,
+  ];
+}
+export const gapCount = (gaps: Record<KitCard, string[]>) => Object.values(gaps).reduce((n, items) => n + items.length, 0);

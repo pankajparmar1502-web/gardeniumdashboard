@@ -1,5 +1,10 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Pending Listing Kit data shown outside, on the SKU's list (5 Dec, night)
+- [x] SKU's → Master SKUs: highlighted "Listing data baki" column naming what is pending per SKU, filter All / Data baki / Data complete, and the column in Excel/PDF.
+- [x] Signed-in check: (I) BTRFLY SPRNK 10 shows the same 8 items outside and inside the Listing Kit; (S) TRBCH shows complete; 244 of 267 SKUs have something pending.
+- [ ] The list shows in about 3 s, text and photo items soon after, but price, size and tax items took 54 s on the first open in the preview (they need the same full read Finance pricing uses).
+
 ## Reports speed-up: Order Details reads only the chosen dates (5 Dec, approved task 1 only)
 - [x] Reports reads only the orders of the chosen dates (both date modes); Till date and ranges over 62 days still read the complete history, four pages at a time.
 - [x] Before/after on the preview, one run each: Today 38.4 s → 6.0 s, Yesterday 39.9 → 6.5, Last 7 days 59.8 → 8.5, This month 39.9 → 8.2, Till date 40.5 → 20.6 (same 28.5 MB).

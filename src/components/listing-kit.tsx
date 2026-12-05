@@ -11,7 +11,7 @@ import { inr } from '@/lib/finance';
 import { packagingCost } from '@/lib/packaging';
 import { skuPricingQuery } from '@/lib/sku-pricing-query';
 import { isSeeds, listedSellingPrice, seedPacketGrams, skuTax } from '@/lib/sku-pricing';
-import { emptyListing, formatSize, formatWeight, listingGaps, listingPackage, listingSchema, matchListingRows, type KitCard, type Listing } from '@/lib/listing-kit';
+import { emptyListing, formatSize, formatWeight, listingPackage, masterListingGaps, listingSchema, matchListingRows, type KitCard, type Listing } from '@/lib/listing-kit';
 import { listProductImageFolders } from '@/lib/listing-images.functions';
 import { skuSources } from '@/lib/listing-images';
 import { cn } from '@/lib/utils';
@@ -69,12 +69,7 @@ export function ListingKitDialog({ master, onClose }: { master: Master; onClose:
     const price = listedSellingPrice(input, master.category, recipe ? packagingCost(recipe.items, materials, key) : null, priced.sources, name);
     return { name, key, pack, price, complete: pack.length_cm !== null && pack.width_cm !== null && pack.height_cm !== null };
   }) : [];
-  const gaps = listingGaps({
-    shopOnly: master.shop_only === true, listing: listing.isSuccess ? saved : { product_title: '-', description: '-', keywords: '-' },
-    ...(tax ? { tax } : {}),
-    platforms: platforms.map(p => ({ card: p.key, price: p.price, sizeComplete: p.complete, weight_g: p.pack.listing_g })),
-    ...(photoSource ? { hasPhotos: photoSource.firms.length > 0 || Boolean(photoSource.commonSkuFolderId) } : {}),
-  });
+  const gaps = masterListingGaps(master, listing.isSuccess ? saved : undefined, pricing.data, folders.data);
   const pendingCards = CARDS.filter(([card]) => gaps[card].length);
   const checked = listing.isSuccess && Boolean(pricing.data) && Boolean(photoSource);
   const hint = (card: KitCard) => CARDS.find(c => c[0] === card)?.[2] ?? '';
