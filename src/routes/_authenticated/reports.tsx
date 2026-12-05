@@ -29,6 +29,7 @@ import { activeOrderIds } from "@/lib/returns";
 import { expandParcels, parcelAwbMap } from "@/lib/parcels";
 import { parcelLabelsQuery } from "@/lib/parcel-labels-query";
 import { OrderCsvImportDialog } from "@/components/order-csv-import";
+import { linkedOrderIds, readReportOrders, reportOrderFilter } from "@/lib/report-orders";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   component: Reports,
@@ -44,7 +45,6 @@ export const Route = createFileRoute("/_authenticated/reports")({
   }),
 });
 
-const COLS = "id, order_number, purchase_order_number, invoice_number, order_date, invoice_date, created_at, marketplace, firm, seller_gstin, customer_name, address_raw, city, state, pincode, product, sku, size, color, hsn, quantity, gross_amount, discount, taxable_value, tax_amount, amount, payment, courier, awb, drive_year, drive_month, drive_platform, drive_path, drive_file_id, source_pdf, page_number";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -74,19 +74,14 @@ function Reports() {
 
   const settings = useQuery({ queryKey: ["drive-settings"], queryFn: async () => (await supabase.from("app_settings").select("drive_root_folder, drive_last_sync_at, drive_last_error").eq("id", 1).single()).data });
   const labels = useQuery(parcelLabelsQuery);
+  // Only the orders the chosen dates need are read; Till date and long ranges still read the complete history.
   const { data: orderRows = [], isLoading } = useQuery({
-    queryKey: ["report-orders"],
-    queryFn: async () => {
-      const out: Row[] = [];
-      for (let i = 0; ; i += 1000) {
-        const { data, error } = await supabase.from("orders").select(COLS)
-          .order("id").range(i, i + 999);
-        if (error) throw error;
-        out.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
-      return out;
-    },
+    // Till date and other long ranges share one complete read, whichever date mode is chosen.
+    queryKey: ["report-orders", ...(reportOrderFilter(dateMode, from, to) ? [dateMode, from, to] : ["all"])],
+    queryFn: (): Promise<Row[]> => readReportOrders(dateMode, from, to, async () => {
+      const [ret, exc] = await Promise.all([qc.fetchQuery(returnsQuery), qc.fetchQuery(exclusionsQuery)]);
+      return linkedOrderIds(ret, exc, from, to);
+    }),
   });
   const exclusions = useQuery(exclusionsQuery);
   const excludedIds = useMemo(() => activeOrderIds(exclusions.data ?? [], []), [exclusions.data]);

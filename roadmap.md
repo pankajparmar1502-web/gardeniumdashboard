@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Reports speed-up: Order Details reads only the chosen dates (5 Dec, approved task 1 only)
+- [x] Reports reads only the orders of the chosen dates (both date modes); Till date and ranges over 62 days still read the complete history, four pages at a time.
+- [x] Before/after on the preview, one run each: Today 38.4 s → 6.0 s, Yesterday 39.9 → 6.5, Last 7 days 59.8 → 8.5, This month 39.9 → 8.2, Till date 40.5 → 20.6 (same 28.5 MB).
+- [x] Totals, folder counts per firm, Returns / Exceptions / Date-wise / Master SKU tabs and CSV, Excel, PDF files identical before and after for all five filters (0 differences).
+- [ ] Not published. Other audit items (Orders, SKU's, Inventory, Listing Kit, parcel labels) not started: each needs its own approval.
+
 ## Flipkart Mapping per merged SKU, 10% margin price, plus/minus per merged SKU (5 Dec)
 - [x] Mapping is marked on each merged SKU (SKU's → Merged SKUs: switch, filter All / Own Listings / Flipkart Mapping, column in Excel/PDF); the Master-SKU-level switch added first was removed on the user's correction.
 - [x] SKU Pricing Breakdown: Flipkart Mapping Price (same costs and advertisement, 10% margin) in the table, the Flipkart breakdown and the export.
