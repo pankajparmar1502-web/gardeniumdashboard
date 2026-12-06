@@ -40,8 +40,9 @@ export const skuPricingQuery = queryOptions({
   },
 });
 
-export async function saveSkuPricing(input: PricingInput) {
-  const validated = pricingInputSchema.parse(input);
+/** Saves one pack together with the other packs of the same product in a single write, so a product never ends up half updated. */
+export async function saveSkuPricingAll(inputs: PricingInput[]) {
+  const validated = inputs.map(i => pricingInputSchema.parse(i));
   const { error } = await supabase.from('sku_pricing').upsert(validated);
   if (error) throw new Error(error.message);
 }

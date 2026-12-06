@@ -228,3 +228,7 @@
 - [x] Listing Kit shows what is pending at the top and highlights each incomplete card; cards return to normal when filled (checked on (S) TRBCH = all filled, (I) BTRFLY SPRNK 10 = 8 pending).
 - [x] "Ask AI" chatbox on every signed-in screen: dispatch totals, risk, COD/prepaid, value, firm/platform, top SKUs, returns, cancellations (up to 62 days per question) and pending listing/pricing/packaging. 3 Dec answer matched the Dashboard (263 orders, 8 high risk).
 - [ ] Chat history is kept only while the page is open; saving it was not asked.
+
+## Product variants auto pricing (6 Dec)
+- [x] Pricing popup shows the other packs of the same product; editing rate, HSN, GST, advertisement or margin saves all packs by piece / weight formula (checked on (I) RED D: 65 → 66 → 65 moved all five packs and back).
+- [x] Packs with no pricing fill from the product's rate when its saved packs share one rate; products saved with different rates per pack keep auto-apply off until switched on.
