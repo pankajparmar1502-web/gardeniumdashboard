@@ -152,6 +152,28 @@ export type Database = {
         }
         Relationships: []
       }
+      category_margins: {
+        Row: {
+          category: string
+          mapping_margin_percent: number
+          margin_percent: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          mapping_margin_percent?: number
+          margin_percent?: number
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          mapping_margin_percent?: number
+          margin_percent?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       clusters: {
         Row: {
           cluster_key: string
@@ -1687,6 +1709,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_category_margin: {
+        Args: {
+          _category: string
+          _mapping_margin: number
+          _margin: number
+          _only_default?: boolean
+        }
+        Returns: number
+      }
       claim_first_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       edit_master_sku: {
         Args: { new_category: string; new_code: string; original_code: string }

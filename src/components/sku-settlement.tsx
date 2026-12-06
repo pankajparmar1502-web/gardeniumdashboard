@@ -12,7 +12,7 @@ import { sortSkuRows, type SkuSort } from "@/lib/sku-sort";
 import { inr } from "@/lib/finance";
 import { packagingCost } from "@/lib/packaging";
 import { skuPricingQuery } from "@/lib/sku-pricing-query";
-import { MAPPING_MARGIN_PERCENT, listedSellingPrice, targetInput, type PricingPlatform } from "@/lib/sku-pricing";
+import { categoryMargin, listedSellingPrice, targetInput, type PricingPlatform } from "@/lib/sku-pricing";
 import { emptyCell, mappingSkuKeys, settlementVsPrice, type SettlementCell } from "@/lib/sku-settlement";
 
 const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
@@ -69,7 +69,8 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
     const p = pricing.data; const input = p?.inputs.get(sku); if (!p || !input) return null;
     const recipe = p.recipes.get(sku);
     const packaging = recipe ? packagingCost(recipe.items, p.materials, platform === "Meesho" ? "meesho" : "flipkart") : null;
-    return listedSellingPrice(targetInput(input, platform, mapping), catOf.get(sku) ?? "", packaging, p.sources, platform);
+    const category = catOf.get(sku) ?? "";
+    return listedSellingPrice(targetInput(input, platform, mapping, categoryMargin(p.categoryMargins, category).mapping), category, packaging, p.sources, platform);
   };
   const gapOf = (sku: string, platform: PricingPlatform, own: SettlementCell, mapped: SettlementCell) => settlementVsPrice(own, mapped, own.n ? price(sku, platform, false) : null, mapped.n ? price(sku, "Flipkart", true) : null);
   const childGap = (sku: string, platform: PricingPlatform, c: Child) => { const cell = c.plats[platform] ?? emptyCell(); return c.mapping && platform === "Flipkart" ? gapOf(sku, platform, emptyCell(), cell) : gapOf(sku, platform, cell, emptyCell()); };
@@ -94,7 +95,7 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
   const toggle = (sku: string) => setOpen((prev) => { const next = new Set(prev); if (!next.delete(sku)) next.add(sku); return next; });
   const pill = (label: string, active: boolean, pick: () => void) => <Button key={label} size="sm" aria-pressed={active} variant={active ? "secondary" : "ghost"} onClick={() => { pick(); setPage(0); }}>{label}</Button>;
   return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">Sirf delivered units (positive bank settlement) ka average. Return/RTO ke negative amounts minus nahi kiye gaye. Upar chuni hui date payment date ke hisaab se lagti hai. Meesho aur Flipkart average ke neeche SKU Pricing ki price se farq dikhta hai: <span className="font-semibold text-risk-green">hara = price se zyada mila</span>, <span className="font-semibold text-destructive">laal = price se kam mila</span>. Master SKU ke aage ka teer dabane par uske andar ke har merged SKU ka alag plus / minus dikhta hai. Jo merged SKU "Flipkart Mapping" mark hai uska Flipkart settlement {MAPPING_MARGIN_PERCENT}% margin wali mapping price se compare hota hai.</p>
+    <p className="text-xs text-muted-foreground">Sirf delivered units (positive bank settlement) ka average. Return/RTO ke negative amounts minus nahi kiye gaye. Upar chuni hui date payment date ke hisaab se lagti hai. Meesho aur Flipkart average ke neeche SKU Pricing ki price se farq dikhta hai: <span className="font-semibold text-risk-green">hara = price se zyada mila</span>, <span className="font-semibold text-destructive">laal = price se kam mila</span>. Master SKU ke aage ka teer dabane par uske andar ke har merged SKU ka alag plus / minus dikhta hai. Jo merged SKU "Flipkart Mapping" mark hai uska Flipkart settlement us category ke mapping margin wali mapping price se compare hota hai (SKU Pricing Breakdown me upar set hota hai).</p>
     {pricing.isError && <p role="alert" className="text-sm text-destructive">SKU pricing load nahi hui, isliye price se farq nahi dikh raha. <Button size="sm" variant="outline" onClick={() => void pricing.refetch()}>Retry</Button></p>}
     {(lines.isError || masters.isError || maps.isError) && <p role="alert" className="text-sm text-destructive">Settlement data load nahi hua. <Button size="sm" variant="outline" onClick={() => { void lines.refetch(); void masters.refetch(); void maps.refetch(); }}>Retry</Button></p>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{["All", ...FIRMS].map((f) => card(f, f === "Vanyora" ? "VANYORA HUB" : f, firm === f, sumOf(base.filter((l) => (f === "All" || l.firm === f) && (plat === "All" || l.platform === plat))), () => setFirm(f)))}</div>

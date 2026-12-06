@@ -56,9 +56,9 @@ export function skuTax(input: PricingInput | undefined, category: string): { hsn
   return { hsn: (input ? effectiveInput(input, category).hsn_code : defaultHsnCode(category)) || null, gst: input ? input.gst_percent : defaultGstPercent(category) };
 }
 // Seeds have every pricing input fixed by rule, so they can be saved without manual entry.
-export function defaultPricingInput(sku: string, category: string): PricingInput | null {
+export function defaultPricingInput(sku: string, category: string, marginPercent?: number): PricingInput | null {
   if (!isSeeds(category)) return null;
-  return { sku, purchase_cost: SEEDS_PURCHASE_COST, hsn_code: defaultHsnCode(category), gst_percent: 0, fixed_cost: FIXED_COST, transport_cost: SEEDS_TRANSPORT_COST };
+  return { sku, purchase_cost: SEEDS_PURCHASE_COST, hsn_code: defaultHsnCode(category), gst_percent: 0, fixed_cost: FIXED_COST, transport_cost: SEEDS_TRANSPORT_COST, ...(marginPercent === undefined ? {} : { margin_percent: marginPercent }) };
 }
 export const isFlipkartNonReturnable = (category: string, platform: PricingPlatform) => platform === 'Flipkart' && isPlants(category);
 export const PLATFORM_AVERAGE_SKU = '__platform_average__';
@@ -85,10 +85,27 @@ export function listedSellingPrice(input: PricingInput | undefined, category: st
   return calculatePricing(effectiveInput(input, category), packaging, effectiveSources(sources.get(key(input.sku, platform)) ?? emptySources(), category, platform, average)).sellingPrice;
 }
 
-/** Same costs and advertisement, but the minimum 10% margin of a Flipkart Mapping listing. */
-export const mappingInput = (input: PricingInput): PricingInput => ({ ...input, margin_percent: MAPPING_MARGIN_PERCENT });
+/** Margins the user keeps per category: the business margin put on its SKUs and the minimum margin of its Flipkart Mapping listings. */
+export type CategoryMargin = { margin: number; mapping: number };
+export const categoryMarginSchema = z.object({ category: z.string().trim().min(1), margin_percent: z.number().finite().min(0).max(99), mapping_margin_percent: z.number().finite().min(0).max(99) });
+export function categoryMargins(rows: { category: string; margin_percent: number | string; mapping_margin_percent: number | string }[]) {
+  return new Map(rows.map(r => [normalizeCategory(r.category), { margin: Number(r.margin_percent), mapping: Number(r.mapping_margin_percent) }] as const));
+}
+/** A category without its own saved margins keeps the usual 30% and 10%. */
+export function categoryMargin(rules: Map<string, CategoryMargin> | undefined, category: string): CategoryMargin {
+  return rules?.get(normalizeCategory(category)) ?? { margin: MARGIN_PERCENT, mapping: MAPPING_MARGIN_PERCENT };
+}
+/** SKUs of a category whose advertisement share leaves no room for the new margins (shares must stay below 100%). */
+export function marginBlockedSkus(masters: { code: string; category: string }[], inputs: Map<string, PricingInput>, category: string, margin: number, mapping: number) {
+  return masters.filter(m => normalizeCategory(m.category) === normalizeCategory(category)).flatMap(m => {
+    const input = inputs.get(m.code);
+    return input && (input.advertisement_percent ?? ADVERTISEMENT_PERCENT) + Math.max(margin, mapping) >= 100 ? [m.code] : [];
+  });
+}
+/** Same costs and advertisement, but the minimum margin of a Flipkart Mapping listing (the category's mapping margin, 10% unless changed). */
+export const mappingInput = (input: PricingInput, marginPercent: number = MAPPING_MARGIN_PERCENT): PricingInput => ({ ...input, margin_percent: marginPercent });
 /** Pricing a marketplace settlement is measured against: only Flipkart, and only for Mapping SKUs, uses the mapping price. */
-export const targetInput = (input: PricingInput, platform: PricingPlatform, flipkartMapping: boolean): PricingInput => platform === 'Flipkart' && flipkartMapping ? mappingInput(input) : input;
+export const targetInput = (input: PricingInput, platform: PricingPlatform, flipkartMapping: boolean, mappingMargin: number = MAPPING_MARGIN_PERCENT): PricingInput => platform === 'Flipkart' && flipkartMapping ? mappingInput(input, mappingMargin) : input;
 /** Average settlement minus the target price: at or above the target is ok (green), below is short (red). */
 export function settlementGap(average: number | null | undefined, target: number | null | undefined) {
   if (average == null || target == null) return null;

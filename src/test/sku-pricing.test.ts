@@ -190,3 +190,26 @@ describe('Flipkart Mapping pricing', () => {
     expect(settlementGap(null, 120)).toBeNull();
   });
 });
+
+import { categoryMargin, categoryMargins, marginBlockedSkus } from '@/lib/sku-pricing';
+describe('category wise margins', () => {
+  const rules = categoryMargins([{ category: 'Tools', margin_percent: 25, mapping_margin_percent: '12' }]);
+  it('a category keeps 30% margin and 10% mapping margin until the user sets its own', () => {
+    expect(categoryMargin(rules, 'Seeds')).toEqual({ margin: 30, mapping: 10 });
+    expect(categoryMargin(undefined, 'Seeds')).toEqual({ margin: 30, mapping: 10 });
+  });
+  it('uses the margins set for the category, ignoring case and spacing', () => expect(categoryMargin(rules, ' tools ')).toEqual({ margin: 25, mapping: 12 }));
+  it('prices a mapping listing with the category mapping margin', () => {
+    const saved = { ...input, margin_percent: 30 };
+    expect(calculatePricing(mappingInput(saved, 12), 10, sources).sellingPrice).toBe(192.31);
+    expect(targetInput(saved, 'Flipkart', true, 12).margin_percent).toBe(12);
+    expect(targetInput(saved, 'Meesho', true, 12).margin_percent).toBe(30);
+  });
+  it('new seed pricing starts with the category margin', () => expect(defaultPricingInput('(S) TVR', 'Seeds', 35)?.margin_percent).toBe(35));
+  it('names the SKUs whose advertisement share leaves no room for the margin', () => {
+    const list = [{ code: 'A', category: 'Tools' }, { code: 'B', category: 'Tools' }, { code: 'C', category: 'Seeds' }];
+    const inputs = new Map([['A', { ...input, sku: 'A', advertisement_percent: 60 }], ['B', { ...input, sku: 'B' }], ['C', { ...input, sku: 'C', advertisement_percent: 90 }]]);
+    expect(marginBlockedSkus(list, inputs, 'Tools', 40, 10)).toEqual(['A']);
+    expect(marginBlockedSkus(list, inputs, 'Tools', 30, 10)).toEqual([]);
+  });
+});

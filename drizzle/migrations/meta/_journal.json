@@ -330,6 +330,13 @@
       "when": 1796409586983,
       "tag": "0046_merged_sku_flipkart_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796522767949,
+      "tag": "0047_category_margins",
+      "breakpoints": true
     }
   ]
 }

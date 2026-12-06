@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Category wise margin table in SKU Pricing Breakdown (6 Dec)
+- [x] Table on top: per category business margin % and Flipkart mapping margin %, each with minus / plus, and Apply; Apply puts the margin on every priced SKU of the category (also the ones set separately, user's choice).
+- [x] Mapping price and the SKU Wise Settlement plus / minus use the category's mapping margin; new SKUs start with their category's margin.
+- [x] Signed-in check: six categories show 30 / 10; Chemicals mapping margin 10 → 12 → 10 moved the first SKU's mapping price ₹50.22 → ₹51.51 → ₹50.22.
+- [ ] Changing a business margin for a whole category was not tried on the real data (it would change the user's prices).
+
 ## Pending Listing Kit data shown outside, on the SKU's list (5 Dec, night)
 - [x] SKU's → Master SKUs: highlighted "Listing data baki" column naming what is pending per SKU, filter All / Data baki / Data complete, and the column in Excel/PDF.
 - [x] Signed-in check: (I) BTRFLY SPRNK 10 shows the same 8 items outside and inside the Listing Kit; (S) TRBCH shows complete; 244 of 267 SKUs have something pending.
