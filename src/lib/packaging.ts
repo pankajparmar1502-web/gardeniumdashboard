@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart', 'printing'] as const;
+export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart', 'printing', 'tape'] as const;
 export type MaterialKind = typeof MATERIAL_KINDS[number];
-export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag', printing: 'Printing Label' };
+export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag', printing: 'Printing Label', tape: 'Tape' };
 export const LABELS_PER_ROLL = 500;
 export const BUBBLE_VARIANTS = ['3.5', '4.5', '6.5'] as const;
 export const materialSchema = z.object({

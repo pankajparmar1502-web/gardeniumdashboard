@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { inr } from "@/lib/finance";
 import { packagingCost } from "@/lib/packaging";
 import { skuPricingQuery } from "@/lib/sku-pricing-query";
 import { categoryMargin, listedSellingPrice, targetInput, type PricingPlatform } from "@/lib/sku-pricing";
-import { emptyCell, mappingSkuKeys, settlementVsPrice, type SettlementCell } from "@/lib/sku-settlement";
+import { emptyCell, mappingSkuKeys, settlementVsPrice, topSettlementGaps, type SettlementCell, type SettlementGapEntry } from "@/lib/sku-settlement";
 
 const FIRMS = ["Evergreen Agro And Gardening Mall", "Vrikshaaa", "Krishivanta", "Vanyora", "Baghban Mart"];
 const PLATS = ["Meesho", "Flipkart", "Amazon"] as const;
@@ -76,6 +76,29 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
   const childGap = (sku: string, platform: PricingPlatform, c: Child) => { const cell = c.plats[platform] ?? emptyCell(); return c.mapping && platform === "Flipkart" ? gapOf(sku, platform, emptyCell(), cell) : gapOf(sku, platform, cell, emptyCell()); };
   // Finds the Master SKUs holding a merged SKU that settles above (plus) or below (minus) its price.
   const shown = result === "All" ? rows : rows.filter((x) => [...x.children.values()].some((c) => (["Meesho", "Flipkart"] as const).some((p) => { const g = childGap(x.sku, p, c); return !!g && g.ok === (result === "Plus (hara)"); })));
+  const topGaps = topSettlementGaps(rows.flatMap((x) => [...x.children.values()].flatMap((c) => (["Meesho", "Flipkart"] as const).flatMap((platform) => {
+    const gap = childGap(x.sku, platform, c);
+    return gap ? [{ master: x.sku, sku: c.label, platform, mapping: c.mapping && platform === "Flipkart", units: c.plats[platform]?.n ?? 0, gap }] : [];
+  }))));
+  const summaryLoading = lines.isLoading || masters.isLoading || maps.isLoading || pricing.isLoading;
+  const summaryError = lines.isError || masters.isError || maps.isError || pricing.isError;
+  const topCard = (label: "Top Plus" | "Top Minus", entry: SettlementGapEntry | null) => {
+    const positive = label === "Top Plus";
+    const active = result === (positive ? "Plus (hara)" : "Minus (laal)");
+    const Icon = positive ? TrendingUp : TrendingDown;
+    const sign = positive ? "+" : "−";
+    return <Button key={label} variant="outline" aria-label={label} aria-pressed={active} disabled={summaryLoading || summaryError || !entry}
+      onClick={() => { setResult(positive ? "Plus (hara)" : "Minus (laal)"); setPage(0); if (entry) setOpen((prev) => new Set([...prev, entry.master])); }}
+      className={`h-auto min-h-40 min-w-0 flex-col items-stretch gap-2 whitespace-normal rounded-md p-4 text-left ${positive ? "border-risk-green bg-risk-green-soft text-risk-green hover:bg-risk-green-soft hover:text-risk-green" : "border-risk-red bg-risk-red-soft text-risk-red hover:bg-risk-red-soft hover:text-risk-red"} ${active ? "ring-2 ring-ring" : ""}`}>
+      <span className="flex items-center justify-between font-semibold">{label}<Icon className="size-5 shrink-0" /></span>
+      {summaryLoading || summaryError ? <span className="text-sm">{summaryError ? "Data check nahi hua" : "Price check…"}</span> : entry ? <>
+        <span className="break-words font-mono text-sm">{entry.sku}</span>
+        <span className="break-words text-xs text-muted-foreground">{entry.platform} · {entry.mapping ? "Mapping" : "Own"} · {entry.master}</span>
+        <span className="break-words text-xl font-semibold tabular-nums">kul {sign}{inr(Math.abs(entry.gap.total))}</span>
+        <span className="text-xs tabular-nums">{sign}{inr(Math.abs(entry.gap.perUnit))} / unit · {entry.units} units</span>
+      </> : <span className="text-sm">{positive ? "Is filter me plus SKU nahi" : "Is filter me minus SKU nahi"}</span>}
+    </Button>;
+  };
   // Green: settlement at or above our price; red: below it, with the amount per unit and in total.
   const gapLine = (gap: ReturnType<typeof settlementVsPrice>, units: number, note: string) => {
     if (!units) return null;
@@ -106,6 +129,7 @@ export function SkuSettlementPanel({ from, to }: { from: string; to: string }) {
       <div role="group" aria-label="Plus or minus filters" className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Price se</span>{RESULTS.map((r) => pill(r, result === r, () => setResult(r)))}</div>
     </div>
     <div className="flex flex-wrap items-center gap-2"><SkuSortButtons value={sort} onChange={(s) => { setSort(s); setPage(0); }} valueLabel="Avg" amountLabel="Settlement Amount" /><Input aria-label="Search SKU" className="h-8 w-56 sm:ml-auto" placeholder="Search SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
+    <div className="grid gap-3 sm:grid-cols-2">{topCard("Top Plus", topGaps.plus)}{topCard("Top Minus", topGaps.minus)}</div>
     <div className="overflow-x-auto rounded-md border bg-card"><table className="w-full text-sm">
       <thead className="bg-muted/50 text-left"><tr>{["Master SKU", "Category", "Delivered Units", "Total Settlement", "Avg / Unit", "Meesho Avg", "Flipkart Avg", "Amazon Avg"].map((h) => <th key={h} className="whitespace-nowrap p-2 font-medium">{h}</th>)}</tr></thead>
       <tbody>

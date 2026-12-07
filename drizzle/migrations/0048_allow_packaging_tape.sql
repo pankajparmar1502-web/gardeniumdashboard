@@ -1,0 +1,2 @@
+ALTER TABLE public.packaging_materials DROP CONSTRAINT packaging_materials_kind_check;
+ALTER TABLE public.packaging_materials ADD CONSTRAINT packaging_materials_kind_check CHECK (kind IN ('loose', 'bubble', 'box', 'meesho', 'flipkart', 'printing', 'tape'));

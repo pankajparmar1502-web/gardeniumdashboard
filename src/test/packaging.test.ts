@@ -9,6 +9,16 @@ const materials: Material[] = [
   { id: 'flipkart', kind: 'flipkart', size: 'F0', rate: 1 },
 ];
 describe('manual packaging costs', () => {
+  it('accepts named tapes at an editable per-unit rate', () => {
+    expect(materialSchema.safeParse({ kind: 'tape', size: 'Brown Tape', rate: 2, pricing_mode: 'unit' }).success).toBe(true);
+    expect(materialSchema.safeParse({ kind: 'tape', size: 'Brown Tape', rate: -1, pricing_mode: 'unit' }).success).toBe(false);
+  });
+  it('charges only selected tape quantities on both marketplaces', () => {
+    const tapes: Material[] = [{ id: 'brown', kind: 'tape', size: 'Brown', rate: 2 }, { id: 'clear', kind: 'tape', size: 'Transparent', rate: 5 }];
+    expect(packagingCost([{ material_id: 'brown', quantity: 3 }], tapes, 'meesho')).toBe(6);
+    expect(packagingCost([{ material_id: 'brown', quantity: 3 }], tapes, 'flipkart')).toBe(6);
+    expect(packagingCost([], tapes, 'flipkart')).toBe(0);
+  });
   it('adds multiple loose bag sizes and quantities to combo packaging', () => {
     const bags: Material[] = [{ id: 'a', kind: 'loose', size: '5*6', rate: 1 }, { id: 'b', kind: 'loose', size: '7*10', rate: 2 }];
     expect(packagingCost([{ material_id: 'a', quantity: 2 }, { material_id: 'b', quantity: 3 }], bags, 'meesho')).toBe(8);

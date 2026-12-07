@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyCell, mappingSkuKeys, settlementVsPrice } from '@/lib/sku-settlement';
+import { emptyCell, mappingSkuKeys, settlementVsPrice, topSettlementGaps, type SettlementGapEntry } from '@/lib/sku-settlement';
 
 describe('Flipkart Mapping on merged SKUs', () => {
   it('marks only the merged SKUs switched on, ignoring case and spacing', () => {
@@ -21,5 +21,28 @@ describe('Flipkart Mapping on merged SKUs', () => {
     expect(settlementVsPrice(emptyCell(), emptyCell(), 100, 80)).toBeNull();
     expect(settlementVsPrice({ n: 1, total: 90 }, emptyCell(), null, 80)).toBeNull();
     expect(settlementVsPrice(emptyCell(), { n: 1, total: 90 }, 100, null)).toBeNull();
+  });
+});
+
+describe('Top plus and minus cards', () => {
+  const entry = (sku: string, units: number, total: number, perUnit: number): SettlementGapEntry => ({ master: 'MASTER', sku, platform: 'Flipkart', mapping: true, units, gap: { total, perUnit, price: 100, ok: total >= 0 } });
+  it('selects the greatest total plus, not the greatest per-unit gap', () => {
+    const top = topSettlementGaps([entry('Small pack', 1, 50, 50), entry('Many units', 100, 200, 2)]);
+    expect(top.plus?.sku).toBe('Many units');
+    expect(top.plus?.gap).toEqual({ total: 200, perUnit: 2, price: 100, ok: true });
+  });
+  it('selects the greatest total shortage independently of the plus', () => {
+    const top = topSettlementGaps([entry('Plus', 10, 100, 10), entry('Small loss', 1, -50, -50), entry('Largest loss', 100, -300, -3)]);
+    expect(top.minus?.sku).toBe('Largest loss');
+    expect(top.minus?.gap.total).toBe(-300);
+    expect(top.plus?.sku).toBe('Plus');
+  });
+  it('does not report zero gaps or unpriced/empty filtered data as plus or minus', () => {
+    expect(topSettlementGaps([])).toEqual({ plus: null, minus: null });
+    expect(topSettlementGaps([entry('Equal', 1, 0, 0), entry('No units', 0, 50, 50)])).toEqual({ plus: null, minus: null });
+  });
+  it('uses only the supplied filtered rows and resolves ties consistently', () => {
+    expect(topSettlementGaps([entry('B', 2, 20, 10), entry('A', 2, 20, 10)]).plus?.sku).toBe('A');
+    expect(topSettlementGaps([entry('B', 2, 20, 10)]).plus?.sku).toBe('B');
   });
 });

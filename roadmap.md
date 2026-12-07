@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Finance cards and Packaging options (7 Dec)
+- [x] Top Plus / Top Minus: existing filtered merged-SKU/platform price gaps ranked by total rupees; card click applies the existing Plus / Minus filter.
+- [x] Printing Label: Material heading and input label/placeholder instead of Size.
+- [x] Tape material type, editable named rates and normal recipe selection; no invented prices, Review Card or SKU deletion changes.
+- [x] 337 tests passed; signed-in desktop/mobile cards and filters checked, card totals match expanded rows (LEKA +₹45,032.54; 6 inch 10 −₹63,556.50), empty search checked. Printing Label table/dialog and Tape rate/recipe options checked without saving invented rates. Not published.
+
 ## Category wise margin table in SKU Pricing Breakdown (6 Dec)
 - [x] Table on top: per category business margin % and Flipkart mapping margin %, each with minus / plus, and Apply; Apply puts the margin on every priced SKU of the category (also the ones set separately, user's choice).
 - [x] Mapping price and the SKU Wise Settlement plus / minus use the category's mapping margin; new SKUs start with their category's margin.
