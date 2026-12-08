@@ -344,6 +344,13 @@
       "when": 1796615304853,
       "tag": "0048_allow_packaging_tape",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796696531232,
+      "tag": "0049_allow_multiple_printing_materials",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ export const MATERIAL_KINDS = ['loose', 'bubble', 'box', 'meesho', 'flipkart', '
 export type MaterialKind = typeof MATERIAL_KINDS[number];
 export const MATERIAL_LABELS: Record<MaterialKind, string> = { loose: 'Loose bag', bubble: 'Bubble (cm)', box: 'Box (inches)', meesho: 'Meesho bag', flipkart: 'Flipkart bag', printing: 'Printing Label', tape: 'Tape' };
 export const LABELS_PER_ROLL = 500;
-export const BUBBLE_VARIANTS = ['3.5', '4.5', '6.5'] as const;
+export const DEFAULT_BUBBLE_ROLL = { widthCm: 100, lengthM: 100 } as const;
 export const materialSchema = z.object({
   kind: z.enum(MATERIAL_KINDS), size: z.string().trim().min(1).max(80), rate: z.coerce.number().finite().min(0).max(1000000),
   bag_size: z.string().trim().max(80).nullable().optional(),
@@ -43,7 +43,7 @@ export function packagingMasterList(masters: { code: string; category: string }[
   return masters.map(m => ({ sku: m.code, category: m.category })).sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
-// One printing label goes on every order, whatever the SKU recipe says.
+// Each named printing material is charged once per order, never again through recipes.
 export function printingLabelCost(materials: Material[]) {
   return materials.filter(m => m.kind === 'printing').reduce((sum, m) => sum + (materialUnitRate(m) ?? 0), 0);
 }

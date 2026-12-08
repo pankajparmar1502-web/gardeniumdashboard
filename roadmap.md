@@ -1,5 +1,11 @@
 # Roadmap — Order Risk Detection Dashboard
 
+## Bubble rolls and multiple printing materials (8 Dec)
+- [x] Editable bubble variants, roll-only rate form, editable defaults 100 cm × 100 m; legacy per-unit cut rates remain editable without conversion.
+- [x] SKU cut width × cut length × cuts/layers uses correct 1,000,000 cm² default roll area; ₹450 roll and 30×40 cm ×2 = ₹1.08 verified in popup, no real recipe overwritten.
+- [x] Multiple printing materials allowed; REVIEW CARD ₹0.30 saved and read back beside Printing Label ₹0.33; per-order total ₹0.63.
+- [x] 340 tests pass; signed-in bubble save/edit/readback, variant rename, default size and roll-only option checked; temporary test roll removed. Desktop and 816×674 dialog checked. Not published.
+
 ## Finance cards and Packaging options (7 Dec)
 - [x] Top Plus / Top Minus: existing filtered merged-SKU/platform price gaps ranked by total rupees; card click applies the existing Plus / Minus filter.
 - [x] Printing Label: Material heading and input label/placeholder instead of Size.

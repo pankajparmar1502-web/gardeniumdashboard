@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.packaging_single_printing_label;

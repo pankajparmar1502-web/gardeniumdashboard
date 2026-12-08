@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BUBBLE_VARIANTS, materialUnitRate, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
+import { DEFAULT_BUBBLE_ROLL, materialUsageCost, materialUnitRate, packagingCost, packagingMasterList, materialSchema, recipeSchema, type Material } from '@/lib/packaging';
 
 const materials: Material[] = [
   { id: 'loose', kind: 'loose', size: '5*6', rate: 0.9174311927 },
@@ -30,8 +30,23 @@ describe('manual packaging costs', () => {
   it('derives the supplied 4*5 bag cost from ₹220 and 393 pieces per KG', () => {
     expect(materialUnitRate({ id: 'kg', kind: 'loose', size: '4*5', rate: 0, pricing_mode: 'kg', purchase_price: 220, pieces_per_kg: 393 })).toBeCloseTo(0.5597964377);
   });
-  it('offers the three specified roll variants without assuming their units', () => {
-    expect(BUBBLE_VARIANTS).toEqual(['3.5', '4.5', '6.5']);
+  it('defaults the roll to 100 cm wide and 100 m long', () => {
+    expect(DEFAULT_BUBBLE_ROLL).toEqual({ widthCm: 100, lengthM: 100 });
+  });
+  it('accepts arbitrary bubble variant names with roll pricing', () => {
+    expect(materialSchema.safeParse({ kind: 'bubble', size: '5 KG Heavy', rate: 0, pricing_mode: 'roll', purchase_price: 450, roll_width_cm: 100, roll_length_m: 100 }).success).toBe(true);
+  });
+  it('uses 1,000,000 cm² for a 100m by 1m roll and multiplies layers', () => {
+    const roll: Material = { id: 'roll', kind: 'bubble', size: 'Standard', rate: 0, pricing_mode: 'roll', purchase_price: 450, roll_width_cm: DEFAULT_BUBBLE_ROLL.widthCm, roll_length_m: DEFAULT_BUBBLE_ROLL.lengthM };
+    expect(materialUnitRate(roll)).toBeCloseTo(0.00045);
+    expect(materialUsageCost({ material_id: 'roll', width_cm: 30, length_cm: 40, quantity: 1 }, roll)).toBeCloseTo(0.54);
+    expect(packagingCost([{ material_id: 'roll', width_cm: 30, length_cm: 40, quantity: 2 }], [roll], 'meesho')).toBe(1.08);
+  });
+  it('charges Printing Label plus Review Card plus Thank You Card once each, not again via recipes', () => {
+    const printing: Material[] = [{ id: 'label', kind: 'printing', size: 'Printing Label', rate: 0, pricing_mode: 'kg', purchase_price: 165, pieces_per_kg: 500 }, { id: 'review', kind: 'printing', size: 'REVIEW CARD', rate: 0.3 }, { id: 'thanks', kind: 'printing', size: 'Thank You Card', rate: 0.2 }];
+    expect(packagingCost([], printing, 'meesho')).toBe(0.83);
+    expect(packagingCost([{ material_id: 'review', quantity: 3 }], printing, 'flipkart')).toBe(0.83);
+    expect(packagingCost([], printing.slice(0, 2), 'flipkart')).toBe(0.63);
   });
   it('prorates bubble cuts by roll area and cut count', () => {
     const roll: Material = { id: 'roll', kind: 'bubble', size: '3.5', rate: 0, pricing_mode: 'roll', purchase_price: 1000, roll_width_cm: 100, roll_length_m: 100 };
